@@ -12,23 +12,23 @@
                 <h3 class="fw-bold mb-1">
                     <c:choose>
                         <c:when test="${isSelfProfile}">
-                            <i class="bi bi-person-vcard text-primary me-2"></i>Hồ sơ cá nhân của tôi
+                            <i class="bi bi-person-circle text-primary me-2"></i>Hồ sơ cá nhân của tôi
                         </c:when>
                         <c:when test="${isNew}">
-                            <i class="bi bi-person-plus text-primary me-2"></i>Thêm khách hàng mới
+                            <i class="bi bi-person-plus-fill text-primary me-2"></i>Thêm khách hàng mới
                         </c:when>
                         <c:otherwise>
-                            <i class="bi bi-person-badge text-primary me-2"></i>Hồ sơ khách hàng: <c:out value="${customer.fullName}" />
+                            <i class="bi bi-person-badge-fill text-primary me-2"></i>Hồ sơ khách hàng: <c:out value="${customer.fullName}" />
                         </c:otherwise>
                     </c:choose>
                 </h3>
                 <p class="text-muted small mb-0">
                     <c:choose>
                         <c:when test="${isSelfProfile}">
-                            Quản lý thông tin liên hệ và phương tiện chăm sóc cá nhân của bạn tại trung tâm.
+                            Quản lý thông tin liên hệ và phương tiện chăm sóc cá nhân của bạn tại trung tâm
                         </c:when>
                         <c:otherwise>
-                            Cập nhật thông tin chi tiết và theo dõi phương tiện gắn liền với hồ sơ khách hàng.
+                            Cập nhật thông tin chi tiết và theo dõi phương tiện gắn liền với hồ sơ khách hàng
                         </c:otherwise>
                     </c:choose>
                 </p>
@@ -37,12 +37,12 @@
                 <c:choose>
                     <c:when test="${isSelfProfile}">
                         <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
-                            <i class="bi bi-arrow-left"></i> Quay lại Dashboard
+                            <i class="bi bi-arrow-left me-1"></i> Bảng điều khiển
                         </a>
                     </c:when>
                     <c:otherwise>
                         <a href="${pageContext.request.contextPath}/customers?action=list" class="btn btn-outline-secondary btn-sm">
-                            <i class="bi bi-arrow-left"></i> Danh sách khách hàng
+                            <i class="bi bi-arrow-left me-1"></i> Danh sách khách hàng
                         </a>
                     </c:otherwise>
                 </c:choose>
@@ -51,14 +51,16 @@
 
         <!-- Thông báo phản hồi -->
         <c:if test="${not empty param.msg}">
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i><c:out value="${param.msg}" />
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
+                <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0"></i>
+                <div><c:out value="${param.msg}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         </c:if>
         <c:if test="${not empty errorMessage}">
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i><c:out value="${errorMessage}" />
+            <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
+                <div><c:out value="${errorMessage}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         </c:if>
@@ -68,11 +70,11 @@
             <div class="${isNew ? 'col-lg-8 mx-auto' : 'col-lg-5 col-xl-4'}">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 border-bottom">
-                        <h5 class="card-title mb-0 fw-semibold">
+                        <h6 class="card-title mb-0 fw-bold text-dark">
                             <i class="bi bi-card-text text-primary me-2"></i>Thông tin tài khoản & Hồ sơ
-                        </h5>
+                        </h6>
                     </div>
-                    <div class="card-body">
+                    <div class="card-body p-4">
                         <form method="post" action="${pageContext.request.contextPath}/customers">
                             <c:choose>
                                 <c:when test="${isSelfProfile}">
@@ -89,30 +91,29 @@
 
                             <!-- Mã KH & Hạng thẻ -->
                             <c:if test="${!isNew}">
-                                <div class="row mb-3 g-2">
+                                <div class="row mb-3 g-2 p-2 bg-light rounded border">
                                     <div class="col-6">
-                                        <label class="form-label text-muted small mb-1">Mã khách hàng</label>
-                                        <div class="fw-bold font-monospace text-dark py-1">
+                                        <div class="text-muted" style="font-size: 0.75rem;">Mã khách hàng</div>
+                                        <div class="fw-bold font-monospace text-dark">
                                             <c:out value="${customer.customerCode != null ? customer.customerCode : ('CUST-' + customer.customerId)}" />
                                         </div>
                                     </div>
                                     <div class="col-6">
-                                        <label class="form-label text-muted small mb-1">Hạng thành viên</label>
+                                        <div class="text-muted" style="font-size: 0.75rem;">Hạng hội viên</div>
                                         <div>
                                             <span class="badge ${customer.membershipBadgeClass} px-2 py-1">
-                                                <i class="bi bi-shield-check me-1"></i><c:out value="${customer.membershipLevel}" />
+                                                <i class="bi bi-award me-1"></i><c:out value="${customer.membershipLevel}" />
                                             </span>
                                         </div>
                                     </div>
                                 </div>
-                                <hr class="my-3 text-muted">
                             </c:if>
 
                             <!-- Họ và tên -->
                             <div class="mb-3">
-                                <label for="fullName" class="form-label fw-semibold">Họ và tên <span class="text-danger">*</span></label>
+                                <label for="fullName" class="form-label">Họ và tên <span class="text-danger">*</span></label>
                                 <div class="input-group">
-                                    <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+                                    <span class="input-group-text"><i class="bi bi-person"></i></span>
                                     <input type="text" class="form-control" id="fullName" name="fullName"
                                            value="<c:out value='${customer.fullName}' />" required minlength="2" maxlength="100" />
                                 </div>
@@ -120,21 +121,21 @@
 
                             <!-- Số điện thoại -->
                             <div class="mb-3">
-                                <label for="phone" class="form-label fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
+                                <label for="phone" class="form-label">Số điện thoại <span class="text-danger">*</span></label>
                                 <div class="input-group">
-                                    <span class="input-group-text bg-light"><i class="bi bi-telephone"></i></span>
+                                    <span class="input-group-text"><i class="bi bi-telephone"></i></span>
                                     <input type="tel" class="form-control font-monospace" id="phone" name="phone"
                                            value="<c:out value='${customer.phone}' />" required pattern="0[0-9]{9}"
                                            placeholder="0912345678" />
                                 </div>
-                                <div class="form-text small">Số điện thoại gồm 10 chữ số bắt đầu bằng số 0.</div>
+                                <div class="form-text">Số điện thoại gồm 10 chữ số bắt đầu bằng số 0.</div>
                             </div>
 
                             <!-- Email -->
                             <div class="mb-3">
-                                <label for="email" class="form-label fw-semibold">Địa chỉ Email</label>
+                                <label for="email" class="form-label">Địa chỉ Email</label>
                                 <div class="input-group">
-                                    <span class="input-group-text bg-light"><i class="bi bi-envelope"></i></span>
+                                    <span class="input-group-text"><i class="bi bi-envelope"></i></span>
                                     <input type="email" class="form-control" id="email" name="email"
                                            value="<c:out value='${customer.email}' />" placeholder="example@domain.com" />
                                 </div>
@@ -142,15 +143,15 @@
 
                             <!-- Địa chỉ -->
                             <div class="mb-3">
-                                <label for="address" class="form-label fw-semibold">Địa chỉ liên hệ</label>
+                                <label for="address" class="form-label">Địa chỉ liên hệ</label>
                                 <textarea class="form-control" id="address" name="address" rows="3"
                                           placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."><c:out value='${customer.address}' /></textarea>
                             </div>
 
                             <!-- Hạng thành viên nếu là Staff quản trị chỉnh sửa -->
-                            <c:if test="${!isSelfProfile}">
+                            <c:if test="${!isSelfProfile && !isCustomer}">
                                 <div class="mb-4">
-                                    <label for="membershipLevel" class="form-label fw-semibold">Phân hạng khách hàng</label>
+                                    <label for="membershipLevel" class="form-label">Phân hạng khách hàng</label>
                                     <select class="form-select" id="membershipLevel" name="membershipLevel">
                                         <option value="STANDARD" ${'STANDARD' == customer.membershipLevel ? 'selected' : ''}>STANDARD (Tiêu chuẩn)</option>
                                         <option value="SILVER" ${'SILVER' == customer.membershipLevel ? 'selected' : ''}>SILVER (Bạc - Ưu đãi 5%)</option>
@@ -161,7 +162,7 @@
                             </c:if>
 
                             <!-- Nút hành động -->
-                            <div class="d-grid gap-2">
+                            <div class="d-grid gap-2 mt-4">
                                 <button type="submit" class="btn btn-primary py-2 fw-semibold">
                                     <i class="bi bi-save me-1"></i>
                                     <c:choose>
@@ -181,13 +182,13 @@
 
             <!-- Cột danh sách phương tiện sở hữu -->
             <c:if test="${!isNew}">
-                <div class="${isSelfProfile ? 'col-lg-7 col-xl-8' : 'col-lg-7 col-xl-8'}">
+                <div class="col-lg-7 col-xl-8">
                     <div class="card border-0 shadow-sm h-100">
                         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
                             <div>
-                                <h5 class="card-title mb-0 fw-semibold">
-                                    <i class="bi bi-truck-front text-primary me-2"></i>Phương tiện xe sở hữu
-                                </h5>
+                                <h6 class="card-title mb-0 fw-bold text-dark">
+                                    <i class="bi bi-car-front text-primary me-2"></i>Phương tiện xe sở hữu
+                                </h6>
                                 <small class="text-muted">Các xe đã đăng ký phục vụ đặt lịch và điều phối dịch vụ.</small>
                             </div>
                             <div>
@@ -208,14 +209,14 @@
                         <div class="card-body p-0">
                             <div class="table-responsive">
                                 <table class="table table-hover align-middle mb-0">
-                                    <thead class="table-light">
+                                    <thead>
                                         <tr>
-                                            <th scope="col" style="width: 130px;">Biển số</th>
-                                            <th scope="col">Hãng & Dòng xe</th>
-                                            <th scope="col" class="text-center">Phân loại</th>
-                                            <th scope="col" class="text-center">Năm SX</th>
-                                            <th scope="col" class="text-center">Màu sắc</th>
-                                            <th scope="col" class="text-end" style="width: 140px;">Thao tác</th>
+                                            <th style="width: 140px;">Biển số</th>
+                                            <th>Hãng & Dòng xe</th>
+                                            <th class="text-center">Phân loại</th>
+                                            <th class="text-center">Năm SX</th>
+                                            <th class="text-center">Màu sắc</th>
+                                            <th class="text-end" style="width: 130px;">Thao tác</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -224,7 +225,7 @@
                                                 <c:forEach var="v" items="${vehicles}">
                                                     <tr>
                                                         <td>
-                                                            <span class="badge bg-dark-subtle text-dark border font-monospace fs-6 px-2 py-1">
+                                                            <span class="badge badge-subtle-secondary font-monospace fs-6 px-2 py-1">
                                                                 <c:out value="${v.licensePlate}" />
                                                             </span>
                                                         </td>
@@ -260,9 +261,12 @@
                                             </c:when>
                                             <c:otherwise>
                                                 <tr>
-                                                    <td colspan="6" class="text-center py-5 text-muted">
-                                                        <i class="bi bi-car-front fs-1 d-block mb-2 text-secondary"></i>
-                                                        Chưa có phương tiện xe nào được đăng ký.
+                                                    <td colspan="6">
+                                                        <div class="empty-state py-5">
+                                                            <div class="empty-state-icon"><i class="bi bi-car-front"></i></div>
+                                                            <div class="empty-state-title">Chưa có phương tiện</div>
+                                                            <div class="empty-state-text">Hồ sơ khách hàng này chưa đăng ký phương tiện xe nào.</div>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             </c:otherwise>

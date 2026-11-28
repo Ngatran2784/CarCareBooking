@@ -9,41 +9,43 @@
         <!-- Tiêu đề và nút tác vụ -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-people text-primary me-2"></i>Quản lý danh sách khách hàng</h3>
-                <p class="text-muted small mb-0">Tra cứu hồ sơ khách hàng, số điện thoại, hạng thẻ và danh sách xe đã đăng ký.</p>
+                <h3 class="fw-bold mb-1"><i class="bi bi-person-vcard-fill text-primary me-2"></i>Quản lý danh sách khách hàng</h3>
+                <p class="text-muted small mb-0">Tra cứu hồ sơ khách hàng, số điện thoại, hạng hội viên và quản lý danh sách phương tiện</p>
             </div>
             <div class="d-flex gap-2">
-                <a href="${pageContext.request.contextPath}/customers?action=add" class="btn btn-primary btn-sm px-3">
+                <a href="${pageContext.request.contextPath}/customers?action=add" class="btn btn-primary btn-sm px-3 shadow-sm">
                     <i class="bi bi-person-plus-fill me-1"></i> Thêm khách hàng mới
                 </a>
                 <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-left"></i> Dashboard
+                    <i class="bi bi-arrow-left me-1"></i> Bảng điều khiển
                 </a>
             </div>
         </div>
 
         <!-- Thông báo kết quả -->
         <c:if test="${not empty param.msg}">
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i><c:out value="${param.msg}" />
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
+                <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0"></i>
+                <div><c:out value="${param.msg}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         </c:if>
         <c:if test="${not empty param.error}">
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i><c:out value="${param.error}" />
+            <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
+                <div><c:out value="${param.error}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         </c:if>
 
-        <!-- Khung tìm kiếm -->
+        <!-- Khung tìm kiếm chuyên nghiệp -->
         <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body">
+            <div class="card-body p-3">
                 <form method="get" action="${pageContext.request.contextPath}/customers" class="row g-2 align-items-center">
                     <input type="hidden" name="action" value="list" />
                     <div class="col-md-9 col-sm-8">
                         <div class="input-group">
-                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                            <span class="input-group-text"><i class="bi bi-search text-muted"></i></span>
                             <input type="text" class="form-control" name="keyword" value="<c:out value='${keyword}' />"
                                    placeholder="Tìm kiếm theo họ tên, số điện thoại, email hoặc mã khách hàng..." />
                         </div>
@@ -65,21 +67,21 @@
         <!-- Bảng danh sách khách hàng -->
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <span class="fw-semibold text-secondary">
-                    Tổng số khách hàng: <strong class="text-primary">${customerList != null ? customerList.size() : 0}</strong>
+                <span class="fw-bold text-dark">
+                    <i class="bi bi-people me-2 text-primary"></i>Tổng số khách hàng: <strong class="text-primary">${customerList != null ? customerList.size() : 0}</strong>
                 </span>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
+                    <thead>
                         <tr>
-                            <th scope="col" style="width: 100px;">Mã KH</th>
-                            <th scope="col">Họ và tên</th>
-                            <th scope="col">Số điện thoại</th>
-                            <th scope="col">Email</th>
-                            <th scope="col" class="text-center">Số lượng xe</th>
-                            <th scope="col" class="text-center">Hạng hội viên</th>
-                            <th scope="col" class="text-end" style="width: 180px;">Thao tác</th>
+                            <th style="width: 110px;">Mã KH</th>
+                            <th>Khách hàng</th>
+                            <th>Số điện thoại</th>
+                            <th>Email</th>
+                            <th class="text-center">Số lượng xe</th>
+                            <th class="text-center">Hạng hội viên</th>
+                            <th class="text-end" style="width: 170px;">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -88,7 +90,7 @@
                                 <c:forEach var="c" items="${customerList}">
                                     <tr>
                                         <td>
-                                            <span class="badge bg-secondary-subtle text-secondary font-monospace">
+                                            <span class="badge badge-subtle-secondary font-monospace">
                                                 <c:out value="${c.customerCode != null ? c.customerCode : ('CUST-' + c.customerId)}" />
                                             </span>
                                         </td>
@@ -111,7 +113,7 @@
                                         </td>
                                         <td class="text-center">
                                             <a href="${pageContext.request.contextPath}/vehicles?action=list&customerId=${c.customerId}"
-                                               class="badge ${c.vehicleCount > 0 ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-light text-muted border'} text-decoration-none px-2 py-1">
+                                               class="badge ${c.vehicleCount > 0 ? 'badge-subtle-primary' : 'badge-subtle-secondary'} text-decoration-none px-2 py-1">
                                                 <i class="bi bi-car-front me-1"></i>${c.vehicleCount} xe
                                             </a>
                                         </td>
@@ -146,9 +148,15 @@
                             </c:when>
                             <c:otherwise>
                                 <tr>
-                                    <td colspan="7" class="text-center py-5 text-muted">
-                                        <i class="bi bi-person-x fs-1 d-block mb-2 text-secondary"></i>
-                                        Không tìm thấy dữ liệu khách hàng phù hợp.
+                                    <td colspan="7">
+                                        <div class="empty-state py-5">
+                                            <div class="empty-state-icon"><i class="bi bi-person-x"></i></div>
+                                            <div class="empty-state-title">Không tìm thấy khách hàng</div>
+                                            <div class="empty-state-text">Không có hồ sơ khách hàng nào phù hợp với từ khóa tìm kiếm.</div>
+                                            <a href="${pageContext.request.contextPath}/customers?action=add" class="btn btn-primary btn-sm">
+                                                <i class="bi bi-person-plus-fill me-1"></i> Thêm khách hàng mới
+                                            </a>
+                                        </div>
                                     </td>
                                 </tr>
                             </c:otherwise>

@@ -146,10 +146,4 @@ public class PasswordResetDAO extends DBContext {
             throw new IllegalStateException(e);
         }
     }
-
-    private static void rollback(Connection conn) {
-        if (conn != null) {
-            try { conn.rollback(); } catch (SQLException ignored) {}
-        }
-    }
 }

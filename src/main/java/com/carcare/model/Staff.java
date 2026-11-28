@@ -9,9 +9,13 @@ public class Staff implements Serializable {
     private int staffId;
     private int userId;
     private User user;
+    private String employeeCode;
+    private String fullName;
+    private String phone;
+    private String email;
     private String position;
     private String experienceLevel;
-    private String status; // AVAILABLE, BUSY, OFF_DUTY
+    private String status; // ACTIVE, INACTIVE, OFF_DUTY
     private LocalDateTime createdAt;
 
     public Staff() {}
@@ -24,6 +28,18 @@ public class Staff implements Serializable {
 
     public User getUser() { return user; }
     public void setUser(User user) { this.user = user; }
+
+    public String getEmployeeCode() { return employeeCode; }
+    public void setEmployeeCode(String employeeCode) { this.employeeCode = employeeCode; }
+
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
+
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 
     public String getPosition() { return position; }
     public void setPosition(String position) { this.position = position; }

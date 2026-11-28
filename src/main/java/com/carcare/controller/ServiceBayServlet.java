@@ -1,20 +1,30 @@
 package com.carcare.controller;
 
+import com.carcare.dal.ServiceBayDAO;
+import com.carcare.model.ServiceBay;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 
 /**
  * Controller: ServiceBayServlet
- * Quản lý Khoang và Cầu dịch vụ 
+ * Quản lý Khoang và Cầu dịch vụ
  * Mapping: /bays
  */
 @WebServlet(name = "ServiceBayServlet", urlPatterns = {"/bays"})
 public class ServiceBayServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
+    private ServiceBayDAO serviceBayDAO;
+
+    @Override
+    public void init() throws ServletException {
+        super.init();
+        this.serviceBayDAO = new ServiceBayDAO();
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -24,7 +34,8 @@ public class ServiceBayServlet extends HttpServlet {
             action = "list";
         }
 
-        // TODO: Triển khai xử lý nghiệp vụ chi tiết theo quy trình nghiệp vụ
+        List<ServiceBay> bayList = serviceBayDAO.findAll();
+        request.setAttribute("bayList", bayList);
         request.setAttribute("moduleName", "ServiceBay");
         request.setAttribute("action", action);
 
@@ -34,7 +45,6 @@ public class ServiceBayServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        // TODO: Triển khai tiếp nhận POST form dữ liệu
         doGet(request, response);
     }
 }

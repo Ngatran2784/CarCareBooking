@@ -1,0 +1,314 @@
+/* =============================================================================
+   CarCareBooking - Dedicated Authentication Stylesheet (Auth.css)
+   Full-Height 2-Column Modern Automotive SaaS Layout
+   ============================================================================= */
+
+:root {
+    --auth-navy: #0F172A;
+    --auth-navy-gradient: linear-gradient(145deg, #0B1120 0%, #0F172A 50%, #1E3A8A 100%);
+    --auth-primary: #2563EB;
+    --auth-primary-hover: #1D4ED8;
+    --auth-text-dark: #0F172A;
+    --auth-text-muted: #64748B;
+    --auth-border: #E2E8F0;
+    --auth-input-bg: #FFFFFF;
+}
+
+html, body.auth-body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #FFFFFF;
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    color: var(--auth-text-dark);
+    overflow-x: hidden;
+}
+
+/* Khối bố cục 2 cột toàn màn hình */
+.auth-split-wrapper {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+}
+
+/* CỘT TRÁI: Showcase Ô tô cao cấp (52% chiều rộng màn hình lớn) */
+.auth-col-showcase {
+    flex: 0 0 52%;
+    max-width: 52%;
+    background: var(--auth-navy-gradient);
+    color: #FFFFFF;
+    padding: 4rem 3.5rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+}
+
+.auth-col-showcase::after {
+    content: "";
+    position: absolute;
+    right: -100px;
+    bottom: -100px;
+    width: 420px;
+    height: 420px;
+    background: radial-gradient(circle, rgba(37, 99, 235, 0.25) 0%, rgba(15, 23, 42, 0) 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.auth-brand-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    text-decoration: none;
+}
+
+.auth-logo-badge {
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
+}
+
+.auth-brand-name {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+}
+
+.auth-brand-name span {
+    color: #60A5FA;
+}
+
+.auth-showcase-content {
+    margin: 2.5rem 0;
+    position: relative;
+    z-index: 2;
+}
+
+.auth-showcase-title {
+    font-size: 2.15rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #FFFFFF;
+    margin-bottom: 1.25rem;
+    letter-spacing: -0.02em;
+}
+
+.auth-showcase-desc {
+    font-size: 1.05rem;
+    line-height: 1.6;
+    color: #94A3B8;
+    max-width: 520px;
+    margin-bottom: 2rem;
+}
+
+.auth-features-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.auth-feature-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.auth-feature-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background-color: rgba(37, 99, 235, 0.2);
+    border: 1px solid rgba(96, 165, 250, 0.3);
+    color: #93C5FD;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.auth-feature-text-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #F8FAFC;
+}
+
+.auth-feature-text-sub {
+    font-size: 0.825rem;
+    color: #94A3B8;
+}
+
+.auth-showcase-footer {
+    color: #64748B;
+    font-size: 0.85rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 1.5rem;
+    position: relative;
+    z-index: 2;
+}
+
+/* CỘT PHẢI: Form Xác thực Căn giữa Hoàn hảo */
+.auth-col-form {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3rem 2rem;
+    background-color: #FFFFFF;
+}
+
+.auth-form-container {
+    width: 100%;
+    max-width: 420px;
+}
+
+.auth-form-title {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #0F172A;
+    margin-bottom: 0.35rem;
+    letter-spacing: -0.02em;
+}
+
+.auth-form-subtitle {
+    font-size: 0.925rem;
+    color: #64748B;
+    margin-bottom: 2rem;
+}
+
+.auth-form-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 0.4rem;
+}
+
+.auth-input-group {
+    position: relative;
+    margin-bottom: 1.25rem;
+}
+
+.auth-input {
+    height: 48px;
+    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    padding: 0.75rem 1rem 0.75rem 2.75rem;
+    font-size: 0.9375rem;
+    color: #0F172A;
+    background-color: #FFFFFF;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    width: 100%;
+}
+
+.auth-input.has-toggle {
+    padding-right: 2.75rem;
+}
+
+.auth-input:focus {
+    border-color: #2563EB;
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.auth-input::placeholder {
+    color: #94A3B8;
+}
+
+.auth-input-icon {
+    position: absolute;
+    left: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94A3B8;
+    font-size: 1.1rem;
+    pointer-events: none;
+    z-index: 5;
+}
+
+.auth-password-toggle {
+    position: absolute;
+    right: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: #64748B;
+    cursor: pointer;
+    padding: 0.35rem;
+    font-size: 1.1rem;
+    z-index: 5;
+}
+
+.auth-password-toggle:hover {
+    color: #0F172A;
+}
+
+.auth-btn-submit {
+    height: 48px;
+    background-color: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 0.95rem;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25);
+    transition: all 0.15s ease;
+    width: 100%;
+}
+
+.auth-btn-submit:hover, .auth-btn-submit:focus {
+    background-color: #1D4ED8;
+    border-color: #1D4ED8;
+    color: #FFFFFF;
+    box-shadow: 0 4px 8px rgba(37, 99, 235, 0.35);
+}
+
+.auth-link {
+    color: #2563EB;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.auth-link:hover {
+    color: #1D4ED8;
+    text-decoration: underline;
+}
+
+/* RESPONSIVE CHO TABLET & ĐIỆN THOẠI */
+@media (max-width: 991.98px) {
+    .auth-split-wrapper {
+        flex-direction: column;
+    }
+    .auth-col-showcase {
+        flex: 0 0 auto;
+        max-width: 100%;
+        padding: 2.5rem 1.75rem;
+    }
+    .auth-showcase-title {
+        font-size: 1.65rem;
+    }
+    .auth-showcase-desc {
+        font-size: 0.95rem;
+        margin-bottom: 1.5rem;
+    }
+    .auth-features-list {
+        display: none; /* Ẩn bớt danh sách bullet trên mobile để ưu tiên form */
+    }
+    .auth-showcase-footer {
+        display: none;
+    }
+    .auth-col-form {
+        flex: 1 0 auto;
+        padding: 2.5rem 1.5rem;
+    }
+}

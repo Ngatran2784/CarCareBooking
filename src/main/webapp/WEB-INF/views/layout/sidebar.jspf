@@ -1,98 +1,189 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<%-- Cờ vai trò (isAdminOrManager, isFrontDesk, isTechnician, isShopStaff) được khai báo trong header.jspf --%>
+<%-- Cờ vai trò (isAdminOrManager, isFrontDesk, isTechnician, isShopStaff, isCustomer) kế thừa từ header.jspf --%>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
 
-<%-- Từ màn hình md trở lên: cột menu cố định. Trên điện thoại: trượt ra như offcanvas --%>
-<aside class="sidebar offcanvas-md offcanvas-start" tabindex="-1" id="sidebarMenu" aria-labelledby="sidebarMenuLabel">
-    <div class="offcanvas-header border-bottom d-md-none" style="border-color: #E2E8F0 !important;">
-        <h6 class="offcanvas-title fw-bold" id="sidebarMenuLabel" style="color: #0F172A;">
-            <i class="bi bi-car-front-fill text-primary me-2"></i>Menu chức năng
-        </h6>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebarMenu" aria-label="Đóng"></button>
-    </div>
-
-    <div class="offcanvas-body d-block p-3">
-        <%-- Thẻ vai trò hiện tại --%>
-        <c:if test="${cu != null}">
-            <div class="sidebar-user mb-3">
-                <div class="sidebar-user-label">Đang đăng nhập với vai trò</div>
-                <div class="sidebar-user-role"><c:out value="${cu.primaryRoleName}" /></div>
+<%-- Khách hàng không dùng sidebar quản trị, thay vào đó dùng Navbar ngang chuyên nghiệp --%>
+<c:if test="${!isCustomer && cu != null}">
+    <aside class="sidebar offcanvas-md offcanvas-start" tabindex="-1" id="sidebarMenu" aria-labelledby="sidebarMenuLabel">
+        <!-- Tiêu đề Offcanvas trên thiết bị di động -->
+        <div class="offcanvas-header border-bottom d-md-none" style="border-color: #1E293B !important;">
+            <div class="d-flex align-items-center gap-2">
+                <span class="brand-icon-wrapper">
+                    <i class="bi bi-car-front-fill fs-5"></i>
+                </span>
+                <span class="fw-bold text-white fs-6">CarCare<span style="color: #60A5FA;">Booking</span></span>
             </div>
-        </c:if>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#sidebarMenu" aria-label="Đóng"></button>
+        </div>
 
-        <div class="sidebar-heading">Tổng quan</div>
-        <ul class="nav flex-column mb-2">
-            <li class="nav-item">
-                <a class="nav-link" href="${ctx}/home"><i class="bi bi-speedometer2"></i> Bảng điều khiển</a>
-            </li>
-            <c:if test="${isAdminOrManager}">
+        <div class="offcanvas-body d-flex flex-column p-3">
+            <!-- Thẻ thông tin tài khoản và vai trò -->
+            <div class="sidebar-user-pill">
+                <div class="sidebar-user-label">Phân quyền vận hành</div>
+                <div class="sidebar-user-role d-flex align-items-center justify-content-between">
+                    <span><c:out value="${cu.primaryRoleName}" /></span>
+                    <i class="bi bi-shield-check text-primary"></i>
+                </div>
+            </div>
+
+            <!-- Nhóm 1: Tổng quan -->
+            <div class="sidebar-heading">Tổng quan hệ thống</div>
+            <ul class="nav flex-column mb-2">
                 <li class="nav-item">
-                    <a class="nav-link" href="${ctx}/users"><i class="bi bi-people"></i> Tài khoản người dùng</a>
+                    <a class="nav-link" href="${ctx}/home">
+                        <i class="bi bi-speedometer2"></i>
+                        <span>Bảng điều khiển</span>
+                    </a>
                 </li>
-            </c:if>
-        </ul>
-
-        <c:if test="${isCustomer}">
-            <div class="sidebar-heading">Khách hàng & Xe</div>
-            <ul class="nav flex-column mb-2">
-                <li class="nav-item"><a class="nav-link" href="${ctx}/customers?action=profile"><i class="bi bi-person-vcard"></i> Hồ sơ của tôi</a></li>
-                <li class="nav-item"><a class="nav-link" href="${ctx}/vehicles"><i class="bi bi-truck-front"></i> Xe của tôi</a></li>
-            </ul>
-        </c:if>
-
-        <c:if test="${isFrontDesk}">
-            <div class="sidebar-heading">Khách hàng & Dịch vụ</div>
-            <ul class="nav flex-column mb-2">
-                <li class="nav-item"><a class="nav-link" href="${ctx}/customers"><i class="bi bi-person-vcard"></i> Hồ sơ khách hàng</a></li>
-                <li class="nav-item"><a class="nav-link" href="${ctx}/vehicles"><i class="bi bi-truck-front"></i> Xe khách hàng</a></li>
-                <li class="nav-item"><a class="nav-link" href="${ctx}/services"><i class="bi bi-card-checklist"></i> Bảng giá dịch vụ</a></li>
-            </ul>
-        </c:if>
-
-        <c:if test="${isAdminOrManager}">
-            <div class="sidebar-heading">Vận hành & Khoang bãi</div>
-            <ul class="nav flex-column mb-2">
-                <li class="nav-item"><a class="nav-link" href="${ctx}/staff"><i class="bi bi-person-gear"></i> Nhân sự & Kỹ thuật</a></li>
-                <li class="nav-item"><a class="nav-link" href="${ctx}/bays"><i class="bi bi-bounding-box"></i> Khoang / Cầu dịch vụ</a></li>
-            </ul>
-        </c:if>
-
-        <div class="sidebar-heading">Đặt lịch & Tiếp nhận</div>
-        <ul class="nav flex-column mb-2">
-            <li class="nav-item"><a class="nav-link" href="${ctx}/bookings"><i class="bi bi-calendar2-plus"></i> Đặt lịch hẹn</a></li>
-            <li class="nav-item"><a class="nav-link" href="${ctx}/booking-history"><i class="bi bi-clock-history"></i> Lịch sử đặt lịch</a></li>
-            <c:if test="${isFrontDesk}">
-                <li class="nav-item"><a class="nav-link" href="${ctx}/checkin"><i class="bi bi-box-arrow-in-down-right"></i> Tiếp nhận xe (Check-in)</a></li>
-            </c:if>
-        </ul>
-
-        <c:if test="${isShopStaff}">
-            <div class="sidebar-heading">Điều phối & Thi công</div>
-            <ul class="nav flex-column mb-2">
-                <c:if test="${isFrontDesk}">
-                    <li class="nav-item"><a class="nav-link" href="${ctx}/dispatch"><i class="bi bi-diagram-3"></i> Bảng điều phối xưởng</a></li>
+                <c:if test="${isAdminOrManager}">
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/users">
+                            <i class="bi bi-people"></i>
+                            <span>Tài khoản người dùng</span>
+                        </a>
+                    </li>
                 </c:if>
-                <li class="nav-item"><a class="nav-link" href="${ctx}/jobs"><i class="bi bi-file-earmark-medical"></i> Thẻ công việc (Job Card)</a></li>
-                <li class="nav-item"><a class="nav-link" href="${ctx}/inspections"><i class="bi bi-camera"></i> Biên bản & Ảnh xe</a></li>
             </ul>
 
-            <div class="sidebar-heading">Kiểm định & Phát sinh</div>
-            <ul class="nav flex-column mb-2">
-                <li class="nav-item"><a class="nav-link" href="${ctx}/additional-services"><i class="bi bi-plus-circle"></i> Dịch vụ phát sinh</a></li>
-                <li class="nav-item"><a class="nav-link" href="${ctx}/quality-checks"><i class="bi bi-patch-check"></i> Nghiệm thu chất lượng (QC)</a></li>
-            </ul>
-        </c:if>
-
-        <div class="sidebar-heading">Tài chính & Đánh giá</div>
-        <ul class="nav flex-column mb-2">
+            <!-- Nhóm 2: Khách hàng & Phương tiện -->
             <c:if test="${isFrontDesk}">
-                <li class="nav-item"><a class="nav-link" href="${ctx}/invoices"><i class="bi bi-receipt"></i> Hóa đơn thanh toán</a></li>
+                <div class="sidebar-heading">Khách hàng & Dịch vụ</div>
+                <ul class="nav flex-column mb-2">
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/customers">
+                            <i class="bi bi-person-vcard"></i>
+                            <span>Hồ sơ khách hàng</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/vehicles">
+                            <i class="bi bi-car-front"></i>
+                            <span>Xe khách hàng</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/services">
+                            <i class="bi bi-card-checklist"></i>
+                            <span>Bảng giá dịch vụ</span>
+                        </a>
+                    </li>
+                </ul>
             </c:if>
-            <li class="nav-item"><a class="nav-link" href="${ctx}/reviews"><i class="bi bi-star"></i> Đánh giá phản hồi</a></li>
+
+            <!-- Nhóm 3: Vận hành & Khoang bãi -->
             <c:if test="${isAdminOrManager}">
-                <li class="nav-item"><a class="nav-link" href="${ctx}/reports"><i class="bi bi-graph-up"></i> Báo cáo thống kê</a></li>
+                <div class="sidebar-heading">Vận hành & Khoang bãi</div>
+                <ul class="nav flex-column mb-2">
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/staff">
+                            <i class="bi bi-person-gear"></i>
+                            <span>Nhân sự & Kỹ thuật</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/bays">
+                            <i class="bi bi-bounding-box"></i>
+                            <span>Khoang / Cầu dịch vụ</span>
+                        </a>
+                    </li>
+                </ul>
             </c:if>
-        </ul>
-    </div>
-</aside>
+
+            <!-- Nhóm 4: Đặt lịch & Tiếp nhận -->
+            <div class="sidebar-heading">Đặt lịch & Tiếp nhận</div>
+            <ul class="nav flex-column mb-2">
+                <li class="nav-item">
+                    <a class="nav-link" href="${ctx}/bookings">
+                        <i class="bi bi-calendar2-plus"></i>
+                        <span>Đặt lịch hẹn</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="${ctx}/booking-history">
+                        <i class="bi bi-clock-history"></i>
+                        <span>Lịch sử đặt lịch</span>
+                    </a>
+                </li>
+                <c:if test="${isFrontDesk}">
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/checkin">
+                            <i class="bi bi-box-arrow-in-down-right"></i>
+                            <span>Tiếp nhận xe (Check-in)</span>
+                        </a>
+                    </li>
+                </c:if>
+            </ul>
+
+            <!-- Nhóm 5: Điều phối & Thi công xưởng -->
+            <c:if test="${isShopStaff}">
+                <div class="sidebar-heading">Điều phối & Thi công</div>
+                <ul class="nav flex-column mb-2">
+                    <c:if test="${isFrontDesk}">
+                        <li class="nav-item">
+                            <a class="nav-link" href="${ctx}/dispatch">
+                                <i class="bi bi-diagram-3"></i>
+                                <span>Bảng điều phối xưởng</span>
+                            </a>
+                        </li>
+                    </c:if>
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/jobs">
+                            <i class="bi bi-file-earmark-medical"></i>
+                            <span>Thẻ công việc (Job Card)</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/inspections">
+                            <i class="bi bi-camera"></i>
+                            <span>Biên bản & Ảnh xe</span>
+                        </a>
+                    </li>
+                </ul>
+
+                <div class="sidebar-heading">Kiểm định & Phát sinh</div>
+                <ul class="nav flex-column mb-2">
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/additional-services">
+                            <i class="bi bi-plus-circle"></i>
+                            <span>Dịch vụ phát sinh</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/quality-checks">
+                            <i class="bi bi-patch-check"></i>
+                            <span>Nghiệm thu chất lượng (QC)</span>
+                        </a>
+                    </li>
+                </ul>
+            </c:if>
+
+            <!-- Nhóm 6: Tài chính & Báo cáo -->
+            <div class="sidebar-heading">Tài chính & Đánh giá</div>
+            <ul class="nav flex-column mb-3">
+                <c:if test="${isFrontDesk}">
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/invoices">
+                            <i class="bi bi-receipt"></i>
+                            <span>Hóa đơn thanh toán</span>
+                        </a>
+                    </li>
+                </c:if>
+                <li class="nav-item">
+                    <a class="nav-link" href="${ctx}/reviews">
+                        <i class="bi bi-star"></i>
+                        <span>Đánh giá phản hồi</span>
+                    </a>
+                </li>
+                <c:if test="${isAdminOrManager}">
+                    <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/reports">
+                            <i class="bi bi-graph-up"></i>
+                            <span>Báo cáo thống kê</span>
+                        </a>
+                    </li>
+                </c:if>
+            </ul>
+        </div>
+    </aside>
+</c:if>

@@ -69,8 +69,13 @@ public class AuthFilter implements Filter {
             return;
         }
 
-        // 4. Kiểm tra phân quyền theo vai trò (Role-Based Authorization)
-        if (!hasPermission(currentUser, path)) {
+        // Khởi tạo CSRF Token trong session nếu chưa có
+        if (session != null) {
+            com.carcare.util.CsrfUtil.getToken(session);
+        }
+
+        // 4. Kiểm tra phân quyền theo vai trò và hành động (Role & Action-Based Authorization)
+        if (!hasPermission(currentUser, req, path)) {
             res.setStatus(HttpServletResponse.SC_FORBIDDEN);
             req.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(req, res);
             return;
@@ -104,11 +109,25 @@ public class AuthFilter implements Filter {
     }
 
     /**
-     * Kiểm tra quyền truy cập của người dùng đối với từng cụm URL nghiệp vụ.
+     * Kiểm tra quyền truy cập của người dùng đối với từng cụm URL nghiệp vụ và hành động (Action-level RBAC).
      */
-    private boolean hasPermission(User user, String path) {
+    private boolean hasPermission(User user, HttpServletRequest req, String path) {
         // Cụm quản trị và báo cáo hệ thống: Chỉ ADMIN và MANAGER
-        if (path.startsWith("/users") || path.startsWith("/reports") || path.startsWith("/staff") || path.startsWith("/bays")) {
+        if (path.startsWith("/users") || path.startsWith("/reports") || path.startsWith("/staff") || path.startsWith("/bays")
+                || path.startsWith("/shifts")) {
+            return user.hasRole("ADMIN") || user.hasRole("MANAGER");
+        }
+
+        // Cụm quản lý danh mục dịch vụ:
+        // Khách hàng và nhân viên được xem danh mục để chọn dịch vụ khi đặt lịch (GET list/detail/view)
+        // Thêm, sửa, xóa danh mục: Bắt buộc quyền quản trị (ADMIN, MANAGER)
+        if (path.startsWith("/services")) {
+            String action = req.getParameter("action");
+            boolean isReadOnly = "GET".equalsIgnoreCase(req.getMethod())
+                    && (action == null || "list".equals(action) || "detail".equals(action) || "view".equals(action));
+            if (isReadOnly) {
+                return true;
+            }
             return user.hasRole("ADMIN") || user.hasRole("MANAGER");
         }
 
@@ -117,17 +136,27 @@ public class AuthFilter implements Filter {
             return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST") || user.hasRole("CUSTOMER");
         }
 
-        // Cụm quản lý danh mục và điều phối xưởng: ADMIN, MANAGER, RECEPTIONIST
-        if (path.startsWith("/services") || path.startsWith("/dispatch") || path.startsWith("/checkin")
-                || path.startsWith("/invoices") || path.startsWith("/payments")) {
+        // Cụm điều phối xưởng, tiếp nhận xe và ghi nhận thanh toán: Chỉ nhân sự điều hành (ADMIN, MANAGER, RECEPTIONIST)
+        // Tuyệt đối không cho CUSTOMER tự xác nhận thanh toán (/payments)
+        if (path.startsWith("/dispatch") || path.startsWith("/checkin") || path.startsWith("/payments")) {
             return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST");
         }
 
+        // Cụm hóa đơn: Nhân sự quản lý, lễ tân và Khách hàng (khách hàng chỉ được xem hóa đơn xe của mình)
+        if (path.startsWith("/invoices")) {
+            return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST") || user.hasRole("CUSTOMER");
+        }
+
         // Cụm công việc kỹ thuật xưởng: ADMIN, MANAGER, RECEPTIONIST, TECHNICIAN
-        if (path.startsWith("/jobs") || path.startsWith("/inspections")
-                || path.startsWith("/additional-services") || path.startsWith("/quality-checks")) {
+        if (path.startsWith("/jobs") || path.startsWith("/inspections") || path.startsWith("/quality-checks")) {
             return user.hasRole("ADMIN") || user.hasRole("MANAGER")
                     || user.hasRole("RECEPTIONIST") || user.hasRole("TECHNICIAN");
+        }
+
+        // Cụm dịch vụ phát sinh: Nhân sự kỹ thuật tạo yêu cầu, Khách hàng phê duyệt/từ chối trên xe của mình
+        if (path.startsWith("/additional-services")) {
+            return user.hasRole("ADMIN") || user.hasRole("MANAGER")
+                    || user.hasRole("RECEPTIONIST") || user.hasRole("TECHNICIAN") || user.hasRole("CUSTOMER");
         }
 
         // Các trang chung (Dashboard /home, Đặt lịch /bookings, Lịch sử /booking-history, Đánh giá /reviews, Thông báo /notifications):
