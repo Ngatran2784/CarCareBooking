@@ -1,21 +1,17 @@
 package com.carcare.service;
-
-import com.carcare.dal.AdditionalServiceDAO;
 import com.carcare.model.AdditionalServiceRequest;
+import com.carcare.model.User;
+import java.sql.SQLException;
 
-/**
- * Quản lý dịch vụ phát sinh ngoài lịch hẹn 
- */
+/** Compatibility facade for callers outside the servlet layer. */
 public class AdditionalServiceManager {
-    private final AdditionalServiceDAO additionalServiceDAO;
-
-    public AdditionalServiceManager() {
-        this.additionalServiceDAO = new AdditionalServiceDAO();
+    public boolean submitRequest(AdditionalServiceRequest request,User user) throws SQLException {
+        if(request==null || user==null) return false;
+        new WorkOrderService().propose(request.getJobId(),request.getServiceId(),request.getReason(),request.getEstimatedCost(),user);
+        return true;
     }
-
-    // TODO: Gửi yêu cầu phát sinh và xử lý phê duyệt từ khách hàng
+    @Deprecated
     public boolean submitRequest(AdditionalServiceRequest request) {
-        if (request == null) return false;
-        return additionalServiceDAO.insert(request);
+        throw new UnsupportedOperationException("An authenticated user is required");
     }
 }
