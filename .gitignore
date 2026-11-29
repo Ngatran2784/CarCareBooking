@@ -51,6 +51,16 @@ src/main/resources/db.properties
 .env
 *.local
 
+# Database backups and temporary SQL dumps
+database/backup_*.sql
+*.sql.bak
+*.dump
+*.sql.tar.gz
+
+# Local test outputs and debug traces
+*.trace
+debug/
+
 # OS generated files
 Thumbs.db
 Desktop.ini

@@ -10,8 +10,8 @@ import java.util.Collection;
  * ScheduleConflictUtil: Động cơ tính toán xung đột lịch và công suất khả dụng dùng chung.
  * 
  * Được sử dụng đồng thời bởi:
- * 1. Module Đặt lịch (TV2): Tính toán Time Slots còn trống của xưởng.
- * 2. Module Điều phối xưởng (TV1): Kiểm tra xung đột khoang và kỹ thuật viên khi gán việc.
+ * 1. Module Đặt lịch trực tuyến: Tính toán Time Slots còn trống của xưởng.
+ * 2. Module Điều phối xưởng: Kiểm tra xung đột khoang và kỹ thuật viên khi gán việc.
  */
 public final class ScheduleConflictUtil {
 

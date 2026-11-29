@@ -1,10 +1,10 @@
 # Tài liệu Kịch bản Kiểm thử Toàn diện: CarCareBooking
 
-Tài liệu này bao gồm danh mục kiểm thử chuẩn hóa cho toàn dự án và đặc tả chi tiết các bộ kịch bản kiểm thử (Test Cases) phục vụ nghiệm thu Sprint 1: **Xác thực, Phân quyền & Nền tảng (Foundation & Auth)**.
+Tài liệu này quy định danh mục kịch bản kiểm thử (Test Cases) chuẩn hóa cho toàn bộ hệ thống **CarCareBooking**, được phân chia theo các module chức năng nghiệp vụ độc lập.
 
 ---
 
-## 1. Kịch bản Kiểm thử Chi tiết Sprint 1 (Foundation & Auth)
+## 1. Module Nền tảng, Xác thực & Phân quyền (Foundation & Auth)
 
 ### 1.1. Nhóm Kịch bản Đăng nhập & Xác thực (Authentication)
 
@@ -36,9 +36,9 @@ Tài liệu này bao gồm danh mục kiểm thử chuẩn hóa cho toàn dự �
 | Mã TC | Tiêu đề kịch bản | Điều kiện đầu vào | Các bước thực hiện | Kết quả mong đợi |
 |---|---|---|---|---|
 | **RBAC-01** | Quản trị viên (`ADMIN`) truy cập trang quản lý người dùng | Đã đăng nhập tài khoản `admin` | 1. Truy cập trực tiếp URL `/users`<br>2. Kiểm tra mã phản hồi HTTP | HTTP Status **200 OK**, hiển thị danh sách người dùng hệ thống. |
-| **RBAC-02** | Khách hàng (`CUSTOMER`) cố tình truy cập trang quản trị `/users` | Đã đăng nhập tài khoản `customer` | 1. Gõ trực tiếp trên thanh địa chỉ URL `/carcare/users` | `AuthFilter` nhận diện người dùng thiếu quyền `ADMIN`/`MANAGER`, trả về mã **HTTP 403 Forbidden** hoặc trang `403.jsp`. |
+| **RBAC-02** | Khách hàng (`CUSTOMER`) cố tình truy cập trang quản trị `/users` | Đã đăng nhập tài khoản `customer` | 1. Gõ trực tiếp trên thanh địa chỉ URL `/carcare/users` | `AuthFilter` nhận diện người dùng thiếu quyền `ADMIN`/`MANAGER`, trả về mã **HTTP 403 Forbidden** và hiển thị trang lỗi 403. |
 | **RBAC-03** | Kỹ thuật viên (`TECHNICIAN`) chỉ truy cập chức năng kỹ thuật | Đã đăng nhập tài khoản `technician` | 1. Truy cập `/jobs`, `/inspection`<br>2. Truy cập `/users` | Truy cập được các chức năng kỹ thuật; bị chặn HTTP 403 khi truy cập quản trị người dùng `/users`. |
-| **RBAC-04** | Không chặn nhầm các tài nguyên tĩnh công khai | Người dùng ẩn danh chưa đăng nhập | 1. Tải tài nguyên `/assets/css/style.css`, `/assets/js/main.js`, favicon | `AuthFilter` cho phép truy cập trực tiếp, HTTP Status **200 OK**. |
+| **RBAC-04** | Cho phép tài nguyên tĩnh công khai | Người dùng chưa đăng nhập | 1. Tải tài nguyên `/assets/css/style.css`, `/assets/js/main.js`, favicon | `AuthFilter` cho phép truy cập trực tiếp, HTTP Status **200 OK**. |
 
 ---
 
@@ -50,8 +50,8 @@ Tài liệu này bao gồm danh mục kiểm thử chuẩn hóa cho toàn dự �
 | **REG-02** | Đăng ký với tên đăng nhập (Username) đã tồn tại | Username `admin` đã có trong hệ thống | 1. Nhập username `admin`, các thông tin khác hợp lệ<br>2. Bấm "Đăng ký" | Báo lỗi "Tên đăng nhập đã được sử dụng", không tạo dữ liệu mới. |
 | **REG-03** | Đăng ký với Email đã tồn tại | Email `admin@carcare.vn` đã có trong hệ thống | 1. Nhập email `admin@carcare.vn`<br>2. Bấm "Đăng ký" | Báo lỗi "Email đã được đăng ký", không tạo dữ liệu mới. |
 | **REG-04** | Đăng ký với Số điện thoại đã tồn tại | SĐT `0901000001` đã có trong hệ thống | 1. Nhập SĐT `0901000001`<br>2. Bấm "Đăng ký" | Báo lỗi "Số điện thoại đã được đăng ký", không tạo dữ liệu mới. |
-| **REG-05** | Kiểm tra tính toàn vẹn Transaction khi Đăng ký lỗi | Dữ liệu đầu vào vi phạm ràng buộc tại bước tạo hồ sơ | 1. Giả lập lỗi ở bước chèn `customers` | Transaction tự động Rollback, không tạo `users` mồ côi hoặc `user_roles` rác. |
-| **REG-06** | Kiểm tra xác thực định dạng dữ liệu đầu vào (Validation) | Dữ liệu sai: username có khoảng trắng, pass < 8 ký tự, email thiếu `@`, SĐT không đúng định dạng VN | 1. Nhập dữ liệu không đúng quy cách<br>2. Bấm "Đăng ký" | Form hiển thị thông báo lỗi chi tiết tương ứng từng trường, không gửi truy vấn ghi DB. |
+| **REG-05** | Tính toàn vẹn Transaction khi Đăng ký lỗi | Dữ liệu đầu vào vi phạm ràng buộc tại bước tạo hồ sơ | 1. Giả lập lỗi ở bước chèn `customers` | Transaction tự động Rollback, không tạo `users` mồ côi hoặc `user_roles` rác. |
+| **REG-06** | Xác thực định dạng dữ liệu đầu vào (Validation) | Dữ liệu sai: username có khoảng trắng, pass < 8 ký tự, email thiếu `@`, SĐT không đúng định dạng VN | 1. Nhập dữ liệu không đúng quy cách<br>2. Bấm "Đăng ký" | Form hiển thị thông báo lỗi chi tiết tương ứng từng trường, không gửi truy vấn ghi DB. |
 
 ---
 
@@ -68,22 +68,34 @@ Tài liệu này bao gồm danh mục kiểm thử chuẩn hóa cho toàn dự �
 
 ---
 
-## 2. Danh mục Kịch bản Kiểm thử Tổng thể Các Sprint Tiếp theo (Sprints 2 - 7)
+## 2. Kịch bản Kiểm thử Module Khách hàng & Quản lý Phương tiện (Customer & Vehicle)
 
-| Mã TC | Sprint | Module | Tiêu đề kịch bản | Dữ liệu đầu vào / Điều kiện | Kết quả mong đợi |
-|---|---|---|---|---|---|
-| **TC-03** | Sprint 2 | Customer & Vehicle | Thêm mới phương tiện cho khách hàng | Biển số xe, dòng xe, năm sản xuất | Lưu phương tiện thành công, gắn đúng `customer_id`. |
-| **TC-04** | Sprint 2 | Service Catalog | Quản lý danh mục & cập nhật giá dịch vụ | Dịch vụ, đơn giá mới, ngày áp dụng | Lưu lịch sử giá vào `service_price_history`, cập nhật giá hiện tại. |
-| **TC-05** | Sprint 3 | Staff & Shift | Phân ca làm việc cho kỹ thuật viên | Nhân viên, ca làm việc, ngày làm | Ghi nhận lịch trực, kiểm tra không trùng ca. |
-| **TC-06** | Sprint 3 | Service Bay | Cập nhật trạng thái khoang dịch vụ | Khoang ID, trạng thái `AVAILABLE`/`OCCUPIED` | Cập nhật tức thời trạng thái khoang bãi trên sơ đồ. |
-| **TC-07** | Sprint 4 | Booking | Đặt lịch chăm sóc xe trực tuyến | Ngày giờ hẹn hợp lệ, chọn dịch vụ | Tạo lịch đặt `PENDING`, sinh mã đặt lịch `BK-xxxx`. |
-| **TC-08** | Sprint 4 | Booking | Đặt lịch vào khung giờ đã kín chỗ | Khung giờ không còn khoang trống | Cảnh báo hết chỗ, đề xuất khung giờ khả dụng tiếp theo. |
-| **TC-09** | Sprint 4 | Check-in | Tiếp nhận xe tại xưởng | Xe đã đặt lịch đến xưởng | Chuyển trạng thái booking sang `CHECKED_IN`, chuẩn bị điều phối. |
-| **TC-10** | Sprint 5 | Dispatch | Điều phối khoang & kỹ thuật viên | Chọn khoang và thợ phù hợp tay nghề | Sinh `job_cards`, khoang chuyển `OCCUPIED`, thợ chuyển `BUSY`. |
-| **TC-11** | Sprint 5 | Inspection | Biên bản kiểm tra hiện trạng xe ban đầu | Số km, trầy xước thân vỏ, upload ảnh | Lưu biên bản kiểm tra kèm danh sách ảnh hiện trạng. |
-| **TC-12** | Sprint 6 | Additional | Đề xuất dịch vụ phát sinh ngoài lịch | Phát hiện lỗi cần xử lý kèm chi phí dự tính | Tạo yêu cầu `PENDING`, chờ khách hàng xác nhận. |
-| **TC-13** | Sprint 6 | Quality Check | Kiểm định chất lượng xuất xưởng (QC) | Tiêu chí đánh giá, trạng thái `PASSED` | Chuyển Job sang hoàn thành, sẵn sàng xuất hóa đơn. |
-| **TC-14** | Sprint 7 | Invoicing | Lập hóa đơn và tính chiết khấu / thuế | Tiền dịch vụ + phát sinh, VAT, voucher | Tính chính xác tổng tiền, VAT và giảm trừ thanh toán. |
-| **TC-15** | Sprint 7 | Payment | Ghi nhận thanh toán đa phương thức | Tiền mặt / Chuyển khoản / Thẻ / Ví | Cập nhật hóa đơn `PAID`, lưu vết giao dịch vào `payments`. |
-| **TC-16** | Sprint 7 | Review | Đánh giá chất lượng và phản hồi | Điểm sao 1-5, nhận xét | Ghi nhận đánh giá, cập nhật điểm trung bình của cơ sở. |
-| **TC-17** | Sprint 7 | Reporting | Báo cáo doanh thu & hiệu suất khoang | Khoảng thời gian thống kê | Biểu đồ doanh thu, tỷ lệ lấp đầy khoang bãi chính xác. |
+| Mã TC | Tiêu đề kịch bản | Điều kiện đầu vào | Các bước thực hiện | Kết quả mong đợi |
+|---|---|---|---|---|
+| **CUST-01** | Cập nhật hồ sơ khách hàng (US-03) | Khách hàng đã đăng nhập | Cập nhật họ tên, địa chỉ, email, số điện thoại | Lưu thành công thông tin hồ sơ, giữ nguyên hạng thành viên (`membership_level`). |
+| **CUST-02** | Ràng buộc duy nhất số điện thoại | Số điện thoại đã được khách hàng khác đăng ký | Cập nhật số điện thoại trùng với khách hàng khác | Báo lỗi trùng số điện thoại, không cho phép cập nhật. |
+| **VEH-01** | Thêm mới phương tiện cho khách hàng | Khách hàng hợp lệ, biển số xe chuẩn Việt Nam | Nhập biển số, hãng xe, dòng xe, năm sản xuất, phân loại xe | Lưu thông tin xe vào `vehicles`, liên kết đúng `customer_id`. |
+| **VEH-02** | Kiểm tra định dạng hiển thị chọn xe | Xe đã được lưu thành công | Gọi `Vehicle.getDisplayName()` | Hiển thị chuỗi định dạng chuẩn `Hãng DòngXe (BiểnSố)` phục vụ combobox đặt lịch. |
+| **VEH-03** | Bảo mật phân quyền sở hữu xe (Chống IDOR) | Khách hàng A thao tác trên xe của Khách hàng B | Gửi yêu cầu sửa/xóa phương tiện của khách hàng khác | `isOwner` trả về `false`, từ chối quyền thao tác và ghi log bảo mật. |
+| **VEH-04** | Ràng buộc duy nhất của biển số xe | Biển số đã tồn tại trên hệ thống | Thêm hoặc sửa xe trùng biển số với xe khác | Báo lỗi biển số xe đã tồn tại trong hệ thống. |
+
+---
+
+## 3. Kịch bản Kiểm thử Các Module Nghiệp vụ Tiếp theo
+
+| Mã TC | Module Nghiệp vụ | Tiêu đề kịch bản | Dữ liệu đầu vào / Điều kiện | Kết quả mong đợi |
+|---|---|---|---|---|
+| **SRV-01** | Service Catalog | Quản lý danh mục & cập nhật giá dịch vụ | Dịch vụ, đơn giá mới, ngày áp dụng | Lưu lịch sử giá vào `service_price_history`, cập nhật giá hiện hành. |
+| **BAY-01** | Service Bay | Cập nhật trạng thái khoang dịch vụ | Khoang ID, trạng thái `AVAILABLE`/`OCCUPIED` | Cập nhật tức thời trạng thái khoang bãi trên sơ đồ trực quan. |
+| **SHF-01** | Staff & Shift | Phân ca làm việc cho kỹ thuật viên | Kỹ thuật viên, ca làm việc, ngày trực | Ghi nhận lịch trực xưởng, kiểm tra không bị trùng ca làm việc. |
+| **BKG-01** | Online Booking | Đặt lịch chăm sóc xe trực tuyến | Ngày giờ hẹn hợp lệ, chọn gói dịch vụ | Tạo lịch đặt `PENDING`, sinh mã đặt lịch `BK-xxxx`. |
+| **BKG-02** | Online Booking | Đặt lịch vào khung giờ đã kín chỗ | Khung giờ không còn khoang trống | Cảnh báo hết chỗ, tự động đề xuất khung giờ khả dụng tiếp theo. |
+| **CHK-01** | Check-in | Tiếp nhận xe tại xưởng | Phương tiện đã đặt lịch đến xưởng | Chuyển trạng thái booking sang `CHECKED_IN`, chuẩn bị điều phối. |
+| **DSP-01** | Dispatch | Điều phối khoang & kỹ thuật viên | Chọn khoang và kỹ thuật viên phù hợp tay nghề | Sinh `job_cards`, khoang chuyển `OCCUPIED`, thợ chuyển `BUSY`. |
+| **INS-01** | Inspection | Biên bản kiểm tra hiện trạng xe ban đầu | Số km, trầy xước thân vỏ, tải ảnh hiện trạng | Lưu biên bản kiểm tra kèm danh sách ảnh hiện trạng phương tiện. |
+| **ADD-01** | Additional Services | Đề xuất dịch vụ phát sinh ngoài lịch | Phát hiện hạng mục cần bảo dưỡng bổ sung | Tạo yêu cầu `PENDING`, gửi thông báo chờ khách hàng xác nhận. |
+| **QC-01** | Quality Check | Kiểm định chất lượng xuất xưởng (QC) | Danh mục tiêu chí nghiệm thu đạt chuẩn | Chuyển Job sang hoàn tất, sẵn sàng xuất hóa đơn bàn giao. |
+| **INV-01** | Invoicing | Lập hóa đơn và tính chiết khấu / thuế | Tiền dịch vụ + phát sinh, thuế VAT, voucher | Tính chính xác tổng tiền thanh toán và xuất hóa đơn `PENDING`. |
+| **PAY-01** | Payment | Ghi nhận thanh toán đa phương thức | Tiền mặt / Chuyển khoản / Thẻ / Ví điện tử | Cập nhật hóa đơn `PAID`, lưu vết giao dịch vào `payments`. |
+| **REV-01** | Review | Đánh giá chất lượng và phản hồi khách hàng | Đánh giá sao từ 1–5 sao, nhận xét dịch vụ | Ghi nhận đánh giá, cập nhật điểm hài lòng trung bình của cơ sở. |
+| **RPT-01** | Reporting | Báo cáo doanh thu & hiệu suất khoang bãi | Khoảng thời gian thống kê | Hiển thị doanh thu, công suất sử dụng khoang bãi và năng suất thợ. |

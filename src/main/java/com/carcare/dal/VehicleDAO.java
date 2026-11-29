@@ -72,7 +72,7 @@ public class VehicleDAO extends DBContext {
     }
 
     /**
-     * Lấy danh sách phương tiện của một khách hàng cụ thể (dùng cho Customer view và màn hình đặt lịch S2-07)
+     * Lấy danh sách phương tiện của một khách hàng cụ thể (dùng cho Customer view và màn hình chọn xe đặt lịch)
      */
     public List<Vehicle> findByCustomerId(int customerId) {
         List<Vehicle> list = new ArrayList<>();

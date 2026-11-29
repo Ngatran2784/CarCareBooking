@@ -76,7 +76,7 @@ public class Vehicle implements Serializable {
     public void setCustomerCode(String customerCode) { this.customerCode = customerCode; }
 
     /**
-     * Tên hiển thị đầy đủ phục vụ dropdown chọn xe (S2-07 Booking)
+     * Tên hiển thị đầy đủ phục vụ dropdown chọn xe trong quy trình đặt lịch dịch vụ
      */
     public String getDisplayName() {
         return brand + " " + model + " (" + licensePlate + ")";

@@ -31,7 +31,7 @@ CarCareBooking/
 │   └── migrations/                       # Các migration chuẩn hóa an toàn
 │       ├── 001_add_password_reset_tokens.sql
 │       ├── 002_add_admin_employee_profile.sql
-│       ├── 003_sprint2_baseline_support.sql
+│       ├── 003_operations_and_vehicle_baseline.sql
 │       └── 004_shared_foundation_standardization.sql
 ├── docs/
 │   ├── database-design.md                # Thiết kế chi tiết CSDL
@@ -93,7 +93,7 @@ CarCareBooking/
    ```bash
    mysql -h 127.0.0.1 -P 3306 -u root -p < database/migrations/001_add_password_reset_tokens.sql
    mysql -h 127.0.0.1 -P 3306 -u root -p < database/migrations/002_add_admin_employee_profile.sql
-   mysql -h 127.0.0.1 -P 3306 -u root -p < database/migrations/003_sprint2_baseline_support.sql
+   mysql -h 127.0.0.1 -P 3306 -u root -p < database/migrations/003_operations_and_vehicle_baseline.sql
    mysql -h 127.0.0.1 -P 3306 -u root -p < database/migrations/004_shared_foundation_standardization.sql
    ```
    *(Nếu máy bạn sử dụng MySQL cổng khác như 3307, chỉ cần thay `-P 3306` thành `-P 3307`)*.
