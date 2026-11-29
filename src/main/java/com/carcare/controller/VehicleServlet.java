@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 
 /**
  * Controller: VehicleServlet
- * Quản lý Phương tiện xe chăm sóc (US-03, S2-02, S2-07)
+ * Quản lý Phương tiện xe chăm sóc khách hàng (US-03 & Đặt lịch dịch vụ)
  * URL Mapping: /vehicles
  */
 @WebServlet(name = "VehicleServlet", urlPatterns = {"/vehicles"})

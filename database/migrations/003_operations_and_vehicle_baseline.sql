@@ -1,12 +1,12 @@
 -- =============================================================================
--- Migration 003: Dữ liệu nền Sprint 2 phục vụ đặt lịch (S2-01)
+-- Migration 003: Cấu hình vận hành, phân loại phương tiện và lịch hoạt động xưởng
 -- Dự án: CarCareBooking (carcare_db)
 -- Mục tiêu:
--- 1. Bổ sung bảng cấu hình vận hành (operating_settings) cho S2-06
--- 2. Bổ sung bảng lịch nghỉ lễ (holiday_schedules) cho S2-06
--- 3. Bổ sung bảng lịch bảo trì khoang (bay_maintenance_schedules) cho S2-04
--- 4. Bổ sung dữ liệu mẫu phương tiện (vehicles) cho khách hàng mẫu (S2-02)
--- 5. Bổ sung dữ liệu mẫu kỹ năng thợ và ca làm việc (S2-05)
+-- 1. Bổ sung bảng cấu hình vận hành (operating_settings) phục vụ đặt lịch
+-- 2. Bổ sung bảng lịch nghỉ lễ (holiday_schedules) kiểm soát thời gian nhận xe
+-- 3. Bổ sung bảng lịch bảo trì khoang (bay_maintenance_schedules) phục vụ điều phối
+-- 4. Bổ sung dữ liệu mẫu phương tiện (vehicles) cho khách hàng
+-- 5. Bổ sung dữ liệu mẫu kỹ năng kỹ thuật viên và ca làm việc xưởng
 -- =============================================================================
 
 USE `carcare_db`;
@@ -14,7 +14,7 @@ USE `carcare_db`;
 SET NAMES utf8mb4;
 SET CHARACTER SET utf8mb4;
 
--- Chuẩn hóa và mở rộng danh mục phân loại xe (SEDAN, SUV, CUV, MPV, HATCHBACK, PICKUP, OTHER) theo yêu cầu S2-01
+-- Chuẩn hóa và mở rộng danh mục phân loại xe (SEDAN, SUV, CUV, MPV, HATCHBACK, PICKUP, OTHER) theo chuẩn module Phương tiện
 ALTER TABLE `vehicles` MODIFY COLUMN `vehicle_type` ENUM('SEDAN', 'SUV', 'CUV', 'MPV', 'HATCHBACK', 'PICKUP', 'OTHER', 'TRUCK', 'VAN') NOT NULL DEFAULT 'SEDAN';
 
 -- 1. Bảng cấu hình vận hành trung tâm (Operating Settings: Giờ mở cửa, thời gian đệm)

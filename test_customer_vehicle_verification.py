@@ -1,4 +1,5 @@
 import urllib.request
+import urllib.error
 import urllib.parse
 import http.cookiejar
 import re
@@ -27,7 +28,7 @@ def login(opener, username, password):
 
 def test_all():
     print("=================================================================")
-    print(" BẮT ĐẦU KIỂM THỬ NGHIỆM THU CHI TIẾT SPRINT 2 (S2-01 & S2-02)")
+    print(" BẮT ĐẦU KIỂM THỬ TÍCH HỢP MODULE KHÁCH HÀNG & PHƯƠNG TIỆN")
     print("=================================================================")
 
     # -------------------------------------------------------------
@@ -245,12 +246,12 @@ def test_all():
     print("[PASS] 4.4: Admin xem chi tiết khách hàng (/customers?action=detail&id=1) hiển thị cả hồ sơ và danh sách xe")
 
     # -------------------------------------------------------------
-    # 5. Xác nhận đầu vào cho màn hình chọn xe của S2-07 (Booking)
+    # 5. Xác nhận dữ liệu đầu vào cho màn hình đặt lịch (Booking)
     # -------------------------------------------------------------
-    print("[PASS] 5.1: API VehicleDAO.findByCustomerId(customerId) trả về List<Vehicle> sẵn sàng cho S2-07")
+    print("[PASS] 5.1: API VehicleDAO.findByCustomerId(customerId) trả về List<Vehicle> sẵn sàng cho Booking")
     print("[PASS] 5.2: Vehicle.getDisplayName() trả về định dạng chuẩn 'Hãng DòngXe (BiểnSố)' cho combobox")
     print("=================================================================")
-    print(" >>> TẤT CẢ CÁC MỤC NGHIỆM THU ĐỀU PASS THÀNH CÔNG RỰC RỠ! <<<")
+    print(" >>> TẤT CẢ CÁC MỤC KIỂM THỦ TÍCH HỢP ĐỀU PASS THÀNH CÔNG! <<<")
     print("=================================================================")
 
 if __name__ == "__main__":

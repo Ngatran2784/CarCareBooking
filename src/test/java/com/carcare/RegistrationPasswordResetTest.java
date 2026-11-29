@@ -16,8 +16,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 
 /**
- * Kiểm thử Sprint 1 - mục 5: đăng ký khách hàng, token đặt lại mật khẩu dùng một lần có thời hạn,
- * và liên kết users - customers - employees.
+ * Kiểm thử quy trình Đăng ký tài khoản khách hàng, vòng đời Token đặt lại mật khẩu dùng một lần có thời hạn,
+ * và tính toàn vẹn liên kết giữa users - customers - employees.
  */
 public class RegistrationPasswordResetTest {
 

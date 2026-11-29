@@ -122,7 +122,8 @@ CREATE TABLE IF NOT EXISTS `services` (
     `base_price` DECIMAL(12,2) NOT NULL,
     `estimated_duration_minutes` INT NOT NULL DEFAULT 60,
     `status` ENUM('ACTIVE', 'INACTIVE') DEFAULT 'ACTIVE',
-    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_srv_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 9. Bảng Lịch sử giá dịch vụ (Service Price History)
@@ -155,6 +156,7 @@ CREATE TABLE IF NOT EXISTS `work_shifts` (
     `start_time` TIME NOT NULL,
     `end_time` TIME NOT NULL,
     `status` ENUM('SCHEDULED', 'ATTENDED', 'ABSENT') DEFAULT 'SCHEDULED',
+    INDEX `idx_ws_staff_date` (`staff_id`, `shift_date`, `start_time`, `end_time`),
     CONSTRAINT `fk_shift_staff` FOREIGN KEY (`staff_id`) REFERENCES `staff` (`staff_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -178,6 +180,7 @@ CREATE TABLE IF NOT EXISTS `bookings` (
     `notes` TEXT NULL,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX `idx_bk_time_status` (`booking_time`, `status`),
     CONSTRAINT `fk_bookings_customer` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`customer_id`),
     CONSTRAINT `fk_bookings_vehicle` FOREIGN KEY (`vehicle_id`) REFERENCES `vehicles` (`vehicle_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -215,6 +218,8 @@ CREATE TABLE IF NOT EXISTS `assignments` (
     `estimated_end_time` DATETIME NOT NULL,
     `actual_end_time` DATETIME NULL,
     `status` ENUM('ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'REASSIGNED') DEFAULT 'ASSIGNED',
+    INDEX `idx_as_bay_time` (`bay_id`, `start_time`, `estimated_end_time`, `status`),
+    INDEX `idx_as_tech_time` (`technician_id`, `start_time`, `estimated_end_time`, `status`),
     CONSTRAINT `fk_as_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`),
     CONSTRAINT `fk_as_bay` FOREIGN KEY (`bay_id`) REFERENCES `service_bays` (`bay_id`),
     CONSTRAINT `fk_as_tech` FOREIGN KEY (`technician_id`) REFERENCES `staff` (`staff_id`)
@@ -229,6 +234,7 @@ CREATE TABLE IF NOT EXISTS `job_cards` (
     `start_time` DATETIME NULL,
     `completed_time` DATETIME NULL,
     `notes` TEXT NULL,
+    INDEX `idx_jc_status` (`status`),
     CONSTRAINT `fk_job_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`),
     CONSTRAINT `fk_job_assignment` FOREIGN KEY (`assignment_id`) REFERENCES `assignments` (`assignment_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -294,6 +300,7 @@ CREATE TABLE IF NOT EXISTS `invoices` (
     `total_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
     `status` ENUM('UNPAID', 'PARTIALLY_PAID', 'PAID', 'CANCELLED') DEFAULT 'UNPAID',
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_inv_status` (`status`),
     CONSTRAINT `fk_inv_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -305,6 +312,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
     `amount` DECIMAL(12,2) NOT NULL,
     `transaction_reference` VARCHAR(100) NULL,
     `paid_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_pay_inv_method` (`invoice_id`, `payment_method`),
     CONSTRAINT `fk_pay_invoice` FOREIGN KEY (`invoice_id`) REFERENCES `invoices` (`invoice_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -360,5 +368,21 @@ CREATE TABLE IF NOT EXISTS `bay_maintenance_schedules` (
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX `idx_bms_bay` (`bay_id`),
+    INDEX `idx_bms_bay_time` (`bay_id`, `start_time`, `end_time`, `status`),
     CONSTRAINT `fk_bms_bay` FOREIGN KEY (`bay_id`) REFERENCES `service_bays` (`bay_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 29. Bảng chi tiết hạng mục hóa đơn (Invoice Items)
+CREATE TABLE IF NOT EXISTS `invoice_items` (
+    `item_id` INT AUTO_INCREMENT PRIMARY KEY,
+    `invoice_id` INT NOT NULL,
+    `item_type` ENUM('SERVICE', 'ADDITIONAL_SERVICE', 'PART', 'OTHER') NOT NULL DEFAULT 'SERVICE',
+    `item_name` VARCHAR(150) NOT NULL,
+    `quantity` INT NOT NULL DEFAULT 1,
+    `unit_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `total_price` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX `idx_ii_invoice` (`invoice_id`),
+    CONSTRAINT `fk_ii_invoice` FOREIGN KEY (`invoice_id`) REFERENCES `invoices` (`invoice_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

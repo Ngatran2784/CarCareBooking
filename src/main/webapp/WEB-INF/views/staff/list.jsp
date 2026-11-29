@@ -1,41 +1,110 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<c:set var="pageTitle" value="Ca & Kỹ năng kỹ thuật viên"/><%@ include file="../layout/header.jspf" %>
+<c:set var="pageTitle" value="Quản lý Nhân sự & Kỹ thuật viên - CarCareBooking" />
+<%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
-<main class="content-wrapper workspace-page"><div class="container-fluid">
 
-<div class="page-eyebrow">Đội ngũ CarCare</div><div class="page-hero"><div><h3 class="fw-bold mb-1">Nhân sự & Ca làm</h3><p>Đúng người, đúng kỹ năng. Sắp xếp lịch làm việc và quản lý năng lực đội ngũ kỹ thuật viên.</p></div><button class="btn btn-primary" type="button" data-open-editor="staffEditorPanel"><i class="bi bi-plus-lg me-2"></i>Lập ca / Gán kỹ năng</button></div><nav class="workspace-nav" aria-label="Danh mục và nhân sự"><a href="${ctx}/services" class=""><i class="bi bi-grid me-2"></i>Dịch vụ & Bảng giá</a><c:if test="${isAdminOrManager}"><a href="${ctx}/bays" class=""><i class="bi bi-shop me-2"></i>Khoang dịch vụ</a></c:if><c:if test="${isAdminOrManager}"><a href="${ctx}/staff" class="active" aria-current="page"><i class="bi bi-people me-2"></i>Nhân sự & Ca làm</a></c:if></nav><c:if test="${not empty error}"><div class="alert alert-danger" role="alert"><c:out value="${error}"/></div></c:if>
-<c:if test="${not empty success}"><div class="alert alert-success" role="status"><c:out value="${success}"/></div></c:if>
-<c:if test="${ready}"><div class="metric-grid"><div class="metric"><i class="bi bi-people"></i><div><strong>${technicians.size()}</strong><span>Kỹ thuật viên</span></div></div><div class="metric"><i class="bi bi-calendar2-week"></i><div><strong>${shifts.size()}</strong><span>Ca làm đã lập</span></div></div><div class="metric"><i class="bi bi-patch-check"></i><div><strong>${skills.size()}</strong><span>Kỹ năng đã gán</span></div></div></div>
-<div class="alert alert-light border d-flex flex-wrap gap-2"><i class="bi bi-clock text-primary"></i>Giờ hoạt động: <strong><c:out value="${settings.OPENING_TIME}"/> – <c:out value="${settings.CLOSING_TIME}"/></strong> · Đệm giữa hai lượt dịch vụ: <strong><c:out value="${settings.BUFFER_MINUTES}"/> phút</strong>. Ca không được trùng nhau hoặc rơi vào ngày nghỉ.</div>
-<section class="card mb-4"><div class="card-body"><h5 class="mb-3">Danh sách ca làm việc <span class="badge bg-primary">${shifts.size()}</span></h5><div class="search-field mb-3"><i class="bi bi-search"></i><label class="visually-hidden" for="staffSearch">Tìm ca làm việc</label><input id="staffSearch" class="form-control" type="search" placeholder="Tìm kỹ thuật viên, ngày hoặc trạng thái..." data-filter-table="shiftsTable"></div><div class="table-responsive"><table id="shiftsTable" class="table align-middle" data-empty-message="Không tìm thấy ca làm việc phù hợp."><thead><tr><th>Kỹ thuật viên</th><th>Ngày</th><th>Khung giờ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-<c:forEach var="r" items="${shifts}"><tr data-record-id="${r.shift_id}"><td><c:out value="${r.full_name}"/></td><td>${r.shift_date}</td><td>${r.start_time} – ${r.end_time}</td><td><c:choose><c:when test="${r.status == 'SCHEDULED'}">Đã lên lịch</c:when><c:when test="${r.status == 'ATTENDED'}">Có mặt</c:when><c:otherwise>Vắng mặt</c:otherwise></c:choose></td><td class="text-nowrap">
-<button type="button" class="btn btn-sm btn-outline-primary edit-shift" data-id="${r.shift_id}" data-staff="${r.staff_id}" data-date="${r.shift_date}" data-start="${r.start_time}" data-end="${r.end_time}" data-status="${r.status}">Sửa</button>
-<form method="post" class="d-inline delete-form"><input type="hidden" name="csrf" value="${sessionScope.operationsCsrf}"><input type="hidden" name="action" value="deleteShift"><input type="hidden" name="id" value="${r.shift_id}"><button class="btn btn-sm btn-outline-danger">Xóa</button></form></td></tr></c:forEach>
-<c:if test="${empty shifts}"><tr><td colspan="5" class="text-center text-muted py-4">Chưa có ca làm việc.</td></tr></c:if>
-</tbody></table></div></div></section>
-<section class="card mb-4"><div class="card-body"><h5 class="mb-3">Kỹ năng theo dịch vụ <span class="badge bg-primary">${skills.size()}</span></h5><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Kỹ thuật viên</th><th>Dịch vụ</th><th>Trình độ</th><th>Thao tác</th></tr></thead><tbody>
-<c:forEach var="r" items="${skills}"><tr><td><c:out value="${r.full_name}"/></td><td><c:out value="${r.service_name}"/></td><td><c:choose><c:when test="${r.proficiency_level == 'BEGINNER'}">Cơ bản</c:when><c:when test="${r.proficiency_level == 'INTERMEDIATE'}">Trung cấp</c:when><c:when test="${r.proficiency_level == 'ADVANCED'}">Nâng cao</c:when><c:otherwise>Chuyên gia</c:otherwise></c:choose></td><td class="text-nowrap">
-<button type="button" class="btn btn-sm btn-outline-primary edit-skill" data-id="${r.skill_id}" data-staff="${r.staff_id}" data-service="${r.service_id}" data-level="${r.proficiency_level}">Sửa</button>
-<form method="post" class="d-inline delete-form"><input type="hidden" name="csrf" value="${sessionScope.operationsCsrf}"><input type="hidden" name="action" value="deleteSkill"><input type="hidden" name="id" value="${r.skill_id}"><button class="btn btn-sm btn-outline-danger">Xóa</button></form></td></tr></c:forEach>
-<c:if test="${empty skills}"><tr><td colspan="4" class="text-center text-muted py-4">Chưa có kỹ năng được gán.</td></tr></c:if>
-</tbody></table></div></div></section>
-<details class="editor-panel" id="staffEditorPanel" ${not empty form ? 'open' : ''}><summary><i class="bi bi-pencil-square me-2"></i>Lập ca làm việc & Gán kỹ năng</summary><div class="row g-4 mb-4"><div class="col-xl-6"><section class="card h-100"><div class="card-body">
-<h5 class="card-title mb-3">Lập / sửa ca làm việc</h5>
-<form method="post" id="shiftForm" class="row g-3"><input type="hidden" name="csrf" value="${sessionScope.operationsCsrf}"><input type="hidden" name="action" value="shift"><input type="hidden" name="id" value="0">
-<div class="col-12"><label class="form-label" for="shiftstaff">Kỹ thuật viên</label><select class="form-select" id="shiftstaff" name="staffId" required><option value="">Chọn kỹ thuật viên</option><c:forEach var="t" items="${technicians}"><option value="${t.staff_id}"><c:out value="${t.full_name}"/></option></c:forEach></select></div>
-<div class="col-12"><label class="form-label" for="shiftdate">Ngày làm việc</label><input class="form-control" id="shiftdate" type="date" name="date" required></div>
-<div class="col-6"><label class="form-label" for="shiftstart">Bắt đầu</label><input class="form-control" id="shiftstart" type="time" name="start" required></div>
-<div class="col-6"><label class="form-label" for="shiftend">Kết thúc</label><input class="form-control" id="shiftend" type="time" name="end" required></div>
-<div class="col-12"><label class="form-label" for="shiftstatus">Trạng thái</label><select class="form-select" id="shiftstatus" name="status"><option value="SCHEDULED">Đã lên lịch</option><option value="ATTENDED">Có mặt</option><option value="ABSENT">Vắng mặt</option></select></div>
-<div class="col-12"><button class="btn btn-primary">Lưu ca làm việc</button> <button type="reset" class="btn btn-outline-secondary">Tạo mới</button></div></form>
-</div></section></div><div class="col-xl-6"><section class="card h-100"><div class="card-body">
-<h5 class="card-title mb-3">Gán / sửa kỹ năng</h5><form method="post" id="skillForm" class="row g-3"><input type="hidden" name="csrf" value="${sessionScope.operationsCsrf}"><input type="hidden" name="action" value="skill"><input type="hidden" name="id" value="0">
-<div class="col-12"><label class="form-label" for="skillstaff">Kỹ thuật viên</label><select class="form-select" id="skillstaff" name="staffId" required><option value="">Chọn kỹ thuật viên</option><c:forEach var="t" items="${technicians}"><option value="${t.staff_id}"><c:out value="${t.full_name}"/></option></c:forEach></select></div>
-<div class="col-12"><label class="form-label" for="skillservice">Dịch vụ</label><select class="form-select" id="skillservice" name="serviceId" required><option value="">Chọn dịch vụ</option><c:forEach var="v" items="${services}"><option value="${v.service_id}"><c:out value="${v.service_name}"/></option></c:forEach></select></div>
-<div class="col-12"><label class="form-label" for="skilllevel">Trình độ</label><select class="form-select" id="skilllevel" name="level"><option value="BEGINNER">Cơ bản</option><option value="INTERMEDIATE">Trung cấp</option><option value="ADVANCED">Nâng cao</option><option value="EXPERT">Chuyên gia</option></select></div>
-<p class="text-muted small mb-0">Mỗi kỹ thuật viên có một mức trình độ cho mỗi dịch vụ. Chọn Sửa trong danh sách để cập nhật.</p>
-<div class="col-12"><button class="btn btn-primary">Lưu kỹ năng</button> <button type="reset" class="btn btn-outline-secondary">Tạo mới</button></div></form>
-</div></section></div></div>
-</details><c:if test="${not empty form}"><div id="submittedForm" hidden><c:forEach var="entry" items="${form}"><span data-key="<c:out value='${entry.key}'/>" data-value="<c:out value='${entry.value}'/>"></span></c:forEach></div></c:if>
-<script src="${ctx}/assets/js/catalog.js" defer></script><script src="${ctx}/assets/js/operations.js" defer></script></c:if></div></main><%@ include file="../layout/footer.jspf" %>
+<main class="content-wrapper">
+    <div class="container-fluid">
+        <!-- Tiêu đề trang -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+            <div>
+                <h3 class="fw-bold mb-1"><i class="bi bi-person-gear text-primary me-2"></i>Quản lý Nhân sự & Kỹ thuật viên</h3>
+                <p class="text-muted small mb-0">Danh sách nhân sự điều hành, lễ tân tiếp nhận và đội ngũ kỹ thuật viên xưởng</p>
+            </div>
+            <div>
+                <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Bảng điều khiển
+                </a>
+            </div>
+        </div>
+
+        <!-- Bảng danh sách nhân sự -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold text-dark">
+                    <i class="bi bi-people me-2 text-primary"></i>Danh sách nhân viên (<c:out value="${staffList != null ? staffList.size() : 0}" /> nhân sự)
+                </span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 120px;">Mã NV</th>
+                            <th>Họ và tên</th>
+                            <th>Số điện thoại</th>
+                            <th>Email</th>
+                            <th>Vị trí công tác</th>
+                            <th class="text-center">Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <c:choose>
+                            <c:when test="${not empty staffList}">
+                                <c:forEach var="st" items="${staffList}">
+                                    <tr>
+                                        <td>
+                                            <span class="badge badge-subtle-secondary font-monospace">
+                                                <c:out value="${st.employeeCode != null ? st.employeeCode : ('EMP-' + st.staffId)}" />
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="user-avatar-circle" style="width: 32px; height: 32px; font-size: 0.8rem;">
+                                                    <c:out value="${st.fullName != null && st.fullName.length() > 0 ? st.fullName.substring(0, 1).toUpperCase() : 'E'}" />
+                                                </div>
+                                                <div class="fw-bold text-dark"><c:out value="${st.fullName}" /></div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <i class="bi bi-telephone text-muted me-1"></i><c:out value="${st.phone}" />
+                                        </td>
+                                        <td>
+                                            <c:choose>
+                                                <c:when test="${not empty st.email}">
+                                                    <i class="bi bi-envelope text-muted me-1"></i><c:out value="${st.email}" />
+                                                </c:when>
+                                                <c:otherwise><span class="text-muted fst-italic">Chưa có</span></c:otherwise>
+                                            </c:choose>
+                                        </td>
+                                        <td>
+                                            <span class="badge badge-subtle-primary">
+                                                <i class="bi bi-briefcase me-1"></i><c:out value="${st.position}" />
+                                            </span>
+                                        </td>
+                                        <td class="text-center">
+                                            <c:choose>
+                                                <c:when test="${st.status == 'ACTIVE'}">
+                                                    <span class="badge badge-subtle-success"><i class="bi bi-check-circle-fill me-1"></i>Đang làm việc</span>
+                                                </c:when>
+                                                <c:when test="${st.status == 'OFF_DUTY'}">
+                                                    <span class="badge badge-subtle-warning"><i class="bi bi-pause-circle me-1"></i>Nghỉ ca</span>
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <span class="badge badge-subtle-secondary">Tạm ngưng</span>
+                                                </c:otherwise>
+                                            </c:choose>
+                                        </td>
+                                    </tr>
+                                </c:forEach>
+                            </c:when>
+                            <c:otherwise>
+                                <tr>
+                                    <td colspan="6">
+                                        <div class="empty-state py-5">
+                                            <div class="empty-state-icon"><i class="bi bi-people"></i></div>
+                                            <div class="empty-state-title">Chưa có dữ liệu nhân sự</div>
+                                            <div class="empty-state-text">Không tìm thấy thông tin nhân viên nào trong cơ sở dữ liệu.</div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </c:otherwise>
+                        </c:choose>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</main>
+
+<%@ include file="../layout/footer.jspf" %>
