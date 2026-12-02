@@ -5,7 +5,7 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
+<main class="content-wrapper"><c:if test="${not empty sessionScope.flashMessage}"><div class="alert alert-info"><c:out value="${sessionScope.flashMessage}"/></div><c:remove var="flashMessage" scope="session"/><c:remove var="flashType" scope="session"/></c:if><form method="get" class="p-3 d-flex gap-2"><input name="q" class="form-control" placeholder="Tên dịch vụ"><select name="status" class="form-select"><option value="">Tất cả</option><option>ACTIVE</option><option>INACTIVE</option></select><button class="btn btn-primary">Lọc</button></form><c:if test="${canManage}"><details class="p-3"><summary>Thêm dịch vụ</summary><form method="post" action="${pageContext.request.contextPath}/services" class="border rounded p-3 mb-3"><input type="hidden" name="csrfToken" value="${csrf}"><input type="hidden" name="id" value="0"><label class="form-label">Tên dịch vụ<input class="form-control" name="name" type="text" value="<c:out value=""/>" required maxlength="100"></label><label class="form-label">Mô tả<input class="form-control" name="description" type="text" value="<c:out value=""/>" ></label><label class="form-label">Giá<input class="form-control" name="price" type="number" value="<c:out value=""/>" required min="0" step="0.01"></label><label class="form-label">Phút<input class="form-control" name="duration" type="number" value="<c:out value="60"/>" required min="1" max="1440"></label><select class="form-select" name="status"><option>ACTIVE</option><option>INACTIVE</option></select><button class="btn btn-primary">Lưu</button></form></details></c:if>
     <div class="container-fluid ${isCustomer ? 'px-md-4 py-3' : ''}">
         <!-- Tiêu đề trang -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
@@ -47,7 +47,7 @@
                 <c:when test="${not empty serviceList}">
                     <c:forEach var="s" items="${serviceList}">
                         <div class="col-md-6 col-xl-4 service-item">
-                            <div class="service-card shadow-xs">
+                            <div class="service-card shadow-xs"><c:if test="${canManage}"><details><summary>Sửa dịch vụ</summary><form method="post" action="${pageContext.request.contextPath}/services" class="border rounded p-3 mb-3"><input type="hidden" name="csrfToken" value="${csrf}"><input type="hidden" name="id" value="${s.serviceId}"><label class="form-label">Tên dịch vụ<input class="form-control" name="name" type="text" value="<c:out value="${s.serviceName}"/>" required maxlength="100"></label><label class="form-label">Mô tả<input class="form-control" name="description" type="text" value="<c:out value="${s.description}"/>" ></label><label class="form-label">Giá<input class="form-control" name="price" type="number" value="<c:out value="${s.basePrice}"/>" required min="0" step="0.01"></label><label class="form-label">Phút<input class="form-control" name="duration" type="number" value="<c:out value="${s.estimatedDurationMinutes}"/>" required min="1" max="1440"></label><select name="status" class="form-select"><option>${s.status}</option><option>ACTIVE</option><option>INACTIVE</option></select><button class="btn btn-primary">Lưu</button></form></details></c:if>
                                 <div>
                                     <div class="d-flex justify-content-between align-items-start mb-2">
                                         <h5 class="fw-bold text-dark mb-0 service-name"><c:out value="${s.serviceName}" /></h5>
@@ -102,7 +102,7 @@
             </c:choose>
         </div>
     </div>
-</main>
+<c:if test="${canManage}"><div class="card p-3"><h4>Lịch sử giá</h4><c:forEach items="${history}" var="h"><p><c:out value="${h.service_name}"/>: ${h.old_price} → ${h.new_price} (${h.effective_date})</p></c:forEach></div></c:if></main>
 
 <script>
 document.getElementById('serviceSearchInput')?.addEventListener('keyup', function() {
