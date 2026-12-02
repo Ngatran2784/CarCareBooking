@@ -1,119 +1,25 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
-<c:set var="pageTitle" value="Bảng giá dịch vụ - CarCareBooking" />
-<%@ include file="../layout/header.jspf" %>
+<fmt:setLocale value="vi_VN"/>
+<c:set var="pageTitle" value="Dịch vụ & Bảng giá"/><%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
+<main class="content-wrapper workspace-page"><div class="container-fluid">
 
-<main class="content-wrapper"><c:if test="${not empty sessionScope.flashMessage}"><div class="alert alert-info"><c:out value="${sessionScope.flashMessage}"/></div><c:remove var="flashMessage" scope="session"/><c:remove var="flashType" scope="session"/></c:if><form method="get" class="p-3 d-flex gap-2"><input name="q" class="form-control" placeholder="Tên dịch vụ"><select name="status" class="form-select"><option value="">Tất cả</option><option>ACTIVE</option><option>INACTIVE</option></select><button class="btn btn-primary">Lọc</button></form><c:if test="${canManage}"><details class="p-3"><summary>Thêm dịch vụ</summary><form method="post" action="${pageContext.request.contextPath}/services" class="border rounded p-3 mb-3"><input type="hidden" name="csrfToken" value="${csrf}"><input type="hidden" name="id" value="0"><label class="form-label">Tên dịch vụ<input class="form-control" name="name" type="text" value="<c:out value=""/>" required maxlength="100"></label><label class="form-label">Mô tả<input class="form-control" name="description" type="text" value="<c:out value=""/>" ></label><label class="form-label">Giá<input class="form-control" name="price" type="number" value="<c:out value=""/>" required min="0" step="0.01"></label><label class="form-label">Phút<input class="form-control" name="duration" type="number" value="<c:out value="60"/>" required min="1" max="1440"></label><select class="form-select" name="status"><option>ACTIVE</option><option>INACTIVE</option></select><button class="btn btn-primary">Lưu</button></form></details></c:if>
-    <div class="container-fluid ${isCustomer ? 'px-md-4 py-3' : ''}">
-        <!-- Tiêu đề trang -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-            <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-card-checklist text-primary me-2"></i>Bảng giá dịch vụ chăm sóc xe</h3>
-                <p class="text-muted small mb-0">Danh mục các gói dịch vụ chăm sóc, bảo dưỡng định kỳ và bảng giá niêm yết chuẩn xưởng</p>
-            </div>
-            <div class="d-flex gap-2">
-                <a href="${pageContext.request.contextPath}/bookings" class="btn btn-primary btn-sm px-3 shadow-sm">
-                    <i class="bi bi-calendar2-plus me-1"></i> Đặt lịch hẹn ngay
-                </a>
-                <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-left me-1"></i> Bảng điều khiển
-                </a>
-            </div>
-        </div>
-
-        <!-- Khung tìm kiếm dịch vụ -->
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body p-3">
-                <div class="row g-2 align-items-center">
-                    <div class="col-md-8 col-lg-6">
-                        <div class="input-group">
-                            <span class="input-group-text"><i class="bi bi-search text-muted"></i></span>
-                            <input type="text" id="serviceSearchInput" class="form-control"
-                                   placeholder="Tìm kiếm dịch vụ: Rửa xe, Ceramic, Khoang máy, Thay dầu..." />
-                        </div>
-                    </div>
-                    <div class="col-md-4 col-lg-6 text-md-end text-muted small">
-                        Hiển thị <strong class="text-primary">${serviceList != null ? serviceList.size() : 0}</strong> gói dịch vụ niêm yết
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Danh sách thẻ dịch vụ (Service Cards Grid) -->
-        <div class="row g-4" id="serviceCardsContainer">
-            <c:choose>
-                <c:when test="${not empty serviceList}">
-                    <c:forEach var="s" items="${serviceList}">
-                        <div class="col-md-6 col-xl-4 service-item">
-                            <div class="service-card shadow-xs"><c:if test="${canManage}"><details><summary>Sửa dịch vụ</summary><form method="post" action="${pageContext.request.contextPath}/services" class="border rounded p-3 mb-3"><input type="hidden" name="csrfToken" value="${csrf}"><input type="hidden" name="id" value="${s.serviceId}"><label class="form-label">Tên dịch vụ<input class="form-control" name="name" type="text" value="<c:out value="${s.serviceName}"/>" required maxlength="100"></label><label class="form-label">Mô tả<input class="form-control" name="description" type="text" value="<c:out value="${s.description}"/>" ></label><label class="form-label">Giá<input class="form-control" name="price" type="number" value="<c:out value="${s.basePrice}"/>" required min="0" step="0.01"></label><label class="form-label">Phút<input class="form-control" name="duration" type="number" value="<c:out value="${s.estimatedDurationMinutes}"/>" required min="1" max="1440"></label><select name="status" class="form-select"><option>${s.status}</option><option>ACTIVE</option><option>INACTIVE</option></select><button class="btn btn-primary">Lưu</button></form></details></c:if>
-                                <div>
-                                    <div class="d-flex justify-content-between align-items-start mb-2">
-                                        <h5 class="fw-bold text-dark mb-0 service-name"><c:out value="${s.serviceName}" /></h5>
-                                        <c:choose>
-                                            <c:when test="${s.status == 'ACTIVE'}">
-                                                <span class="badge badge-subtle-success">Sẵn sàng</span>
-                                            </c:when>
-                                            <c:otherwise>
-                                                <span class="badge badge-subtle-secondary">Tạm ngưng</span>
-                                            </c:otherwise>
-                                        </c:choose>
-                                    </div>
-                                    <p class="text-muted small mb-3 service-desc" style="min-height: 48px;">
-                                        <c:out value="${not empty s.description ? s.description : 'Dịch vụ chăm sóc và bảo dưỡng xe chuyên nghiệp theo tiêu chuẩn kỹ thuật cao.'}" />
-                                    </p>
-                                </div>
-
-                                <div class="pt-3 border-top">
-                                    <div class="d-flex justify-content-between align-items-baseline mb-3">
-                                        <div>
-                                            <div class="text-muted" style="font-size: 0.75rem;">Đơn giá tiêu chuẩn</div>
-                                            <div class="service-card-price">
-                                                <fmt:formatNumber value="${s.basePrice}" type="currency" currencySymbol="VNĐ" maxFractionDigits="0" />
-                                            </div>
-                                        </div>
-                                        <div class="text-end">
-                                            <div class="text-muted" style="font-size: 0.75rem;">Thời gian dự kiến</div>
-                                            <span class="badge badge-subtle-info">
-                                                <i class="bi bi-clock me-1"></i><c:out value="${s.estimatedDurationMinutes}" /> phút
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div class="d-grid">
-                                        <a href="${pageContext.request.contextPath}/bookings" class="btn btn-outline-primary btn-sm fw-semibold">
-                                            <i class="bi bi-calendar-check me-1"></i> Chọn dịch vụ này
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </c:forEach>
-                </c:when>
-                <c:otherwise>
-                    <div class="col-12">
-                        <div class="empty-state py-5 bg-white rounded border">
-                            <div class="empty-state-icon"><i class="bi bi-cone-striped"></i></div>
-                            <div class="empty-state-title">Chưa có dữ liệu dịch vụ</div>
-                            <div class="empty-state-text">Hệ thống đang đồng bộ danh mục dịch vụ từ cơ sở dữ liệu.</div>
-                        </div>
-                    </div>
-                </c:otherwise>
-            </c:choose>
-        </div>
-    </div>
-<c:if test="${canManage}"><div class="card p-3"><h4>Lịch sử giá</h4><c:forEach items="${history}" var="h"><p><c:out value="${h.service_name}"/>: ${h.old_price} → ${h.new_price} (${h.effective_date})</p></c:forEach></div></c:if></main>
-
-<script>
-document.getElementById('serviceSearchInput')?.addEventListener('keyup', function() {
-    var filter = this.value.toLowerCase();
-    var items = document.querySelectorAll('.service-item');
-    items.forEach(function(item) {
-        var name = item.querySelector('.service-name')?.textContent.toLowerCase() || '';
-        var desc = item.querySelector('.service-desc')?.textContent.toLowerCase() || '';
-        item.style.display = (name.indexOf(filter) > -1 || desc.indexOf(filter) > -1) ? '' : 'none';
-    });
-});
-</script>
-
-<%@ include file="../layout/footer.jspf" %>
+<div class="page-eyebrow">Quản lý danh mục</div><div class="page-hero"><div><h3 class="fw-bold mb-1">Dịch vụ & Bảng giá</h3><p>Mọi dịch vụ, một nơi quản lý. Cập nhật giá và thời lượng để xưởng luôn vận hành nhịp nhàng.</p></div><c:if test="${isAdminOrManager}"><button type="button" class="btn btn-primary" data-open-editor="serviceEditorPanel"><i class="bi bi-plus-lg me-2"></i>Thêm dịch vụ</button></c:if></div><nav class="workspace-nav" aria-label="Danh mục và nhân sự"><a href="${ctx}/services" class="active" aria-current="page"><i class="bi bi-grid me-2"></i>Dịch vụ & Bảng giá</a><c:if test="${isAdminOrManager}"><a href="${ctx}/bays" class=""><i class="bi bi-shop me-2"></i>Khoang dịch vụ</a></c:if><c:if test="${isAdminOrManager}"><a href="${ctx}/staff" class=""><i class="bi bi-people me-2"></i>Nhân sự & Ca làm</a></c:if></nav><c:if test="${not empty error}"><div class="alert alert-danger" role="alert"><c:out value="${error}"/></div></c:if>
+<c:if test="${not empty success}"><div class="alert alert-success" role="status"><c:out value="${success}"/></div></c:if>
+<c:if test="${ready}">
+<c:set var="activeCount" value="0"/><c:forEach var="service" items="${items}"><c:if test="${service.status == 'ACTIVE'}"><c:set var="activeCount" value="${activeCount + 1}"/></c:if></c:forEach><div class="metric-grid"><div class="metric"><i class="bi bi-grid"></i><div><strong>${items.size()}</strong><span>Dịch vụ trong danh mục</span></div></div><div class="metric"><i class="bi bi-check2-circle"></i><div><strong>${activeCount}</strong><span>Đang cung cấp</span></div></div><div class="metric"><i class="bi bi-pause-circle"></i><div><strong>${items.size() - activeCount}</strong><span>Ngừng cung cấp</span></div></div></div><c:if test="${isAdminOrManager}"><details class="editor-panel" id="serviceEditorPanel" ${not empty form || not empty param.edit ? 'open' : ''}><summary><i class="bi bi-pencil-square me-2"></i>Thông tin dịch vụ</summary><%@ include file="form.jsp" %></details></c:if>
+<section class="card mb-4"><div class="card-body">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3"><h5 class="mb-0">Danh mục dịch vụ <span class="badge bg-primary">${items.size()}</span></h5><div class="search-field"><i class="bi bi-search"></i><label class="visually-hidden" for="serviceSearch">Tìm dịch vụ</label><input class="form-control" id="serviceSearch" type="search" placeholder="Tìm tên, mô tả, trạng thái..." data-filter-table="servicesTable"></div></div>
+<div class="d-flex flex-wrap gap-2 mb-3"><label class="visually-hidden" for="serviceStatusFilter">Lọc trạng thái dịch vụ</label><select class="form-select w-auto" id="serviceStatusFilter" data-status-filter="servicesTable"><option value="">Tất cả trạng thái</option><option value="ACTIVE">Đang cung cấp</option><option value="INACTIVE">Ngừng cung cấp</option></select><span class="text-muted small align-self-center" data-result-count="servicesTable" aria-live="polite"></span></div><div class="table-responsive"><table class="table align-middle" id="servicesTable" data-empty-message="Không tìm thấy dịch vụ phù hợp."><thead><tr><th>Dịch vụ</th><th class="text-nowrap">Giá (VNĐ)</th><th>Thời lượng</th><th>Trạng thái</th><c:if test="${isAdminOrManager}"><th>Thao tác</th></c:if></tr></thead><tbody>
+<c:forEach var="r" items="${items}"><tr data-record-id="${r.service_id}" data-status="${r.status}"><td><strong><c:out value="${r.service_name}"/></strong><div class="text-muted small text-break" style="max-width:480px;white-space:pre-wrap"><c:out value="${r.description}"/></div></td><td class="text-nowrap"><fmt:formatNumber value="${r.base_price}" maxFractionDigits="2"/></td><td class="text-nowrap">${r.estimated_duration_minutes} phút</td><td><span class="badge ${r.status == 'ACTIVE' ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}">${r.status == 'ACTIVE' ? 'Đang cung cấp' : 'Ngừng cung cấp'}</span></td>
+<c:if test="${isAdminOrManager}"><td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" href="${ctx}/services?edit=${r.service_id}#serviceEditor">Sửa</a>
+<form class="d-inline catalog-delete" method="post" action="${ctx}/services"><input type="hidden" name="csrf" value="${sessionScope.catalogCsrf}"><input type="hidden" name="action" value="deleteService"><input type="hidden" name="id" value="${r.service_id}"><button class="btn btn-sm btn-outline-danger">Xóa</button></form></td></c:if></tr></c:forEach>
+<c:if test="${empty items}"><tr><td colspan="5" class="text-center text-muted py-4">Chưa có dịch vụ.</td></tr></c:if>
+</tbody></table></div><p class="small text-muted mb-0">Dịch vụ đã được sử dụng hoặc có lịch sử giá cần chuyển sang Ngừng cung cấp thay vì xóa.</p>
+</div></section>
+<c:if test="${isAdminOrManager}"><section class="card mb-4"><div class="card-body"><h5 class="mb-3">Lịch sử thay đổi giá</h5><div class="table-responsive"><table class="table align-middle" id="pricesTable"><thead><tr><th>Dịch vụ</th><th>Giá cũ (VNĐ)</th><th>Giá mới (VNĐ)</th><th>Thời điểm</th><th>Người thay đổi</th></tr></thead><tbody>
+<c:forEach var="r" items="${details}"><tr><td><c:out value="${r.service_name}"/></td><td><fmt:formatNumber value="${r.old_price}" maxFractionDigits="2"/></td><td><fmt:formatNumber value="${r.new_price}" maxFractionDigits="2"/></td><td class="text-nowrap"><fmt:formatDate value="${r.effective_date}" pattern="dd/MM/yyyy HH:mm"/></td><td><c:out value="${empty r.full_name ? 'Hệ thống' : r.full_name}"/></td></tr></c:forEach>
+<c:if test="${empty details}"><tr><td colspan="5" class="text-center text-muted py-4">Chưa có thay đổi giá.</td></tr></c:if>
+</tbody></table></div></div></section></c:if></c:if></div></main><script src="${ctx}/assets/js/catalog.js" defer></script><%@ include file="../layout/footer.jspf" %>
