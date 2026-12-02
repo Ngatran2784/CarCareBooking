@@ -82,6 +82,12 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link" href="${ctx}/shifts">
+                            <i class="bi bi-calendar-week"></i>
+                            <span>Phân ca làm việc</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link" href="${ctx}/bays">
                             <i class="bi bi-bounding-box"></i>
                             <span>Khoang / Cầu dịch vụ</span>

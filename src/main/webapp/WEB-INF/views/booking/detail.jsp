@@ -1,105 +1,77 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <c:set var="pageTitle" value="Chi tiết lịch hẹn - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
 <main class="content-wrapper">
-    <div class="container-fluid ${isCustomer ? 'px-md-4 py-3' : ''}">
-        <!-- Tiêu đề trang -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div class="container-fluid px-md-4 py-3">
+        <c:if test="${not empty successMessage}"><div class="alert alert-success"><c:out value="${successMessage}" /></div></c:if>
+        <c:if test="${not empty errorMessage}"><div class="alert alert-warning"><c:out value="${errorMessage}" /></div></c:if>
+        <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-file-earmark-text-fill text-primary me-2"></i>Chi tiết lịch hẹn dịch vụ</h3>
-                <p class="text-muted small mb-0">Hồ sơ tiếp nhận phương tiện và các dịch vụ chăm sóc đã đăng ký</p>
+                <h3 class="fw-bold mb-1">Chi tiết lịch hẹn <span class="text-primary"><c:out value="${booking.bookingCode}" /></span></h3>
+                <p class="text-muted mb-0">Lịch sử trạng thái và dịch vụ đã chọn</p>
             </div>
-            <div class="d-flex gap-2">
-                <a href="${pageContext.request.contextPath}/bookings" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-left me-1"></i> Danh sách lịch hẹn
-                </a>
-            </div>
+            <a href="${pageContext.request.contextPath}/bookings" class="btn btn-outline-secondary">Danh sách lịch hẹn</a>
         </div>
 
         <div class="row g-4">
-            <!-- Cột trái: Thông tin lịch & Tiến độ -->
             <div class="col-lg-8">
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                        <span class="fw-bold text-dark"><i class="bi bi-calendar-event me-2 text-primary"></i>Thông tin lịch đặt chỗ</span>
-                        <span class="badge badge-subtle-primary"><i class="bi bi-check-circle me-1"></i>Đã tiếp nhận</span>
-                    </div>
+                <section class="card border-0 shadow-sm mb-4">
                     <div class="card-body p-4">
                         <div class="row g-3 mb-4">
-                            <div class="col-sm-6 col-md-3">
-                                <div class="text-muted small">Mã lịch hẹn</div>
-                                <div class="fw-bold font-monospace text-dark fs-5">#<c:out value="${param.id != null ? param.id : '101'}" /></div>
+                            <div class="col-sm-6"><div class="text-muted small">Thời gian hẹn</div><strong><c:out value="${formattedBookingTime}" /></strong></div>
+                            <div class="col-sm-6"><div class="text-muted small">Trạng thái</div>
+                                <span class="badge ${booking.status == 'CONFIRMED' ? 'bg-primary' : booking.status == 'PENDING' ? 'bg-warning text-dark' : booking.status == 'CANCELLED' ? 'bg-danger' : 'bg-success'}">
+                                    <c:choose><c:when test="${booking.status == 'PENDING'}">Chờ xác nhận</c:when><c:when test="${booking.status == 'CONFIRMED'}">Đã xác nhận</c:when><c:when test="${booking.status == 'CANCELLED'}">Đã hủy</c:when><c:otherwise><c:out value="${booking.status}" /></c:otherwise></c:choose>
+                                </span>
                             </div>
-                            <div class="col-sm-6 col-md-3">
-                                <div class="text-muted small">Thời gian hẹn</div>
-                                <div class="fw-bold text-dark">09:00 - 10:30</div>
-                            </div>
-                            <div class="col-sm-6 col-md-3">
-                                <div class="text-muted small">Khoang dịch vụ</div>
-                                <div class="fw-bold text-primary">Khoang Detailing 01</div>
-                            </div>
-                            <div class="col-sm-6 col-md-3">
-                                <div class="text-muted small">Kỹ thuật viên phụ trách</div>
-                                <div class="fw-bold text-dark">KTV Nguyễn Văn B</div>
-                            </div>
+                            <div class="col-sm-6"><div class="text-muted small">Khách hàng</div><strong><c:out value="${booking.customer.fullName}" /></strong></div>
+                            <div class="col-sm-6"><div class="text-muted small">Điện thoại</div><strong><c:out value="${booking.customer.phone}" /></strong></div>
+                            <div class="col-12"><div class="text-muted small">Phương tiện</div><strong><c:out value="${booking.vehicle.brand}" /> <c:out value="${booking.vehicle.model}" /> — <c:out value="${booking.vehicle.licensePlate}" /></strong></div>
+                            <c:if test="${not empty booking.notes}"><div class="col-12"><div class="text-muted small">Ghi chú</div><c:out value="${booking.notes}" /></div></c:if>
                         </div>
-
-                        <h6 class="fw-bold text-dark mb-3"><i class="bi bi-card-checklist text-primary me-2"></i>Danh mục dịch vụ đã đăng ký</h6>
-                        <div class="table-responsive border rounded">
-                            <table class="table table-hover align-middle mb-0">
-                                <thead>
-                                    <tr>
-                                        <th>Hạng mục dịch vụ</th>
-                                        <th class="text-center">Thời lượng</th>
-                                        <th class="text-end">Đơn giá niêm yết</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <td>
-                                            <div class="fw-bold text-dark">Rửa xe chi tiết & Hút bụi nội thất</div>
-                                            <small class="text-muted">Quy trình rửa 3 bước không chạm, vệ sinh dưỡng lốp</small>
-                                        </td>
-                                        <td class="text-center"><span class="badge badge-subtle-info">45 phút</span></td>
-                                        <td class="text-end fw-bold text-dark">150.000 VNĐ</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <h5 class="fw-bold mb-3">Dịch vụ đã đăng ký</h5>
+                        <div class="table-responsive"><table class="table align-middle">
+                            <thead><tr><th>Dịch vụ</th><th class="text-center">Thời lượng</th><th class="text-end">Giá đã chốt</th></tr></thead>
+                            <tbody>
+                                <c:forEach var="item" items="${booking.services}">
+                                    <tr><td><c:out value="${item.service.serviceName}" /></td><td class="text-center"><c:out value="${item.service.estimatedDurationMinutes}" /> phút</td><td class="text-end"><fmt:formatNumber value="${item.price}" pattern="#,##0.##" /> VNĐ</td></tr>
+                                </c:forEach>
+                            </tbody>
+                            <tfoot><tr><th colspan="2">Tổng tiền</th><th class="text-end"><c:set var="total" value="0" /><c:forEach var="item" items="${booking.services}"><c:set var="total" value="${total + item.price}" /></c:forEach><fmt:formatNumber value="${total}" pattern="#,##0.##" /> VNĐ</th></tr></tfoot>
+                        </table></div>
                     </div>
-                </div>
-            </div>
+                </section>
 
-            <!-- Cột phải: Thông tin Khách hàng & Xe -->
-            <div class="col-lg-4">
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-white py-3 fw-bold text-dark">
-                        <i class="bi bi-car-front text-primary me-2"></i>Phương tiện tiếp nhận
-                    </div>
+                <section class="card border-0 shadow-sm">
                     <div class="card-body p-4">
-                        <div class="text-center p-3 bg-light rounded border mb-3">
-                            <div class="badge badge-subtle-secondary font-monospace fs-5 px-3 py-1 mb-2">
-                                30A-123.45
-                            </div>
-                            <div class="fw-bold text-dark fs-6">Toyota Camry 2.5Q</div>
-                            <small class="text-muted">Phân loại: Sedan 5 chỗ</small>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-muted">Chủ sở hữu:</span>
-                            <strong class="text-dark"><c:out value="${sessionScope.currentUser.fullName}" /></strong>
-                        </div>
-                        <div class="d-flex justify-content-between mb-2 small">
-                            <span class="text-muted">Số điện thoại:</span>
-                            <span class="text-dark font-monospace"><c:out value="${sessionScope.currentUser.phone != null ? sessionScope.currentUser.phone : '0912345678'}" /></span>
-                        </div>
+                        <h5 class="fw-bold mb-3">Lịch sử thay đổi</h5>
+                        <c:choose><c:when test="${not empty bookingHistory}">
+                            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                                <thead><tr><th>Thời điểm</th><th>Người cập nhật</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
+                                <tbody><c:forEach var="entry" items="${bookingHistory}"><tr><td><c:out value="${entry.formattedChangeTime}" /></td><td><c:out value="${entry.changedByName}" /></td><td><c:out value="${entry.previousStatusLabel}" /> → <c:out value="${entry.newStatusLabel}" /></td><td><c:out value="${entry.comment}" /></td></tr></c:forEach></tbody>
+                            </table></div>
+                        </c:when><c:otherwise><p class="text-muted mb-0">Chưa có lịch sử trạng thái.</p></c:otherwise></c:choose>
                     </div>
-                </div>
+                </section>
+            </div>
+            <div class="col-lg-4">
+                <section class="card border-0 shadow-sm"><div class="card-body p-4">
+                    <h5 class="fw-bold mb-3">Thao tác</h5>
+                    <c:if test="${not isCustomer and booking.status == 'PENDING'}">
+                        <form method="post" action="${pageContext.request.contextPath}/bookings" class="mb-2"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="confirm" /><button class="btn btn-success w-100">Xác nhận lịch</button></form>
+                        <form method="post" action="${pageContext.request.contextPath}/bookings"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="reject" /><button class="btn btn-outline-danger w-100">Từ chối lịch</button></form>
+                    </c:if>
+                    <c:if test="${isCustomer and (booking.status == 'PENDING' or booking.status == 'CONFIRMED')}">
+                        <form method="post" action="${pageContext.request.contextPath}/bookings"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="cancel" /><button class="btn btn-outline-danger w-100">Hủy lịch hẹn</button></form>
+                    </c:if>
+                    <c:if test="${(isCustomer and booking.status != 'PENDING' and booking.status != 'CONFIRMED') or (not isCustomer and booking.status != 'PENDING')}"><p class="text-muted mb-0">Không có thao tác khả dụng với trạng thái hiện tại.</p></c:if>
+                </div></section>
             </div>
         </div>
     </div>
 </main>
-
 <%@ include file="../layout/footer.jspf" %>
