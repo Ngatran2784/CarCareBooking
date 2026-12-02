@@ -27,6 +27,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <!-- Custom Enterprise Design System CSS -->
     <link href="${ctx}/assets/css/style.css?v=2.2" rel="stylesheet">
+    <link href="${ctx}/assets/css/workspace.css" rel="stylesheet">
     <!-- CSRF Token Meta -->
     <meta name="csrf-token" content="${sessionScope.CSRF_TOKEN != null ? sessionScope.CSRF_TOKEN : ''}">
 </head>

@@ -13,6 +13,13 @@ public class Review implements Serializable {
     private String comment;
     private LocalDateTime createdAt;
 
+    // Thông tin liên kết hiển thị
+    private String bookingCode;
+    private String customerName;
+    private String licensePlate;
+    private String vehicleInfo;
+    private String serviceSummary;
+
     public Review() {}
 
     public int getReviewId() { return reviewId; }
@@ -32,4 +39,19 @@ public class Review implements Serializable {
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public String getBookingCode() { return bookingCode; }
+    public void setBookingCode(String bookingCode) { this.bookingCode = bookingCode; }
+
+    public String getCustomerName() { return customerName; }
+    public void setCustomerName(String customerName) { this.customerName = customerName; }
+
+    public String getLicensePlate() { return licensePlate; }
+    public void setLicensePlate(String licensePlate) { this.licensePlate = licensePlate; }
+
+    public String getVehicleInfo() { return vehicleInfo; }
+    public void setVehicleInfo(String vehicleInfo) { this.vehicleInfo = vehicleInfo; }
+
+    public String getServiceSummary() { return serviceSummary; }
+    public void setServiceSummary(String serviceSummary) { this.serviceSummary = serviceSummary; }
 }

@@ -4,15 +4,15 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
+<main class="content-wrapper workspace-page">
     <div class="container-fluid">
-        <!-- Tiêu đề trang và nút hành động -->
+        <div class="page-eyebrow">Garage của bạn</div>
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
                 <h3 class="fw-bold mb-1">
                     <c:choose>
                         <c:when test="${isCustomerView}">
-                            <i class="bi bi-car-front-fill text-primary me-2"></i>Danh sách xe của tôi
+                            <i class="bi bi-truck-front text-primary me-2"></i>Danh sách xe của tôi
                         </c:when>
                         <c:otherwise>
                             <i class="bi bi-car-front-fill text-primary me-2"></i>Quản lý phương tiện xe khách hàng
@@ -22,23 +22,23 @@
                 <p class="text-muted small mb-0">
                     <c:choose>
                         <c:when test="${isCustomerView}">
-                            Thông tin các phương tiện đã đăng ký để đặt lịch hẹn chăm sóc, bảo dưỡng nhanh chóng
+                            Thông tin các phương tiện đã đăng ký để tiện đặt lịch hẹn chăm sóc, bảo dưỡng nhanh chóng.
                         </c:when>
                         <c:otherwise>
-                            Tra cứu, thêm mới và quản lý thông tin xe của mọi khách hàng trong toàn xưởng
+                            Tra cứu, thêm mới và quản lý thông tin xe của mọi khách hàng trong hệ thống xưởng.
                         </c:otherwise>
                     </c:choose>
                 </p>
             </div>
-            <div class="d-flex gap-2">
-                <a href="${pageContext.request.contextPath}/vehicles?action=add${filterCustomerId > 0 ? ('&customerId=' + filterCustomerId) : ''}"
-                   class="btn btn-primary btn-sm px-3 shadow-sm">
+            <div class="d-flex flex-wrap gap-2"><a href="${pageContext.request.contextPath}/bookings?action=create" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Chọn xe chăm sóc</a>
+                <a href="${pageContext.request.contextPath}/vehicles?action=add${filterCustomerId > 0 ? '&customerId=' : ''}${filterCustomerId > 0 ? filterCustomerId : ''}"
+                   class="btn btn-primary btn-sm px-3">
                     <i class="bi bi-plus-circle-fill me-1"></i> Thêm xe mới
                 </a>
                 <c:choose>
                     <c:when test="${isCustomerView}">
                         <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
-                            <i class="bi bi-arrow-left me-1"></i> Bảng điều khiển
+                            <i class="bi bi-arrow-left"></i> Dashboard
                         </a>
                     </c:when>
                     <c:otherwise>
@@ -52,16 +52,14 @@
 
         <!-- Thông báo hệ thống -->
         <c:if test="${not empty param.msg}">
-            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
-                <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0"></i>
-                <div><c:out value="${param.msg}" /></div>
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i><c:out value="${param.msg}" />
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         </c:if>
         <c:if test="${not empty param.error}">
-            <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
-                <div><c:out value="${param.error}" /></div>
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i><c:out value="${param.error}" />
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         </c:if>
@@ -69,7 +67,7 @@
         <!-- Bộ lọc và tìm kiếm cho nhân viên -->
         <c:if test="${!isCustomerView}">
             <div class="card border-0 shadow-sm mb-4">
-                <div class="card-body p-3">
+                <div class="card-body">
                     <form method="get" action="${pageContext.request.contextPath}/vehicles" class="row g-2 align-items-center">
                         <input type="hidden" name="action" value="list" />
                         <c:if test="${filterCustomerId > 0}">
@@ -77,7 +75,7 @@
                         </c:if>
                         <div class="col-md-9 col-sm-8">
                             <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-search text-muted"></i></span>
+                                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                                 <input type="text" class="form-control" name="keyword" value="<c:out value='${keyword}' />"
                                        placeholder="Tìm kiếm theo biển số xe, hãng xe, tên hoặc SĐT khách hàng..." />
                             </div>
@@ -94,9 +92,10 @@
                         </div>
                     </form>
                     <c:if test="${filterCustomer != null}">
-                        <div class="mt-2 pt-2 border-top small text-muted d-flex align-items-center gap-2">
-                            <span>Đang lọc xe của khách hàng: <strong><c:out value="${filterCustomer.fullName}" /></strong> (${filterCustomer.phone})</span>
-                            <a href="${pageContext.request.contextPath}/vehicles" class="badge badge-subtle-secondary text-decoration-none">
+                        <div class="mt-2 pt-2 border-top small text-muted">
+                            Đang lọc phương tiện của khách hàng: <strong><c:out value="${filterCustomer.fullName}" /></strong>
+                            (${filterCustomer.phone})
+                            <a href="${pageContext.request.contextPath}/vehicles" class="badge bg-secondary-subtle text-secondary ms-2 text-decoration-none">
                                 Xem tất cả xe
                             </a>
                         </div>
@@ -108,28 +107,28 @@
         <!-- Danh sách xe -->
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <span class="fw-bold text-dark">
-                    <i class="bi bi-car-front me-2 text-primary"></i>Tổng số phương tiện: <strong class="text-primary">${vehicleList != null ? vehicleList.size() : 0}</strong>
+                <span class="fw-semibold text-secondary">
+                    Tổng số phương tiện: <strong class="text-primary">${vehicleList != null ? vehicleList.size() : 0}</strong>
                 </span>
                 <c:if test="${isCustomerView}">
-                    <a href="${pageContext.request.contextPath}/bookings" class="btn btn-sm btn-primary">
+                    <a href="${pageContext.request.contextPath}/bookings" class="btn btn-sm btn-outline-primary">
                         <i class="bi bi-calendar2-plus me-1"></i> Đặt lịch hẹn ngay
                     </a>
                 </c:if>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
-                    <thead>
+                    <thead class="table-light">
                         <tr>
-                            <th style="width: 140px;">Biển số</th>
-                            <th>Hãng xe & Dòng xe</th>
-                            <th class="text-center">Phân loại xe</th>
-                            <th class="text-center">Năm SX</th>
-                            <th class="text-center">Màu sắc</th>
+                            <th scope="col" style="width: 130px;">Biển số</th>
+                            <th scope="col">Hãng xe & Dòng xe</th>
+                            <th scope="col" class="text-center">Phân loại</th>
+                            <th scope="col" class="text-center">Năm SX</th>
+                            <th scope="col" class="text-center">Màu sắc</th>
                             <c:if test="${!isCustomerView}">
-                                <th>Chủ sở hữu</th>
+                                <th scope="col">Chủ sở hữu</th>
                             </c:if>
-                            <th class="text-end" style="width: 140px;">Thao tác</th>
+                            <th scope="col" class="text-end" style="width: 150px;">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -138,7 +137,7 @@
                                 <c:forEach var="v" items="${vehicleList}">
                                     <tr>
                                         <td>
-                                            <span class="badge badge-subtle-secondary font-monospace fs-6 px-2 py-1">
+                                            <span class="badge bg-dark-subtle text-dark border font-monospace fs-6 px-2 py-1">
                                                 <c:out value="${v.licensePlate}" />
                                             </span>
                                         </td>
@@ -180,25 +179,16 @@
                             </c:when>
                             <c:otherwise>
                                 <tr>
-                                    <td colspan="${isCustomerView ? 6 : 7}">
-                                        <div class="empty-state py-5">
-                                            <div class="empty-state-icon"><i class="bi bi-car-front"></i></div>
-                                            <div class="empty-state-title">Chưa có phương tiện nào</div>
-                                            <div class="empty-state-text">
-                                                <c:choose>
-                                                    <c:when test="${isCustomerView}">
-                                                        Bạn chưa đăng ký phương tiện nào. Vui lòng thêm xe để thuận tiện khi đặt lịch chăm sóc!
-                                                    </c:when>
-                                                    <c:otherwise>
-                                                        Không tìm thấy phương tiện nào phù hợp với bộ lọc tìm kiếm.
-                                                    </c:otherwise>
-                                                </c:choose>
-                                            </div>
-                                            <a href="${pageContext.request.contextPath}/vehicles?action=add${filterCustomerId > 0 ? ('&customerId=' + filterCustomerId) : ''}"
-                                               class="btn btn-primary btn-sm">
-                                                <i class="bi bi-plus-circle me-1"></i> Thêm xe mới
-                                            </a>
-                                        </div>
+                                    <td colspan="${isCustomerView ? 6 : 7}" class="text-center py-5 text-muted">
+                                        <i class="bi bi-car-front fs-1 d-block mb-2 text-secondary"></i>
+                                        <c:choose>
+                                            <c:when test="${isCustomerView}">
+                                                Bạn chưa đăng ký phương tiện xe nào. Vui lòng bấm <strong>Thêm xe mới</strong> để tiện lợi khi đặt lịch!
+                                            </c:when>
+                                            <c:otherwise>
+                                                Không tìm thấy thông tin phương tiện nào phù hợp với điều kiện tìm kiếm.
+                                            </c:otherwise>
+                                        </c:choose>
                                     </td>
                                 </tr>
                             </c:otherwise>
