@@ -1,41 +1,162 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ page import="com.carcare.util.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<c:set var="pageTitle" value="In hóa đơn thanh toán - CarCareBooking" />
+<c:set var="pageTitle" value="In hóa đơn ${invoice.invoiceCode} - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
+<style>
+@media print {
+    .app-topbar, .sidebar, .app-footer, .no-print {
+        display: none !important;
+    }
+    .content-wrapper {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+    }
+    .print-sheet {
+        box-shadow: none !important;
+        border: none !important;
+    }
+}
+</style>
+
 <main class="content-wrapper">
-    <div class="container-fluid">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <div>
-                <h3 class="fw-bold mb-1">In hóa đơn thanh toán</h3>
-                <span class="badge bg-secondary-subtle text-secondary border">Phân hệ đang hoàn thiện</span>
-            </div>
-            <div>
-                <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-left"></i> Quay lại Dashboard
-                </a>
-            </div>
+    <div class="container-fluid" style="max-width: 900px;">
+        <!-- Thanh công cụ không in -->
+        <div class="d-flex justify-content-between align-items-center mb-3 no-print">
+            <a href="${ctx}/invoices?action=detail&id=${invoice.invoiceId}" class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i> Quay lại chi tiết hóa đơn
+            </a>
+            <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i> In hóa đơn / Phiếu thanh toán
+            </button>
         </div>
 
-        <div class="alert alert-info d-flex align-items-center mb-4" role="alert">
-            <i class="bi bi-info-circle-fill fs-4 me-3"></i>
-            <div>
-                <strong>Thông báo trạng thái phát triển:</strong>
-                Chức năng <em>In hóa đơn thanh toán</em> đang được hoàn thiện. Dữ liệu thực tế sẽ được hiển thị khi kích hoạt phân hệ nghiệp vụ.
-            </div>
-        </div>
+        <!-- Phiếu in hóa đơn chuẩn -->
+        <div class="card border shadow-sm print-sheet">
+            <div class="card-body p-4 p-md-5">
+                <!-- Header trung tâm -->
+                <div class="d-flex justify-content-between align-items-start border-bottom pb-4 mb-4">
+                    <div>
+                        <h4 class="fw-bold text-primary mb-1"><i class="bi bi-car-front-fill me-2"></i>TRUNG TÂM CHĂM SÓC XE CARCAREBOOKING</h4>
+                        <div class="small text-muted">Địa chỉ: 123 Nguyễn Văn Cừ, Quận 5, TP. Hồ Chí Minh</div>
+                        <div class="small text-muted">Hotline: 1900 6868 &middot; Email: support@carcare.vn</div>
+                    </div>
+                    <div class="text-end">
+                        <h5 class="fw-bold text-uppercase mb-1">HÓA ĐƠN DỊCH VỤ &amp; PHIẾU THU</h5>
+                        <div class="font-monospace fw-bold text-dark">Số HĐ: <c:out value="${invoice.invoiceCode}" /></div>
+                        <div class="small text-muted">Mã lịch hẹn: <c:out value="${invoice.bookingCode}" /></div>
+                        <div class="small text-muted">Ngày lập: ${FormatUtil.formatDateTime(invoice.createdAt)}</div>
+                    </div>
+                </div>
 
-        <div class="card">
-            <div class="card-header bg-white">
-                <i class="bi bi-gear me-2"></i>Mô tả & Yêu cầu chức năng
-            </div>
-            <div class="card-body">
-                <p class="text-secondary mb-3">Giao diện định dạng sẵn sàng xuất in phiếu cho khách.</p>
-                <div class="border rounded p-3 bg-light text-center py-5">
-                    <i class="bi bi-cone-striped text-warning display-4 mb-3"></i>
-                    <h5>Chức năng đang trong quá trình hoàn thiện</h5>
-                    <p class="text-muted small">Dữ liệu sẽ được hiển thị khi kết nối CSDL và cài đặt phương thức DAO tương ứng.</p>
+                <!-- Thông tin khách hàng và xe -->
+                <div class="row mb-4">
+                    <div class="col-6">
+                        <div class="small text-muted text-uppercase fw-semibold">Khách hàng</div>
+                        <div class="fw-bold"><c:out value="${invoice.customerName}" /></div>
+                        <div class="small">SĐT: <c:out value="${invoice.customerPhone}" /></div>
+                        <div class="small">Hạng thành viên: <c:out value="${invoice.membershipLevel}" /></div>
+                    </div>
+                    <div class="col-6 text-end">
+                        <div class="small text-muted text-uppercase fw-semibold">Phương tiện</div>
+                        <div class="fw-bold"><c:out value="${invoice.licensePlate}" /></div>
+                        <div class="small"><c:out value="${invoice.vehicleDisplay}" /></div>
+                        <div class="small">Trạng thái: <strong><c:out value="${invoice.status}" /></strong></div>
+                    </div>
+                </div>
+
+                <!-- Bảng chi tiết hạng mục -->
+                <table class="table table-bordered align-middle mb-4">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="text-center" style="width: 45px;">STT</th>
+                            <th>Nội dung dịch vụ / Hạng mục</th>
+                            <th class="text-center" style="width: 70px;">SL</th>
+                            <th class="text-end" style="width: 140px;">Đơn giá</th>
+                            <th class="text-end" style="width: 150px;">Thành tiền</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <c:forEach var="item" items="${invoice.items}" varStatus="st">
+                            <tr>
+                                <td class="text-center">${st.index + 1}</td>
+                                <td><c:out value="${item.itemName}" /></td>
+                                <td class="text-center">${item.quantity}</td>
+                                <td class="text-end">${FormatUtil.formatCurrency(item.unitPrice)}</td>
+                                <td class="text-end fw-semibold">${FormatUtil.formatCurrency(item.totalPrice)}</td>
+                            </tr>
+                        </c:forEach>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="4" class="text-end">Tạm tính:</td>
+                            <td class="text-end">${FormatUtil.formatCurrency(invoice.subtotal)}</td>
+                        </tr>
+                        <tr>
+                            <td colspan="4" class="text-end">Chiết khấu thành viên:</td>
+                            <td class="text-end">- ${FormatUtil.formatCurrency(invoice.discountAmount)}</td>
+                        </tr>
+                        <tr>
+                            <td colspan="4" class="text-end">Thuế VAT:</td>
+                            <td class="text-end">${FormatUtil.formatCurrency(invoice.taxAmount)}</td>
+                        </tr>
+                        <tr class="table-light">
+                            <td colspan="4" class="text-end fw-bold">TỔNG CỘNG PHẢI THANH TOÁN:</td>
+                            <td class="text-end fw-bold fs-6 text-primary">${FormatUtil.formatCurrency(invoice.totalAmount)}</td>
+                        </tr>
+                        <tr>
+                            <td colspan="4" class="text-end">Đã thanh toán:</td>
+                            <td class="text-end text-success fw-semibold">${FormatUtil.formatCurrency(invoice.paidAmount)}</td>
+                        </tr>
+                        <tr>
+                            <td colspan="4" class="text-end fw-semibold">Còn lại:</td>
+                            <td class="text-end fw-bold">${FormatUtil.formatCurrency(invoice.remainingBalance)}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+
+                <!-- Lịch sử thanh toán -->
+                <c:if test="${not empty invoice.payments}">
+                    <div class="mb-4">
+                        <div class="fw-bold small text-uppercase text-muted mb-2">Chi tiết giao dịch thanh toán</div>
+                        <table class="table table-sm table-bordered mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Thời gian</th>
+                                    <th>Hình thức</th>
+                                    <th>Mã tham chiếu</th>
+                                    <th class="text-end">Số tiền</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <c:forEach var="pay" items="${invoice.payments}">
+                                    <tr>
+                                        <td>${FormatUtil.formatDateTime(pay.paidAt)}</td>
+                                        <td><c:out value="${pay.paymentMethod}" /></td>
+                                        <td><c:out value="${not empty pay.transactionReference ? pay.transactionReference : '—'}" /></td>
+                                        <td class="text-end">${FormatUtil.formatCurrency(pay.amount)}</td>
+                                    </tr>
+                                </c:forEach>
+                            </tbody>
+                        </table>
+                    </div>
+                </c:if>
+
+                <!-- Chữ ký xác nhận -->
+                <div class="row text-center mt-5 pt-3">
+                    <div class="col-6">
+                        <div class="fw-bold">Khách hàng</div>
+                        <div class="small text-muted mb-5">(Ký và ghi rõ họ tên)</div>
+                        <div class="fw-semibold"><c:out value="${invoice.customerName}" /></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="fw-bold">Nhân viên thu ngân / Lễ tân</div>
+                        <div class="small text-muted mb-5">(Ký và đóng dấu xác nhận)</div>
+                        <div class="fw-semibold">CarCareBooking</div>
+                    </div>
                 </div>
             </div>
         </div>
