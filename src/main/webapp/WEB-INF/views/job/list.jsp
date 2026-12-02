@@ -1,117 +1,15 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<c:set var="pageTitle" value="Thẻ công việc (Job Card) - CarCareBooking" />
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<c:set var="pageTitle" value="Tiếp nhận và công việc - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
-
-<main class="content-wrapper">
-    <div class="container-fluid">
-        <!-- Tiêu đề trang -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
-            <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-file-earmark-medical-fill text-primary me-2"></i>Thẻ công việc (Job Card)</h3>
-                <p class="text-muted small mb-0">Quản lý các phiếu giao việc, tiến độ từng công đoạn và bàn giao xe sau chăm sóc</p>
-            </div>
-            <div>
-                <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-left me-1"></i> Bảng điều khiển
-                </a>
-            </div>
-        </div>
-
-        <!-- Bảng danh sách Job Card tối ưu cảm ứng -->
-        <div class="row g-3 mb-4">
-            <div class="col-md-6 col-xl-4">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
-                        <span class="badge badge-subtle-secondary font-monospace">JOB-2026-001</span>
-                        <span class="badge badge-subtle-warning"><i class="bi bi-tools me-1"></i>Đang thi công</span>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="badge badge-subtle-secondary font-monospace fs-6 px-2 py-1">30A-123.45</span>
-                            <span class="small text-muted"><i class="bi bi-bounding-box me-1"></i>Khoang Rửa 01</span>
-                        </div>
-                        <h6 class="fw-bold text-dark mb-1">Rửa xe chi tiết & Hút bụi nội thất</h6>
-                        <p class="text-muted small mb-3">Toyota Camry 2.5Q - Màu Đen</p>
-                        
-                        <div class="p-2 bg-light rounded border mb-3 small d-flex justify-content-between">
-                            <span class="text-muted">Kỹ thuật viên:</span>
-                            <strong class="text-dark">KTV Nguyễn Văn B</strong>
-                        </div>
-
-                        <div class="d-grid gap-2">
-                            <button type="button" class="btn btn-primary py-2 fw-bold">
-                                <i class="bi bi-check2-circle me-1"></i> Hoàn thành công việc
-                            </button>
-                            <a href="${pageContext.request.contextPath}/inspections" class="btn btn-outline-secondary btn-sm">
-                                <i class="bi bi-camera me-1"></i> Chụp ảnh hiện trạng xe
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-6 col-xl-4">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
-                        <span class="badge badge-subtle-secondary font-monospace">JOB-2026-002</span>
-                        <span class="badge badge-subtle-info"><i class="bi bi-clock me-1"></i>Chờ bắt đầu</span>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="badge badge-subtle-secondary font-monospace fs-6 px-2 py-1">51F-888.99</span>
-                            <span class="small text-muted"><i class="bi bi-bounding-box me-1"></i>Khoang Detailing 01</span>
-                        </div>
-                        <h6 class="fw-bold text-dark mb-1">Đánh bóng sơn & Phủ Ceramic cao cấp</h6>
-                        <p class="text-muted small mb-3">Mazda CX-5 - Màu Trắng ngọc trai</p>
-                        
-                        <div class="p-2 bg-light rounded border mb-3 small d-flex justify-content-between">
-                            <span class="text-muted">Thời gian dự kiến:</span>
-                            <strong class="text-dark">180 phút</strong>
-                        </div>
-
-                        <div class="d-grid gap-2">
-                            <button type="button" class="btn btn-outline-primary py-2 fw-bold">
-                                <i class="bi bi-play-circle me-1"></i> Bắt đầu thực hiện
-                            </button>
-                            <a href="${pageContext.request.contextPath}/additional-services" class="btn btn-outline-secondary btn-sm">
-                                <i class="bi bi-plus-circle me-1"></i> Đề xuất dịch vụ phát sinh
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-md-6 col-xl-4">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center border-bottom">
-                        <span class="badge badge-subtle-secondary font-monospace">JOB-2026-003</span>
-                        <span class="badge badge-subtle-success"><i class="bi bi-check-circle-fill me-1"></i>Hoàn tất</span>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="badge badge-subtle-secondary font-monospace fs-6 px-2 py-1">43A-678.90</span>
-                            <span class="small text-muted"><i class="bi bi-bounding-box me-1"></i>Cầu Nâng 01</span>
-                        </div>
-                        <h6 class="fw-bold text-dark mb-1">Thay dầu nhớt & Bảo dưỡng định kỳ</h6>
-                        <p class="text-muted small mb-3">Hyundai Accent - Màu Bạc</p>
-                        
-                        <div class="p-2 bg-light rounded border mb-3 small d-flex justify-content-between">
-                            <span class="text-muted">Nghiệm thu QC:</span>
-                            <span class="badge badge-subtle-success">Đạt yêu cầu (PASS)</span>
-                        </div>
-
-                        <div class="d-grid">
-                            <a href="${pageContext.request.contextPath}/invoices" class="btn btn-light border py-2 fw-semibold text-secondary">
-                                <i class="bi bi-receipt me-1"></i> Chuyển sang thu ngân
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</main>
-
+<main class="content-wrapper"><div class="container-fluid py-3">
+<c:if test="${not empty workflowError}"><div class="alert alert-danger" role="alert"><c:out value="${workflowError}"/></div></c:if>
+<c:if test="${not empty sessionScope.flashMessage}"><div class="alert alert-success" role="status"><c:out value="${sessionScope.flashMessage}"/></div><c:remove var="flashMessage" scope="session"/><c:remove var="flashType" scope="session"/></c:if><div class="d-flex flex-wrap justify-content-between gap-2 mb-4"><div><h3 class="fw-bold">Thẻ công việc</h3><p class="text-muted">Theo dõi tiếp nhận, thi công và kiểm định chất lượng.</p></div><c:if test="${isFrontDesk}"><a href="${ctx}/checkin" class="btn btn-primary align-self-start">Tiếp nhận xe</a></c:if></div>
+<div class="card shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Thẻ / Lịch hẹn</th><th>Xe / Khách hàng</th><th>Khoang / Kỹ thuật viên</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+<c:forEach items="${jobs}" var="j"><tr><td><strong>JOB-<c:out value="${j.job_id}"/></strong><br><small><c:out value="${j.booking_code}"/></small></td><td><strong><c:out value="${j.license_plate}"/></strong><br><c:out value="${j.full_name}"/></td><td><c:out value="${j.bay_name}" default="Chờ điều phối"/><br><small><c:out value="${j.technician_name}"/></small></td><td><span class="badge bg-primary"><c:out value="${stateLabels[j.status]}"/></span></td><td><a href="${ctx}/jobs?jobId=${j.job_id}" class="btn btn-outline-primary btn-sm">Chi tiết</a></td></tr></c:forEach>
+<c:if test="${empty jobs}"><tr><td colspan="5" class="text-center py-5 text-muted">Chưa có công việc phù hợp với phân công của bạn.</td></tr></c:if>
+</tbody></table></div></div><script src="${ctx}/assets/js/work-orders.js" defer></script>
+</div></main>
 <%@ include file="../layout/footer.jspf" %>
