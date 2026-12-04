@@ -13,7 +13,7 @@ import java.util.List;
 
 /**
  * Data Access Object: CustomerDAO
- * Quản lý truy xuất dữ liệu hồ sơ khách hàng trong MySQL (Bảng `customers`).
+ * Quản lý truy xuất dữ liệu hồ sơ khách hàng trong SQL Server (Bảng `customers`).
  */
 public class CustomerDAO extends DBContext {
 
@@ -244,7 +244,7 @@ public class CustomerDAO extends DBContext {
             conn.setAutoCommit(false);
 
             Integer linkedUserId = null;
-            try (PreparedStatement ps = conn.prepareStatement("SELECT user_id FROM customers WHERE customer_id = ? FOR UPDATE")) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT user_id FROM customers WITH (UPDLOCK, HOLDLOCK) WHERE customer_id = ?")) {
                 ps.setInt(1, customerId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
@@ -269,7 +269,7 @@ public class CustomerDAO extends DBContext {
 
             if (linkedUserId != null) {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE users SET full_name = ?, phone = ?, email = ?, updated_at = NOW() WHERE user_id = ?")) {
+                        "UPDATE users SET full_name = ?, phone = ?, email = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?")) {
                     ps.setString(1, fullName);
                     ps.setString(2, phone);
                     ps.setString(3, email);
@@ -295,7 +295,7 @@ public class CustomerDAO extends DBContext {
     public boolean existsByEmail(String email, Integer excludeCustomerId) {
         if (email == null || email.trim().isEmpty()) return false;
         String sql = "SELECT 1 FROM customers WHERE LOWER(email) = LOWER(?)"
-                + (excludeCustomerId != null ? " AND customer_id <> ?" : "") + " LIMIT 1";
+                + (excludeCustomerId != null ? " AND customer_id <> ?" : "");
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, email.trim());

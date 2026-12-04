@@ -26,12 +26,12 @@ import static org.junit.jupiter.api.Assertions.*;
 public class SharedFoundationTest {
 
     @Test
-    @DisplayName("Kiểm thử DBContext cấu hình URL chuẩn cổng 3306 và thông báo lỗi rõ ràng")
+    @DisplayName("Kiểm thử DBContext cấu hình URL chuẩn cổng 1433 và thông báo lỗi rõ ràng")
     public void testDBContextUrlBuildingAndDefaults() {
-        String url3306 = DBContext.buildDefaultUrl("127.0.0.1", "3306", "carcare_db");
-        assertNotNull(url3306);
-        assertTrue(url3306.contains(":3306/carcare_db"));
-        assertTrue(url3306.contains("characterEncoding=UTF-8"));
+        String url1433 = DBContext.buildDefaultUrl("127.0.0.1", "1433", "carcare_db");
+        assertNotNull(url1433);
+        assertTrue(url1433.contains(":1433;databaseName=carcare_db"));
+        assertTrue(url1433.contains("encrypt=true"));
 
         // Kiểm tra cổng cấu hình không bị rỗng
         assertNotNull(DBContext.getDbPort());

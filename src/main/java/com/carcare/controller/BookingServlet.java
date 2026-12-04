@@ -289,7 +289,7 @@ public class BookingServlet extends HttpServlet {
             booking.setNotes(notes == null ? "" : notes.trim());
             booking.setServices(selectedServices);
 
-            // Kiểm tra giờ hoạt động, ngày nghỉ, bảo trì khoang và khóa SELECT FOR UPDATE chống đặt trùng đồng thời
+            // Kiểm tra giờ hoạt động, ngày nghỉ, bảo trì khoang và khóa SELECT UPDLOCK, HOLDLOCK chống đặt trùng đồng thời
             String createError = bookingManager.createBookingWithError(booking);
             if (createError != null) {
                 throw new IllegalArgumentException(createError);

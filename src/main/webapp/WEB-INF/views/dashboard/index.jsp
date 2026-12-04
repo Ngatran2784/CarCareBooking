@@ -11,7 +11,7 @@
         <c:if test="${!dbConnected}">
             <div class="alert alert-danger d-flex align-items-center gap-2 mb-4" role="alert">
                 <i class="bi bi-database-x fs-5"></i>
-                <div>Không thể kết nối tới cơ sở dữ liệu MySQL. Vui lòng kiểm tra cấu hình <code>db.properties</code> và cổng <code>3306</code>.</div>
+                <div>Không thể kết nối tới cơ sở dữ liệu SQL Server. Vui lòng kiểm tra cấu hình JDBC và cổng SQL Server.</div>
             </div>
         </c:if>
 
@@ -576,7 +576,7 @@
                     </div>
                 </section>
 
-                <!-- Dịch vụ nổi bật từ MySQL -->
+                <!-- Dịch vụ nổi bật từ SQL Server -->
                 <section class="mb-4">
                     <div class="customer-section-header">
                         <div>

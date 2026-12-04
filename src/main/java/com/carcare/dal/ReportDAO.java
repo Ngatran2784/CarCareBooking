@@ -39,7 +39,7 @@ public class ReportDAO extends DBContext {
                 return stats;
             }
             stats.put("totalBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings"));
-            stats.put("todayBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings WHERE DATE(booking_time) = CURDATE()"));
+            stats.put("todayBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings WHERE CAST(booking_time AS date) = CAST(CURRENT_TIMESTAMP AS date)"));
             stats.put("inProgressVehicles", countQuery(conn, "SELECT COUNT(*) FROM bookings WHERE status = 'IN_PROGRESS'"));
             stats.put("activeJobs", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('IN_SERVICE', 'INSPECTING')"));
             stats.put("occupiedBays", countQuery(conn, "SELECT COUNT(*) FROM service_bays WHERE status = 'OCCUPIED'"));
@@ -60,7 +60,7 @@ public class ReportDAO extends DBContext {
                 + "CASE "
                 + "  WHEN sb.status = 'MAINTENANCE' OR EXISTS (SELECT 1 FROM bay_maintenance_schedules m "
                 + "       WHERE m.bay_id = sb.bay_id AND m.status IN ('SCHEDULED','IN_PROGRESS') "
-                + "       AND m.start_time <= NOW() AND m.end_time > NOW()) THEN 'MAINTENANCE' "
+                + "       AND m.start_time <= CURRENT_TIMESTAMP AND m.end_time > CURRENT_TIMESTAMP) THEN 'MAINTENANCE' "
                 + "  WHEN sb.status = 'OCCUPIED' OR EXISTS (SELECT 1 FROM assignments a "
                 + "       WHERE a.bay_id = sb.bay_id AND a.status = 'IN_PROGRESS') THEN 'OCCUPIED' "
                 + "  ELSE 'AVAILABLE' END AS effective_status "
@@ -110,7 +110,7 @@ public class ReportDAO extends DBContext {
             stats.put("totalBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings"));
 
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE YEAR(paid_at)=YEAR(CURDATE()) AND MONTH(paid_at)=MONTH(CURDATE())");
+                    "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE YEAR(paid_at)=YEAR(CAST(CURRENT_TIMESTAMP AS date)) AND MONTH(paid_at)=MONTH(CAST(CURRENT_TIMESTAMP AS date))");
                  ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) stats.put("monthRevenue", rs.getBigDecimal(1));
             }
@@ -131,11 +131,11 @@ public class ReportDAO extends DBContext {
             stats.put("auditEventCount", countQuery(conn, "SELECT COUNT(*) FROM audit_logs"));
             List<Map<String, Object>> activities = new ArrayList<>();
             String actSql = "SELECT a.created_at AS event_time, "
-                    + "COALESCE(NULLIF(a.target_summary, ''), CONCAT(COALESCE(a.entity_type, a.module_name), COALESCE(CONCAT(' #', a.entity_id), ''))) AS target, "
+                    + "COALESCE(NULLIF(a.target_summary, ''), CONCAT(COALESCE(a.entity_type, a.module_name), CASE WHEN a.entity_id IS NULL THEN '' ELSE CONCAT(' #', a.entity_id) END)) AS target, "
                     + "COALESCE(u.full_name, NULLIF(a.actor_username, ''), 'Khách / Hệ thống') AS actor, "
-                    + "CONCAT(a.module_name, ' · ', a.action_name, ' (', a.status, ')') AS detail "
+                    + "CONCAT(a.module_name, N' · ', a.action_name, ' (', a.status, ')') AS detail "
                     + "FROM audit_logs a LEFT JOIN users u ON u.user_id = a.actor_user_id "
-                    + "ORDER BY a.created_at DESC, a.audit_id DESC LIMIT 8";
+                    + "ORDER BY a.created_at DESC, a.audit_id DESC OFFSET 0 ROWS FETCH NEXT 8 ROWS ONLY";
             try (PreparedStatement ps = conn.prepareStatement(actSql);
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -180,17 +180,17 @@ public class ReportDAO extends DBContext {
             stats.put("totalBays", bays.size());
 
             stats.put("staffWorkingToday", countQuery(conn,
-                    "SELECT COUNT(DISTINCT staff_id) FROM work_shifts WHERE shift_date = CURDATE() AND status IN ('SCHEDULED','ATTENDED')"));
+                    "SELECT COUNT(DISTINCT staff_id) FROM work_shifts WHERE shift_date = CAST(CURRENT_TIMESTAMP AS date) AND status IN ('SCHEDULED','ATTENDED')"));
             stats.put("jobsCreated", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('CREATED','INSPECTING')"));
             stats.put("jobsInService", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status = 'IN_SERVICE'"));
             stats.put("jobsQcPending", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status = 'QC_PENDING'"));
             stats.put("jobsQcPassed", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('QC_PASSED','DONE')"));
 
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE(SUM(amount),0) FROM payments WHERE DATE(paid_at)=CURDATE()");
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE(SUM(amount),0) FROM payments WHERE CAST(paid_at AS date)=CAST(CURRENT_TIMESTAMP AS date)");
                  ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) stats.put("todayRevenue", rs.getBigDecimal(1));
             }
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE(SUM(amount),0) FROM payments WHERE YEAR(paid_at)=YEAR(CURDATE()) AND MONTH(paid_at)=MONTH(CURDATE())");
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE(SUM(amount),0) FROM payments WHERE YEAR(paid_at)=YEAR(CAST(CURRENT_TIMESTAMP AS date)) AND MONTH(paid_at)=MONTH(CAST(CURRENT_TIMESTAMP AS date))");
                  ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) stats.put("monthRevenue", rs.getBigDecimal(1));
             }
@@ -224,7 +224,7 @@ public class ReportDAO extends DBContext {
             List<Map<String, Object>> rows = new ArrayList<>();
             String sql = "SELECT b.booking_id, b.booking_code, b.booking_time, b.status, c.full_name, v.license_plate "
                     + "FROM bookings b JOIN customers c ON c.customer_id = b.customer_id JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
-                    + "WHERE b.status IN ('PENDING','CONFIRMED') ORDER BY b.booking_time ASC LIMIT 6";
+                    + "WHERE b.status IN ('PENDING','CONFIRMED') ORDER BY b.booking_time ASC OFFSET 0 ROWS FETCH NEXT 6 ROWS ONLY";
             try (PreparedStatement ps = conn.prepareStatement(sql);
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -264,7 +264,7 @@ public class ReportDAO extends DBContext {
         String bookingCounts = """
                 SELECT COUNT(*) AS total,
                        COUNT(CASE WHEN b.status IN ('PENDING','CONFIRMED')
-                                  AND b.booking_time >= NOW() THEN 1 END) AS upcoming,
+                                  AND b.booking_time >= CURRENT_TIMESTAMP THEN 1 END) AS upcoming,
                        COUNT(CASE WHEN b.status IN ('CHECKED_IN','IN_PROGRESS') THEN 1 END) AS in_progress,
                        COUNT(CASE WHEN b.status = 'COMPLETED' THEN 1 END) AS completed
                 FROM bookings b JOIN customers c ON c.customer_id = b.customer_id
@@ -298,7 +298,7 @@ public class ReportDAO extends DBContext {
             String sql = "SELECT b.booking_id, b.booking_code, b.booking_time, b.status, v.license_plate, j.status AS job_status "
                     + "FROM bookings b JOIN customers c ON c.customer_id = b.customer_id JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
                     + "LEFT JOIN job_cards j ON j.booking_id = b.booking_id "
-                    + "WHERE c.user_id = ? ORDER BY b.booking_time DESC LIMIT 5";
+                    + "WHERE c.user_id = ? ORDER BY b.booking_time DESC OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 ps.setInt(1, userId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -316,7 +316,7 @@ public class ReportDAO extends DBContext {
             }
             stats.put("myRecentBookings", recent);
 
-            try (PreparedStatement ps = conn.prepareStatement("SELECT membership_level FROM customers WHERE user_id = ? LIMIT 1")) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT TOP (1) membership_level FROM customers WHERE user_id = ?")) {
                 ps.setInt(1, userId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next() && rs.getString("membership_level") != null) {
@@ -328,7 +328,7 @@ public class ReportDAO extends DBContext {
             List<Map<String, Object>> myVehicles = new ArrayList<>();
             String vehSql = "SELECT v.vehicle_id, v.license_plate, v.brand, v.model, v.year, v.color, v.vehicle_type "
                     + "FROM vehicles v JOIN customers c ON c.customer_id = v.customer_id "
-                    + "WHERE c.user_id = ? ORDER BY v.vehicle_id DESC LIMIT 4";
+                    + "WHERE c.user_id = ? ORDER BY v.vehicle_id DESC OFFSET 0 ROWS FETCH NEXT 4 ROWS ONLY";
             try (PreparedStatement ps = conn.prepareStatement(vehSql)) {
                 ps.setInt(1, userId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -349,7 +349,7 @@ public class ReportDAO extends DBContext {
 
             List<Map<String, Object>> featuredServices = new ArrayList<>();
             String srvSql = "SELECT service_id, service_name, description, base_price, estimated_duration_minutes, bay_type "
-                    + "FROM services WHERE status = 'ACTIVE' ORDER BY service_id ASC LIMIT 6";
+                    + "FROM services WHERE status = 'ACTIVE' ORDER BY service_id ASC OFFSET 0 ROWS FETCH NEXT 6 ROWS ONLY";
             try (PreparedStatement ps = conn.prepareStatement(srvSql);
                  ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -386,7 +386,7 @@ public class ReportDAO extends DBContext {
             if (conn == null) return stats;
             stats.put("myAssigned", countByUser(conn, base + "AND a.status = 'ASSIGNED'", userId));
             stats.put("myInProgress", countByUser(conn, base + "AND a.status = 'IN_PROGRESS'", userId));
-            stats.put("myCompletedToday", countByUser(conn, base + "AND a.status = 'COMPLETED' AND DATE(a.actual_end_time) = CURDATE()", userId));
+            stats.put("myCompletedToday", countByUser(conn, base + "AND a.status = 'COMPLETED' AND CAST(a.actual_end_time AS date) = CAST(CURRENT_TIMESTAMP AS date)", userId));
             stats.put("myReworkCount", countByUser(conn,
                     "SELECT COUNT(DISTINCT j.job_id) FROM job_cards j JOIN assignments a ON a.assignment_id = j.assignment_id "
                     + "JOIN staff s ON s.staff_id = a.technician_id "
@@ -400,7 +400,7 @@ public class ReportDAO extends DBContext {
                     + "JOIN assignments a ON a.booking_id = b.booking_id AND a.status IN ('ASSIGNED','IN_PROGRESS') "
                     + "JOIN service_bays sb ON sb.bay_id = a.bay_id "
                     + "JOIN staff s ON s.staff_id = a.technician_id "
-                    + "WHERE s.user_id = ? AND j.status <> 'DONE' ORDER BY a.start_time ASC LIMIT 6";
+                    + "WHERE s.user_id = ? AND j.status <> 'DONE' ORDER BY a.start_time ASC OFFSET 0 ROWS FETCH NEXT 6 ROWS ONLY";
             try (PreparedStatement ps = conn.prepareStatement(jobSql)) {
                 ps.setInt(1, userId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -421,7 +421,7 @@ public class ReportDAO extends DBContext {
             List<Map<String, Object>> shifts = new ArrayList<>();
             String shiftSql = "SELECT ws.shift_date, ws.start_time, ws.end_time, ws.status "
                     + "FROM work_shifts ws JOIN staff s ON s.staff_id = ws.staff_id "
-                    + "WHERE s.user_id = ? AND ws.shift_date >= CURDATE() ORDER BY ws.shift_date ASC, ws.start_time ASC LIMIT 5";
+                    + "WHERE s.user_id = ? AND ws.shift_date >= CAST(CURRENT_TIMESTAMP AS date) ORDER BY ws.shift_date ASC, ws.start_time ASC OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY";
             try (PreparedStatement ps = conn.prepareStatement(shiftSql)) {
                 ps.setInt(1, userId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -467,7 +467,7 @@ public class ReportDAO extends DBContext {
             String paySql = "SELECT COALESCE(SUM(p.amount), 0.00) AS total_rev, COUNT(*) AS tx_cnt " +
                             "FROM payments p " +
                             "JOIN invoices i ON i.invoice_id = p.invoice_id " +
-                            "WHERE i.status <> 'CANCELLED' AND DATE(p.paid_at) BETWEEN ? AND ?";
+                            "WHERE i.status <> 'CANCELLED' AND CAST(p.paid_at AS date) BETWEEN ? AND ?";
             try (PreparedStatement stmt = conn.prepareStatement(paySql)) {
                 stmt.setDate(1, Date.valueOf(fromDate));
                 stmt.setDate(2, Date.valueOf(toDate));
@@ -484,7 +484,7 @@ public class ReportDAO extends DBContext {
             String invSql = "SELECT COUNT(*) AS total_inv, " +
                             "       SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END) AS paid_inv, " +
                             "       COALESCE(SUM(CASE WHEN status <> 'CANCELLED' THEN total_amount ELSE 0 END), 0.00) AS inv_sum " +
-                            "FROM invoices WHERE DATE(created_at) BETWEEN ? AND ?";
+                            "FROM invoices WHERE CAST(created_at AS date) BETWEEN ? AND ?";
             try (PreparedStatement stmt = conn.prepareStatement(invSql)) {
                 stmt.setDate(1, Date.valueOf(fromDate));
                 stmt.setDate(2, Date.valueOf(toDate));
@@ -507,7 +507,7 @@ public class ReportDAO extends DBContext {
             // 3. Lượt xe đặt lịch và hoàn tất trong khoảng thời gian
             String bkSql = "SELECT COUNT(*) AS total_bk, " +
                            "       SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_bk " +
-                           "FROM bookings WHERE DATE(booking_time) BETWEEN ? AND ?";
+                           "FROM bookings WHERE CAST(booking_time AS date) BETWEEN ? AND ?";
             try (PreparedStatement stmt = conn.prepareStatement(bkSql)) {
                 stmt.setDate(1, Date.valueOf(fromDate));
                 stmt.setDate(2, Date.valueOf(toDate));
@@ -530,11 +530,11 @@ public class ReportDAO extends DBContext {
     public List<Map<String, Object>> getRevenueByDate(LocalDate fromDate, LocalDate toDate) {
         List<Map<String, Object>> list = new ArrayList<>();
         String sql =
-                "SELECT DATE(p.paid_at) AS pay_date, COALESCE(SUM(p.amount), 0.00) AS daily_revenue, COUNT(*) AS tx_count " +
+                "SELECT CAST(p.paid_at AS date) AS pay_date, COALESCE(SUM(p.amount), 0.00) AS daily_revenue, COUNT(*) AS tx_count " +
                 "FROM payments p " +
                 "JOIN invoices i ON i.invoice_id = p.invoice_id " +
-                "WHERE i.status <> 'CANCELLED' AND DATE(p.paid_at) BETWEEN ? AND ? " +
-                "GROUP BY DATE(p.paid_at) " +
+                "WHERE i.status <> 'CANCELLED' AND CAST(p.paid_at AS date) BETWEEN ? AND ? " +
+                "GROUP BY CAST(p.paid_at AS date) " +
                 "ORDER BY pay_date ASC";
 
         try (Connection conn = getConnection();
@@ -567,7 +567,7 @@ public class ReportDAO extends DBContext {
                 "SELECT p.payment_method, COALESCE(SUM(p.amount), 0.00) AS total_amount, COUNT(*) AS tx_count " +
                 "FROM payments p " +
                 "JOIN invoices i ON i.invoice_id = p.invoice_id " +
-                "WHERE i.status <> 'CANCELLED' AND DATE(p.paid_at) BETWEEN ? AND ? " +
+                "WHERE i.status <> 'CANCELLED' AND CAST(p.paid_at AS date) BETWEEN ? AND ? " +
                 "GROUP BY p.payment_method " +
                 "ORDER BY total_amount DESC";
 
@@ -600,7 +600,7 @@ public class ReportDAO extends DBContext {
                 "       COALESCE(SUM(ii.total_price), 0.00) AS total_revenue " +
                 "FROM invoice_items ii " +
                 "JOIN invoices i ON i.invoice_id = ii.invoice_id " +
-                "WHERE i.status <> 'CANCELLED' AND DATE(i.created_at) BETWEEN ? AND ? " +
+                "WHERE i.status <> 'CANCELLED' AND CAST(i.created_at AS date) BETWEEN ? AND ? " +
                 "GROUP BY ii.item_name, ii.item_type " +
                 "ORDER BY total_revenue DESC, usage_count DESC";
 
@@ -654,12 +654,12 @@ public class ReportDAO extends DBContext {
                 "       COUNT(a.assignment_id) AS assignment_count, " +
                 "       SUM(CASE WHEN a.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_count, " +
                 "       COALESCE(SUM(CASE WHEN a.assignment_id IS NOT NULL " +
-                "            THEN GREATEST(15, TIMESTAMPDIFF(MINUTE, a.start_time, COALESCE(a.actual_end_time, a.estimated_end_time))) " +
+                "            THEN GREATEST(15, DATEDIFF_BIG(second, a.start_time, COALESCE(a.actual_end_time, a.estimated_end_time)) / 60) " +
                 "            ELSE 0 END), 0) AS total_minutes " +
                 "FROM service_bays sb " +
                 "LEFT JOIN assignments a ON a.bay_id = sb.bay_id " +
                 "     AND a.status <> 'REASSIGNED' " +
-                "     AND DATE(a.start_time) BETWEEN ? AND ? " +
+                "     AND CAST(a.start_time AS date) BETWEEN ? AND ? " +
                 "GROUP BY sb.bay_id, sb.bay_name, sb.bay_type, sb.status " +
                 "ORDER BY sb.bay_id ASC";
 
@@ -701,12 +701,12 @@ public class ReportDAO extends DBContext {
                 "       SUM(CASE WHEN a.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_count, " +
                 "       SUM(CASE WHEN a.status = 'IN_PROGRESS' THEN 1 ELSE 0 END) AS in_progress_count, " +
                 "       COALESCE(ROUND(AVG(CASE WHEN a.status = 'COMPLETED' AND a.actual_end_time IS NOT NULL " +
-                "            THEN GREATEST(1, TIMESTAMPDIFF(MINUTE, a.start_time, a.actual_end_time)) END), 0), 0) AS avg_minutes " +
+                "            THEN CAST(GREATEST(1, DATEDIFF_BIG(second, a.start_time, a.actual_end_time) / 60) AS decimal(18,2)) END), 0), 0) AS avg_minutes " +
                 "FROM staff s " +
                 "JOIN users u ON u.user_id = s.user_id " +
                 "LEFT JOIN assignments a ON a.technician_id = s.staff_id " +
                 "     AND a.status <> 'REASSIGNED' " +
-                "     AND DATE(a.start_time) BETWEEN ? AND ? " +
+                "     AND CAST(a.start_time AS date) BETWEEN ? AND ? " +
                 "GROUP BY s.staff_id, u.full_name, s.position, s.status " +
                 "ORDER BY completed_count DESC, assigned_count DESC, s.staff_id ASC";
 
@@ -749,7 +749,7 @@ public class ReportDAO extends DBContext {
             summary.put("star" + i, 0);
         }
 
-        String sql = "SELECT rating, COUNT(*) AS cnt FROM reviews WHERE DATE(created_at) BETWEEN ? AND ? GROUP BY rating";
+        String sql = "SELECT rating, COUNT(*) AS cnt FROM reviews WHERE CAST(created_at AS date) BETWEEN ? AND ? GROUP BY rating";
         try (Connection conn = getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setDate(1, Date.valueOf(fromDate));

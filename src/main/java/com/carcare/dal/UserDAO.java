@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * Data Access Object: UserDAO
- * Quản lý truy xuất dữ liệu tài khoản và vai trò trong hệ thống MySQL.
+ * Quản lý truy xuất dữ liệu tài khoản và vai trò trong hệ thống SQL Server.
  */
 public class UserDAO extends DBContext {
 
@@ -191,7 +191,7 @@ public class UserDAO extends DBContext {
         }
 
         String hashedPassword = BCrypt.hashpw(newRawPassword, BCrypt.gensalt(10));
-        String sql = "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE user_id = ?";
+        String sql = "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
 
         Connection conn = null;
         PreparedStatement stmt = null;
@@ -214,7 +214,7 @@ public class UserDAO extends DBContext {
      * Cập nhật trạng thái người dùng (ACTIVE, INACTIVE, LOCKED).
      */
     public boolean updateStatus(int userId, String status) {
-        String sql = "UPDATE users SET status = ?, updated_at = NOW() WHERE user_id = ?";
+        String sql = "UPDATE users SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
 
         Connection conn = null;
         PreparedStatement stmt = null;
@@ -433,7 +433,7 @@ public class UserDAO extends DBContext {
             return null;
         } catch (SQLException e) {
             rollback(conn);
-            if (e.getErrorCode() == 1062) {
+            if (isDuplicateKey(e)) {
                 return "Tên đăng nhập, email hoặc số điện thoại đã tồn tại trong hệ thống.";
             }
             return "Không thể tạo tài khoản do lỗi dữ liệu.";
@@ -465,7 +465,7 @@ public class UserDAO extends DBContext {
             if (newRawPassword != null && !newRawPassword.isBlank()) {
                 String hash = BCrypt.hashpw(newRawPassword, BCrypt.gensalt(10));
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE users SET full_name=?, email=?, phone=?, role_id=?, status=?, password_hash=?, updated_at=NOW() WHERE user_id=?")) {
+                        "UPDATE users SET full_name=?, email=?, phone=?, role_id=?, status=?, password_hash=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
                     ps.setString(1, fullName.trim());
                     ps.setString(2, email.trim());
                     ps.setString(3, phone.trim());
@@ -480,7 +480,7 @@ public class UserDAO extends DBContext {
                 }
             } else {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE users SET full_name=?, email=?, phone=?, role_id=?, status=?, updated_at=NOW() WHERE user_id=?")) {
+                        "UPDATE users SET full_name=?, email=?, phone=?, role_id=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
                     ps.setString(1, fullName.trim());
                     ps.setString(2, email.trim());
                     ps.setString(3, phone.trim());
@@ -510,7 +510,7 @@ public class UserDAO extends DBContext {
             return null;
         } catch (SQLException e) {
             rollback(conn);
-            if (e.getErrorCode() == 1062) {
+            if (isDuplicateKey(e)) {
                 return "Email hoặc số điện thoại đã thuộc về tài khoản khác.";
             }
             return "Không thể cập nhật tài khoản do lỗi dữ liệu.";
@@ -527,7 +527,7 @@ public class UserDAO extends DBContext {
             conn.setAutoCommit(false);
 
             try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE users SET full_name=?, email=?, phone=?, updated_at=NOW() WHERE user_id=?")) {
+                    "UPDATE users SET full_name=?, email=?, phone=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
                 ps.setString(1, fullName.trim());
                 ps.setString(2, email.trim());
                 ps.setString(3, phone.trim());
@@ -543,7 +543,7 @@ public class UserDAO extends DBContext {
                 ps.executeUpdate();
             }
             try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE employees SET full_name=?, email=?, phone=?, updated_at=NOW() WHERE user_id=?")) {
+                    "UPDATE employees SET full_name=?, email=?, phone=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
                 ps.setString(1, fullName.trim());
                 ps.setString(2, email.trim());
                 ps.setString(3, phone.trim());
@@ -555,7 +555,7 @@ public class UserDAO extends DBContext {
             return null;
         } catch (SQLException e) {
             rollback(conn);
-            if (e.getErrorCode() == 1062) {
+            if (isDuplicateKey(e)) {
                 return "Email hoặc số điện thoại đã được tài khoản khác sử dụng.";
             }
             return "Không thể cập nhật hồ sơ cá nhân.";
@@ -596,7 +596,7 @@ public class UserDAO extends DBContext {
                 if (phone != null && !phone.isBlank()) {
                     try (PreparedStatement ps = conn.prepareStatement(
                             "UPDATE customers SET user_id = ?, full_name = ?, email = COALESCE(NULLIF(?, ''), email) "
-                            + "WHERE phone = ? AND user_id IS NULL LIMIT 1")) {
+                            + "WHERE phone = ? AND user_id IS NULL")) {
                         ps.setInt(1, userId);
                         ps.setString(2, fullName);
                         ps.setString(3, email);
@@ -607,7 +607,11 @@ public class UserDAO extends DBContext {
                 if (linked == 0) {
                     String code = String.format("CUST-%04d", userId);
                     try (PreparedStatement ps = conn.prepareStatement(
-                            "INSERT IGNORE INTO customers (user_id, customer_code, full_name, phone, email, membership_level) VALUES (?, ?, ?, ?, ?, 'STANDARD')")) {
+                            "INSERT INTO customers (user_id, customer_code, full_name, phone, email, membership_level) "
+                            + "SELECT source.user_id, source.customer_code, source.full_name, source.phone, source.email, 'STANDARD' "
+                            + "FROM (VALUES (CAST(? AS int), ?, ?, ?, ?)) source(user_id, customer_code, full_name, phone, email) "
+                            + "WHERE NOT EXISTS (SELECT 1 FROM customers WITH (UPDLOCK, HOLDLOCK) "
+                            + "WHERE user_id = source.user_id OR customer_code = source.customer_code OR phone = source.phone)")) {
                         ps.setInt(1, userId);
                         ps.setString(2, code);
                         ps.setString(3, fullName);
@@ -638,7 +642,7 @@ public class UserDAO extends DBContext {
             }
             if (empId != null) {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE employees SET full_name=?, phone=?, email=?, position=?, updated_at=NOW() WHERE employee_id=?")) {
+                        "UPDATE employees SET full_name=?, phone=?, email=?, position=?, updated_at=CURRENT_TIMESTAMP WHERE employee_id=?")) {
                     ps.setString(1, fullName);
                     ps.setString(2, phone);
                     ps.setString(3, email);
@@ -664,8 +668,12 @@ public class UserDAO extends DBContext {
                 }
             }
             try (PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO staff (employee_id, user_id, position, experience_level, status) VALUES (?, ?, ?, 'Nhân sự chính thức', 'AVAILABLE') "
-                    + "ON DUPLICATE KEY UPDATE employee_id = VALUES(employee_id), position = VALUES(position)")) {
+                    "MERGE staff WITH (HOLDLOCK) AS target "
+                    + "USING (VALUES (CAST(? AS int), CAST(? AS int), ?)) AS source(employee_id, user_id, position) "
+                    + "ON target.user_id = source.user_id "
+                    + "WHEN MATCHED THEN UPDATE SET employee_id = source.employee_id, position = source.position "
+                    + "WHEN NOT MATCHED THEN INSERT (employee_id, user_id, position, experience_level, status) "
+                    + "VALUES (source.employee_id, source.user_id, source.position, N'Nhân sự chính thức', 'AVAILABLE');")) {
                 if (empId != null) ps.setInt(1, empId);
                 else ps.setNull(1, java.sql.Types.INTEGER);
                 ps.setInt(2, userId);
@@ -797,6 +805,7 @@ public class UserDAO extends DBContext {
             return REGISTER_DUPLICATE;
         } catch (SQLException e) {
             rollbackQuietly(conn);
+            if (isDuplicateKey(e)) return REGISTER_DUPLICATE;
             System.err.println("[UserDAO] Loi dang ky khach hang: " + e.getMessage());
             return REGISTER_ERROR;
         } finally {

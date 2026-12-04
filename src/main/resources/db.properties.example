@@ -1,23 +1,10 @@
-# =============================================================================
-# Cấu hình kết nối Cơ sở dữ liệu MySQL (File cấu hình mẫu)
-# Sao chép tệp này thành db.properties để sử dụng cho môi trường cục bộ.
-# Tệp db.properties đã được đưa vào .gitignore để không lưu thông tin bảo mật lên Git.
-# =============================================================================
-
-# Driver JDBC
-db.driver=com.mysql.cj.jdbc.Driver
-
-# Thông tin kết nối MySQL mặc định: cổng 3306
+# SQL Server 2022. Sao chep thanh db.properties khi chay tu ma nguon.
+# Maven WAR loai tru db.properties. Tomcat co the nhan bien moi truong DB_URL.
 db.host=127.0.0.1
-db.port=3306
+db.port=1433
 db.name=carcare_db
-
-# Tài khoản kết nối MySQL trên máy cá nhân
-db.username=root
-db.password=your_password_here
-
-# Hoặc khai báo trực tiếp URL đầy đủ (nếu có, db.url sẽ được ưu tiên sử dụng)
-# db.url=jdbc:mysql://127.0.0.1:3306/carcare_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&useUnicode=true&characterEncoding=UTF-8
-
-# Các biến môi trường được hỗ trợ tự động:
-# DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS, DB_PASSWORD, DB_URL
+# Windows Authentication (can DLL dung phien ban va kien truc):
+# db.url=jdbc:sqlserver://127.0.0.1:1433;databaseName=carcare_db;encrypt=true;trustServerCertificate=true;integratedSecurity=true
+# SQL Server Authentication (dien tai khoan rieng cua ung dung):
+# db.username=
+# db.password=

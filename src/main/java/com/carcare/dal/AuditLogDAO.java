@@ -152,12 +152,12 @@ public class AuditLogDAO {
         List<Object> params = new ArrayList<>();
         appendWhereClauses(filter, where, params);
 
-        String sql = BASE_SELECT + where + " ORDER BY a.created_at DESC, a.audit_id DESC LIMIT ? OFFSET ?";
+        String sql = BASE_SELECT + where + " ORDER BY a.created_at DESC, a.audit_id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
         try (Connection conn = DBContext.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             int idx = bindParams(ps, params);
-            ps.setInt(idx++, safeSize);
-            ps.setInt(idx, offset);
+            ps.setInt(idx++, offset);
+            ps.setInt(idx, safeSize);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     list.add(mapRow(rs));
@@ -177,7 +177,7 @@ public class AuditLogDAO {
         List<Object> params = new ArrayList<>();
         appendWhereClauses(filter, where, params);
 
-        String sql = BASE_SELECT + where + " ORDER BY a.created_at DESC, a.audit_id DESC LIMIT ?";
+        String sql = BASE_SELECT + where + " ORDER BY a.created_at DESC, a.audit_id DESC OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
         try (Connection conn = DBContext.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             int idx = bindParams(ps, params);

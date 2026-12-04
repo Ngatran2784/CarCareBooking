@@ -33,28 +33,28 @@ public class DispatchDAO extends DBContext {
         String sql = "SELECT sb.bay_id, sb.bay_name, sb.bay_type, sb.status AS base_status, "
                 + "CASE "
                 + "  WHEN EXISTS (SELECT 1 FROM bay_maintenance_schedules m WHERE m.bay_id = sb.bay_id "
-                + "       AND m.status IN ('SCHEDULED','IN_PROGRESS') AND m.start_time <= NOW() AND m.end_time > NOW()) "
+                + "       AND m.status IN ('SCHEDULED','IN_PROGRESS') AND m.start_time <= CURRENT_TIMESTAMP AND m.end_time > CURRENT_TIMESTAMP) "
                 + "       OR sb.status = 'MAINTENANCE' THEN 'MAINTENANCE' "
                 + "  WHEN EXISTS (SELECT 1 FROM assignments a WHERE a.bay_id = sb.bay_id "
                 + "       AND a.status = 'IN_PROGRESS') OR sb.status = 'OCCUPIED' THEN 'OCCUPIED' "
                 + "  ELSE 'AVAILABLE' END AS effective_status, "
                 + "(SELECT b.booking_code FROM assignments a JOIN bookings b ON b.booking_id = a.booking_id "
                 + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY FIELD(a.status,'IN_PROGRESS','ASSIGNED'), a.start_time ASC LIMIT 1) AS active_booking_code, "
+                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_booking_code, "
                 + "(SELECT v.license_plate FROM assignments a JOIN bookings b ON b.booking_id = a.booking_id "
                 + " JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
                 + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY FIELD(a.status,'IN_PROGRESS','ASSIGNED'), a.start_time ASC LIMIT 1) AS active_plate, "
+                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_plate, "
                 + "(SELECT u.full_name FROM assignments a JOIN staff s ON s.staff_id = a.technician_id "
                 + " JOIN users u ON u.user_id = s.user_id "
                 + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY FIELD(a.status,'IN_PROGRESS','ASSIGNED'), a.start_time ASC LIMIT 1) AS active_tech_name, "
+                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_tech_name, "
                 + "(SELECT a.estimated_end_time FROM assignments a "
                 + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY FIELD(a.status,'IN_PROGRESS','ASSIGNED'), a.start_time ASC LIMIT 1) AS active_end_time, "
+                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_end_time, "
                 + "(SELECT m.reason FROM bay_maintenance_schedules m WHERE m.bay_id = sb.bay_id "
-                + " AND m.status IN ('SCHEDULED','IN_PROGRESS') AND m.start_time <= NOW() AND m.end_time > NOW() "
-                + " ORDER BY m.end_time ASC LIMIT 1) AS maintenance_reason "
+                + " AND m.status IN ('SCHEDULED','IN_PROGRESS') AND m.start_time <= CURRENT_TIMESTAMP AND m.end_time > CURRENT_TIMESTAMP "
+                + " ORDER BY m.end_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS maintenance_reason "
                 + "FROM service_bays sb ORDER BY sb.bay_type, sb.bay_name";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
@@ -86,8 +86,16 @@ public class DispatchDAO extends DBContext {
                 "SELECT b.booking_id, b.booking_code, b.booking_time, b.status, b.notes, "
                 + "c.full_name AS customer_name, c.phone AS customer_phone, "
                 + "v.license_plate, v.brand, v.model, "
-                + "GROUP_CONCAT(DISTINCT s.service_name ORDER BY s.service_id SEPARATOR ', ') AS service_names, "
-                + "GROUP_CONCAT(DISTINCT COALESCE(s.bay_type,'WASHING') ORDER BY FIELD(COALESCE(s.bay_type,'WASHING'),'WASHING','DETAILING','MECHANICAL') SEPARATOR ',') AS bay_types, "
+                + "(SELECT STRING_AGG(CAST(names.service_name AS nvarchar(max)), ', ') "
+                + "WITHIN GROUP (ORDER BY names.first_service_id) FROM "
+                + "(SELECT x.booking_id, sv.service_name, MIN(sv.service_id) AS first_service_id "
+                + "FROM booking_services x JOIN services sv ON sv.service_id=x.service_id "
+                + "GROUP BY x.booking_id, sv.service_name) names WHERE names.booking_id=b.booking_id) AS service_names, "
+                + "(SELECT STRING_AGG(types.bay_type, ',') WITHIN GROUP "
+                + "(ORDER BY CASE types.bay_type WHEN 'WASHING' THEN 1 WHEN 'DETAILING' THEN 2 ELSE 3 END) "
+                + "FROM (SELECT DISTINCT x.booking_id, COALESCE(sv.bay_type,'WASHING') AS bay_type "
+                + "FROM booking_services x JOIN services sv ON sv.service_id=x.service_id) types "
+                + "WHERE types.booking_id=b.booking_id) AS bay_types, "
                 + "COALESCE(SUM(s.estimated_duration_minutes), 60) AS total_duration, "
                 + "(SELECT COUNT(*) FROM assignments a WHERE a.booking_id = b.booking_id AND a.status IN ('ASSIGNED','IN_PROGRESS')) AS active_assignment_count "
                 + "FROM bookings b "
@@ -97,7 +105,7 @@ public class DispatchDAO extends DBContext {
                 + "LEFT JOIN services s ON s.service_id = bs.service_id "
                 + "WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') ");
         if (dateFilter != null) {
-            sql.append("AND DATE(b.booking_time) = ? ");
+            sql.append("AND CAST(b.booking_time AS date) = ? ");
         }
         sql.append("GROUP BY b.booking_id, b.booking_code, b.booking_time, b.status, b.notes, "
                 + "c.full_name, c.phone, v.license_plate, v.brand, v.model "
@@ -185,7 +193,7 @@ public class DispatchDAO extends DBContext {
                 + "JOIN service_bays sb ON sb.bay_id = a.bay_id "
                 + "JOIN staff s ON s.staff_id = a.technician_id "
                 + "JOIN users u ON u.user_id = s.user_id "
-                + "WHERE DATE(a.start_time) = ? AND a.status <> 'REASSIGNED' "
+                + "WHERE CAST(a.start_time AS date) = ? AND a.status <> 'REASSIGNED' "
                 + "ORDER BY a.start_time ASC, sb.bay_name ASC";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -216,7 +224,10 @@ public class DispatchDAO extends DBContext {
     public List<Map<String, Object>> getActiveTechnicians() {
         List<Map<String, Object>> list = new ArrayList<>();
         String sql = "SELECT s.staff_id, u.full_name, s.position, s.experience_level, s.status, "
-                + "GROUP_CONCAT(DISTINCT sv.service_name ORDER BY sv.service_name SEPARATOR ', ') AS skills "
+                + "(SELECT STRING_AGG(CAST(names.service_name AS nvarchar(max)), ', ') "
+                + "WITHIN GROUP (ORDER BY names.service_name) FROM "
+                + "(SELECT DISTINCT ts.staff_id, svc.service_name FROM technician_skills ts "
+                + "JOIN services svc ON svc.service_id=ts.service_id) names WHERE names.staff_id=s.staff_id) AS skills "
                 + "FROM staff s "
                 + "JOIN users u ON u.user_id = s.user_id "
                 + "JOIN user_roles ur ON ur.user_id = u.user_id "
@@ -284,7 +295,7 @@ public class DispatchDAO extends DBContext {
     }
 
     /**
-     * Phân công hoặc chuyển đổi khoang & kỹ thuật viên trong 1 transaction có khóa FOR UPDATE.
+     * Phân công hoặc chuyển đổi khoang & kỹ thuật viên trong 1 transaction có khóa UPDLOCK, HOLDLOCK.
      * Kiểm tra đủ: tương thích loại khoang, trạng thái/bảo trì khoang, trùng lịch khoang,
      * kỹ năng KTV, trạng thái làm việc KTV (không OFF_DUTY), ca làm việc KTV và trùng lịch KTV.
      * Trả về null nếu thành công, ngược lại trả thông báo lỗi.
@@ -331,7 +342,7 @@ public class DispatchDAO extends DBContext {
         String bayType;
         String bayStatus;
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT bay_type, status FROM service_bays WHERE bay_id = ? FOR UPDATE")) {
+                "SELECT bay_type, status FROM service_bays WITH (UPDLOCK, HOLDLOCK) WHERE bay_id = ?")) {
             ps.setInt(1, bayId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
@@ -357,11 +368,11 @@ public class DispatchDAO extends DBContext {
 
         // Khóa bản ghi kỹ thuật viên và kiểm tra đang làm việc (không OFF_DUTY)
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT s.staff_id, s.status AS staff_status FROM staff s "
+                "SELECT s.staff_id, s.status AS staff_status FROM staff s WITH (UPDLOCK, HOLDLOCK) "
                 + "JOIN users u ON u.user_id = s.user_id "
                 + "JOIN user_roles ur ON ur.user_id = u.user_id "
                 + "JOIN roles r ON r.role_id = ur.role_id "
-                + "WHERE s.staff_id = ? AND r.role_name = 'TECHNICIAN' AND u.status = 'ACTIVE' FOR UPDATE")) {
+                + "WHERE s.staff_id = ? AND r.role_name = 'TECHNICIAN' AND u.status = 'ACTIVE'")) {
             ps.setInt(1, technicianId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
@@ -376,7 +387,7 @@ public class DispatchDAO extends DBContext {
         // Kiểm tra trạng thái lịch hẹn
         String bookingStatus;
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT status FROM bookings WHERE booking_id = ? FOR UPDATE")) {
+                "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
             ps.setInt(1, bookingId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
@@ -392,7 +403,7 @@ public class DispatchDAO extends DBContext {
         // Nếu là tái phân công (reassign), kiểm tra phân công cũ; nếu phân công mới, chống trùng công đoạn cùng lịch hẹn
         if (existingAssignmentId != null && existingAssignmentId > 0) {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT booking_id, status FROM assignments WHERE assignment_id = ? FOR UPDATE")) {
+                    "SELECT booking_id, status FROM assignments WITH (UPDLOCK, HOLDLOCK) WHERE assignment_id = ?")) {
                 ps.setInt(1, existingAssignmentId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next() || rs.getInt("booking_id") != bookingId) {
@@ -406,9 +417,9 @@ public class DispatchDAO extends DBContext {
             }
         } else {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT assignment_id FROM assignments "
+                    "SELECT TOP (1) assignment_id FROM assignments "
                     + "WHERE booking_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
-                    + "AND start_time < ? AND estimated_end_time > ? LIMIT 1")) {
+                    + "AND start_time < ? AND estimated_end_time > ?")) {
                 ps.setInt(1, bookingId);
                 ps.setTimestamp(2, Timestamp.valueOf(endTime));
                 ps.setTimestamp(3, Timestamp.valueOf(startTime));
@@ -424,7 +435,7 @@ public class DispatchDAO extends DBContext {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT maintenance_id FROM bay_maintenance_schedules "
                 + "WHERE bay_id = ? AND status IN ('SCHEDULED','IN_PROGRESS') "
-                + "AND start_time < ? AND end_time > ? LIMIT 1")) {
+                + "AND start_time < ? AND end_time > ?")) {
             ps.setInt(1, bayId);
             ps.setTimestamp(2, Timestamp.valueOf(endTime));
             ps.setTimestamp(3, Timestamp.valueOf(startTime));
@@ -436,11 +447,10 @@ public class DispatchDAO extends DBContext {
         }
 
         // Kiểm tra trùng lịch khoang
-        String bayConflictSql = "SELECT assignment_id FROM assignments "
+        String bayConflictSql = "SELECT TOP (1) assignment_id FROM assignments "
                 + "WHERE bay_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
                 + "AND start_time < ? AND estimated_end_time > ? "
-                + (existingAssignmentId != null && existingAssignmentId > 0 ? "AND assignment_id <> ? " : "")
-                + "LIMIT 1";
+                + (existingAssignmentId != null && existingAssignmentId > 0 ? "AND assignment_id <> ? " : "");
         try (PreparedStatement ps = conn.prepareStatement(bayConflictSql)) {
             ps.setInt(1, bayId);
             ps.setTimestamp(2, Timestamp.valueOf(endTime));
@@ -480,7 +490,7 @@ public class DispatchDAO extends DBContext {
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT shift_id FROM work_shifts "
                 + "WHERE staff_id = ? AND shift_date = ? AND status IN ('SCHEDULED','ATTENDED') "
-                + "AND start_time <= ? AND end_time >= ? LIMIT 1")) {
+                + "AND start_time <= ? AND end_time >= ?")) {
             ps.setInt(1, technicianId);
             ps.setDate(2, java.sql.Date.valueOf(workDate));
             ps.setTime(3, java.sql.Time.valueOf(reqStart));
@@ -495,11 +505,10 @@ public class DispatchDAO extends DBContext {
         }
 
         // Kiểm tra trùng lịch của KTV
-        String techConflictSql = "SELECT assignment_id FROM assignments "
+        String techConflictSql = "SELECT TOP (1) assignment_id FROM assignments "
                 + "WHERE technician_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
                 + "AND start_time < ? AND estimated_end_time > ? "
-                + (existingAssignmentId != null && existingAssignmentId > 0 ? "AND assignment_id <> ? " : "")
-                + "LIMIT 1";
+                + (existingAssignmentId != null && existingAssignmentId > 0 ? "AND assignment_id <> ? " : "");
         try (PreparedStatement ps = conn.prepareStatement(techConflictSql)) {
             ps.setInt(1, technicianId);
             ps.setTimestamp(2, Timestamp.valueOf(endTime));
@@ -596,7 +605,7 @@ public class DispatchDAO extends DBContext {
 
             String bookingStatus;
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT status FROM bookings WHERE booking_id = ? FOR UPDATE")) {
+                    "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
                 ps.setInt(1, bookingId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) {
@@ -621,9 +630,9 @@ public class DispatchDAO extends DBContext {
             for (BookingDAO.StageWindow stage : stages) {
                 boolean hasActiveStage = false;
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT assignment_id FROM assignments "
+                        "SELECT TOP (1) assignment_id FROM assignments WITH (UPDLOCK, HOLDLOCK) "
                         + "WHERE booking_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
-                        + "AND start_time < ? AND estimated_end_time > ? LIMIT 1 FOR UPDATE")) {
+                        + "AND start_time < ? AND estimated_end_time > ?")) {
                     ps.setInt(1, bookingId);
                     ps.setTimestamp(2, Timestamp.valueOf(stage.end()));
                     ps.setTimestamp(3, Timestamp.valueOf(stage.start()));

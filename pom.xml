@@ -21,7 +21,7 @@
         <jakarta.servlet-api.version>6.0.0</jakarta.servlet-api.version>
         <jakarta.jstl-api.version>3.0.0</jakarta.jstl-api.version>
         <glassfish.jstl.version>3.0.1</glassfish.jstl.version>
-        <mysql.connector.version>8.3.0</mysql.connector.version>
+        <mssql.jdbc.version>12.10.2.jre11</mssql.jdbc.version>
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
     </properties>
 
@@ -31,6 +31,14 @@
             <groupId>jakarta.servlet</groupId>
             <artifactId>jakarta.servlet-api</artifactId>
             <version>${jakarta.servlet-api.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
+        <!-- Jakarta Pages API 3.1 for JSP validation (provided by Tomcat 10.1) -->
+        <dependency>
+            <groupId>jakarta.servlet.jsp</groupId>
+            <artifactId>jakarta.servlet.jsp-api</artifactId>
+            <version>3.1.1</version>
             <scope>provided</scope>
         </dependency>
 
@@ -50,11 +58,11 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- MySQL Connector/J -->
+        <!-- Microsoft JDBC Driver for SQL Server -->
         <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <version>${mysql.connector.version}</version>
+            <groupId>com.microsoft.sqlserver</groupId>
+            <artifactId>mssql-jdbc</artifactId>
+            <version>${mssql.jdbc.version}</version>
         </dependency>
 
         <!-- JUnit 5 Jupiter for Unit Testing -->

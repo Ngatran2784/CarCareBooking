@@ -13,7 +13,7 @@ import java.util.List;
 
 /**
  * Data Access Object: VehicleDAO
- * Quản lý truy xuất dữ liệu phương tiện xe trong MySQL (Bảng `vehicles`).
+ * Quản lý truy xuất dữ liệu phương tiện xe trong SQL Server (Bảng `vehicles`).
  */
 public class VehicleDAO extends DBContext {
 

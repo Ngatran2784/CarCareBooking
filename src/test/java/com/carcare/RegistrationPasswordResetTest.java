@@ -134,7 +134,7 @@ public class RegistrationPasswordResetTest {
 
         try (Connection c = DBContext.getConnection();
              PreparedStatement ps = c.prepareStatement(
-                     "UPDATE password_reset_tokens SET expires_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE user_id = ?")) {
+                     "UPDATE password_reset_tokens SET expires_at = DATEADD(minute, -1, CURRENT_TIMESTAMP) WHERE user_id = ?")) {
             ps.setInt(1, id);
             ps.executeUpdate();
         }
