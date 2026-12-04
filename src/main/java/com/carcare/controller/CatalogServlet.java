@@ -2,6 +2,7 @@ package com.carcare.controller;
 
 import com.carcare.dal.CatalogDAO;
 import com.carcare.model.User;
+import com.carcare.service.AuditLogService;
 import com.carcare.service.CatalogRules;
 import jakarta.servlet.*;
 import jakarta.servlet.annotation.WebServlet;
@@ -15,6 +16,7 @@ import java.util.*;
 public class CatalogServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     private final CatalogDAO dao = new CatalogDAO();
+    private final AuditLogService auditLogService = new AuditLogService();
     private boolean services(HttpServletRequest r) { return "/services".equals(r.getServletPath()); }
     private boolean canManage(HttpServletRequest r) {
         User user = (User)r.getSession().getAttribute("currentUser");
@@ -29,9 +31,10 @@ public class CatalogServlet extends HttpServlet {
         r.getSession().removeAttribute("catalogSuccess");
         r.setAttribute("success", success);
         try {
-            List<Map<String,Object>> items = dao.list(services ? "services" : "bays");
+            boolean manager = canManage(r);
+            List<Map<String,Object>> items = dao.list(services ? (manager ? "services" : "activeServices") : "bays");
             r.setAttribute("items", items);
-            r.setAttribute("details", dao.list(services ? "prices" : "maintenance"));
+            r.setAttribute("details", services && !manager ? List.of() : dao.list(services ? "prices" : "maintenance"));
             if (r.getAttribute("form") == null && r.getParameter("edit") != null)
                 r.setAttribute("form", edit(items, CatalogRules.id(r.getParameter("edit")), services ? "service_id" : "bay_id"));
             if (!services && r.getAttribute("maintenanceForm") == null && r.getParameter("maintenanceEdit") != null) {
@@ -42,7 +45,7 @@ public class CatalogServlet extends HttpServlet {
         } catch (IllegalArgumentException e) { s.setStatus(400); r.setAttribute("error", e.getMessage()); }
         catch (SQLException e) {
             log("Cannot load catalogue", e); s.setStatus(503);
-            r.setAttribute("error", "Không tải được dữ liệu. Kiểm tra CSDL và các migration 004, 005.");
+            r.setAttribute("error", "Không tải được dữ liệu. Kiểm tra kết nối CSDL và cấu trúc bảng dịch vụ/khoang.");
         }
         r.getRequestDispatcher(services ? "/WEB-INF/views/service/list.jsp" : "/WEB-INF/views/bay/list.jsp").forward(r,s);
     }
@@ -65,15 +68,27 @@ public class CatalogServlet extends HttpServlet {
         if (token == null || !token.equals(r.getParameter("csrf"))) { s.sendError(403, "Vui lòng tải lại biểu mẫu."); return; }
         Map<String,String> f = new HashMap<>();
         r.getParameterMap().forEach((k,v) -> f.put(k,v[0]));
+        User actor = (User) r.getSession().getAttribute("currentUser");
         try {
-            dao.save(f, services(r), ((User)r.getSession().getAttribute("currentUser")).getUserId());
+            dao.save(f, services(r), actor.getUserId(), actor, r);
             r.getSession().setAttribute("catalogSuccess", "Đã lưu thay đổi thành công.");
             s.sendRedirect(r.getContextPath() + r.getServletPath());
             return;
-        } catch (DateTimeException e) { s.setStatus(400); r.setAttribute("error", "Ngày giờ bảo trì không hợp lệ."); }
-        catch (IllegalArgumentException e) { s.setStatus(400); r.setAttribute("error", e.getMessage()); }
-        catch (SQLException e) {
+        } catch (DateTimeException e) {
+            auditLogService.recordFailure(r, actor, actor.getUsername(), services(r) ? "SERVICE" : "BAY",
+                    f.getOrDefault("action", "CATALOG_SAVE").toUpperCase(), services(r) ? "SERVICE" : "BAY", f.get("id"),
+                    f.getOrDefault("service_name", f.get("bay_name")), "Ngày giờ bảo trì không hợp lệ.");
+            s.setStatus(400); r.setAttribute("error", "Ngày giờ bảo trì không hợp lệ.");
+        } catch (IllegalArgumentException e) {
+            auditLogService.recordFailure(r, actor, actor.getUsername(), services(r) ? "SERVICE" : "BAY",
+                    f.getOrDefault("action", "CATALOG_SAVE").toUpperCase(), services(r) ? "SERVICE" : "BAY", f.get("id"),
+                    f.getOrDefault("service_name", f.get("bay_name")), e.getMessage());
+            s.setStatus(400); r.setAttribute("error", e.getMessage());
+        } catch (SQLException e) {
             log("Cannot save catalogue", e);
+            auditLogService.recordFailure(r, actor, actor.getUsername(), services(r) ? "SERVICE" : "BAY",
+                    f.getOrDefault("action", "CATALOG_SAVE").toUpperCase(), services(r) ? "SERVICE" : "BAY", f.get("id"),
+                    f.getOrDefault("service_name", f.get("bay_name")), e.getMessage());
             s.setStatus(e.getSQLState() != null && e.getSQLState().startsWith("23") ? 400 : 503);
             r.setAttribute("error", e.getSQLState() != null && e.getSQLState().startsWith("23")
                 ? "Dữ liệu đang được sử dụng hoặc bị trùng. Vui lòng tải lại trang và kiểm tra."

@@ -4,12 +4,12 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
+<main id="main-content" class="content-wrapper">
     <div class="container-fluid">
         <!-- Tiêu đề và nút tác vụ -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-person-vcard-fill text-primary me-2"></i>Quản lý danh sách khách hàng</h3>
+                <h1 class="page-title fw-bold mb-1"><i class="bi bi-person-vcard-fill text-primary me-2"></i>Quản lý danh sách khách hàng</h1>
                 <p class="text-muted small mb-0">Tra cứu hồ sơ khách hàng, số điện thoại, hạng hội viên và quản lý danh sách phương tiện</p>
             </div>
             <div class="d-flex gap-2">
@@ -27,14 +27,14 @@
             <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
                 <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0"></i>
                 <div><c:out value="${param.msg}" /></div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
         </c:if>
         <c:if test="${not empty param.error}">
             <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center" role="alert">
                 <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
                 <div><c:out value="${param.error}" /></div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
         </c:if>
 
@@ -55,7 +55,7 @@
                             <i class="bi bi-search me-1"></i> Tìm kiếm
                         </button>
                         <c:if test="${not empty keyword}">
-                            <a href="${pageContext.request.contextPath}/customers" class="btn btn-outline-secondary" title="Xóa bộ lọc">
+                            <a href="${pageContext.request.contextPath}/customers" class="btn btn-outline-secondary" title="Xóa bộ lọc" aria-label="Xóa bộ lọc">
                                 <i class="bi bi-x-lg"></i>
                             </a>
                         </c:if>
@@ -72,7 +72,7 @@
                 </span>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0" data-paginate="10">
                     <thead>
                         <tr>
                             <th style="width: 110px;">Mã KH</th>
@@ -119,28 +119,32 @@
                                         </td>
                                         <td class="text-center">
                                             <span class="badge ${c.membershipBadgeClass} px-2 py-1">
-                                                <c:out value="${c.membershipLevel}" />
+                                                <c:out value="${membershipLabels[c.membershipLevel]}" default="—" />
                                             </span>
                                         </td>
                                         <td class="text-end">
-                                            <div class="btn-group btn-group-sm">
+                                            <div class="table-actions">
                                                 <a href="${pageContext.request.contextPath}/customers?action=detail&id=${c.customerId}"
-                                                   class="btn btn-outline-primary" title="Xem hồ sơ & DS Xe">
+                                                   class="btn btn-outline-primary" title="Xem hồ sơ & DS Xe" aria-label="Xem hồ sơ & DS Xe">
                                                     <i class="bi bi-eye"></i>
                                                 </a>
                                                 <a href="${pageContext.request.contextPath}/vehicles?action=add&customerId=${c.customerId}"
-                                                   class="btn btn-outline-success" title="Thêm xe cho khách">
+                                                   class="btn btn-outline-success" title="Thêm xe cho khách" aria-label="Thêm xe cho khách">
                                                     <i class="bi bi-plus-lg"></i>
                                                 </a>
-                                                <a href="${pageContext.request.contextPath}/customers?action=edit&id=${c.customerId}"
-                                                   class="btn btn-outline-secondary" title="Sửa thông tin">
+                                                <a href="${pageContext.request.contextPath}/customers?action=edit&amp;id=${c.customerId}"
+                                                   class="btn btn-outline-secondary" title="Sửa thông tin" aria-label="Sửa thông tin">
                                                     <i class="bi bi-pencil"></i>
                                                 </a>
-                                                <a href="${pageContext.request.contextPath}/customers?action=delete&id=${c.customerId}"
-                                                   class="btn btn-outline-danger" title="Xóa khách hàng"
-                                                   onclick="return confirm('Bạn có chắc chắn muốn xóa khách hàng [${c.fullName}]?');">
-                                                    <i class="bi bi-trash"></i>
-                                                </a>
+                                                <form method="post" action="${pageContext.request.contextPath}/customers" class="d-inline"
+                                                      data-confirm="Bạn có chắc chắn muốn xóa khách hàng này?" data-confirm-subject="<c:out value='${c.fullName}' />">
+                                                    <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
+                                                    <input type="hidden" name="action" value="delete" />
+                                                    <input type="hidden" name="id" value="${c.customerId}" />
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm" title="Xóa khách hàng" aria-label="Xóa khách hàng">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
                                             </div>
                                         </td>
                                     </tr>

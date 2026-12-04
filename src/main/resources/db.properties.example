@@ -9,7 +9,7 @@ db.driver=com.mysql.cj.jdbc.Driver
 
 # Thông tin kết nối MySQL mặc định: cổng 3306
 db.host=127.0.0.1
-db.port=3307
+db.port=3306
 db.name=carcare_db
 
 # Tài khoản kết nối MySQL trên máy cá nhân

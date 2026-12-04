@@ -4,12 +4,12 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'}">
         <!-- Tiêu đề trang -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
-                <h3 class="fw-bold mb-1">
+                <h1 class="page-title fw-bold mb-1">
                     <c:choose>
                         <c:when test="${isNew}">
                             <i class="bi bi-plus-circle-fill text-primary me-2"></i>Thêm phương tiện mới
@@ -18,7 +18,7 @@
                             <i class="bi bi-pencil-square text-primary me-2"></i>Chỉnh sửa phương tiện: <span class="font-monospace"><c:out value="${vehicle.licensePlate}" /></span>
                         </c:otherwise>
                     </c:choose>
-                </h3>
+                </h1>
                 <p class="text-muted small mb-0">Cung cấp đầy đủ thông số phương tiện phục vụ quy trình tiếp nhận, điều phối và phân khoang</p>
             </div>
             <div>
@@ -33,7 +33,7 @@
             <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center" role="alert">
                 <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
                 <div><c:out value="${errorMessage}" /></div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
         </c:if>
 
@@ -47,6 +47,7 @@
                     </div>
                     <div class="card-body p-4">
                         <form method="post" action="${pageContext.request.contextPath}/vehicles">
+                            <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
                             <input type="hidden" name="action" value="${isNew ? 'save' : 'update'}" />
                             <c:if test="${!isNew}">
                                 <input type="hidden" name="vehicleId" value="${vehicle.vehicleId}" />
@@ -62,7 +63,7 @@
                                             <c:forEach var="cust" items="${customerList}">
                                                 <option value="${cust.customerId}"
                                                     ${(vehicle.customerId == cust.customerId || param.customerId == cust.customerId) ? 'selected' : ''}>
-                                                    <c:out value="${cust.fullName}" /> - <c:out value="${cust.phone}" /> (<c:out value="${cust.customerCode != null ? cust.customerCode : ('CUST-' + cust.customerId)}" />)
+                                                    <c:out value="${cust.fullName}" /> - <c:out value="${cust.phone}" /> (<c:choose><c:when test="${not empty cust.customerCode}"><c:out value="${cust.customerCode}" /></c:when><c:otherwise>CUST-<c:out value="${cust.customerId}" /></c:otherwise></c:choose>)
                                                 </option>
                                             </c:forEach>
                                         </select>

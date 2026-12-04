@@ -27,11 +27,11 @@
 }
 </style>
 
-<main class="content-wrapper">
+<main id="main-content" class="content-wrapper">
     <div class="container-fluid px-md-4 py-3" style="max-width: 760px;">
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-star-fill text-warning me-2"></i>Đánh giá chất lượng dịch vụ</h3>
+                <h1 class="page-title fw-bold mb-1"><i class="bi bi-star-fill text-warning me-2"></i>Đánh giá chất lượng dịch vụ</h1>
                 <p class="text-muted small mb-0">Mỗi lịch hẹn hoàn tất được đánh giá một lần để ghi nhận phản hồi trung thực nhất</p>
             </div>
             <a href="${ctx}/reviews" class="btn btn-outline-secondary btn-sm">

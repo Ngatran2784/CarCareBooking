@@ -67,9 +67,12 @@ public final class SecurityUtil {
         return customerId != null && customerId == resourceOwnerCustomerId;
     }
 
-    /**
-     * Kiểm tra người dùng hiện tại có ít nhất một trong các vai trò được chỉ định không
-     */
+    /** Kiểm tra nhân sự tuyến trước / điều hành (Quản trị, Quản lý hoặc Lễ tân). */
+    public static boolean isFrontDesk(User user) {
+        return user != null && (user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST"));
+    }
+
+    /** Kiểm tra người dùng hiện tại có ít nhất một trong các vai trò được chỉ định không. */
     public static boolean hasRole(HttpServletRequest request, String... roles) {
         User user = getCurrentUser(request);
         if (user == null || roles == null) return false;
@@ -77,6 +80,26 @@ public final class SecurityUtil {
             if (user.hasRole(role)) return true;
         }
         return false;
+    }
+
+    /** Lưu một thông báo flash theo khóa bất kỳ vào session để đọc lại sau redirect. */
+    public static void setFlash(HttpServletRequest request, String key, String message) {
+        if (request == null || key == null) return;
+        request.getSession(true).setAttribute(key, message);
+    }
+
+    /** Chuyển các khóa flash từ session sang request attribute rồi xóa khỏi session. */
+    public static void consumeFlash(HttpServletRequest request, String... keys) {
+        if (request == null || keys == null) return;
+        HttpSession session = request.getSession(false);
+        if (session == null) return;
+        for (String key : keys) {
+            Object val = session.getAttribute(key);
+            if (val != null) {
+                request.setAttribute(key, val);
+                session.removeAttribute(key);
+            }
+        }
     }
 
     /**
@@ -90,16 +113,4 @@ public final class SecurityUtil {
         session.setAttribute("flashMessage", message);
     }
 
-    /**
-     * Lấy thông báo Flash và tự động dọn sạch sau khi lấy
-     */
-    public static String getFlashMessage(HttpServletRequest request) {
-        if (request == null) return null;
-        HttpSession session = request.getSession(false);
-        if (session == null) return null;
-        Object msg = session.getAttribute("flashMessage");
-        session.removeAttribute("flashMessage");
-        session.removeAttribute("flashType");
-        return (msg != null) ? msg.toString() : null;
-    }
 }

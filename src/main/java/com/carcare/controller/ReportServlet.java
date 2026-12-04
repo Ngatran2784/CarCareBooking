@@ -2,13 +2,14 @@ package com.carcare.controller;
 
 import com.carcare.dal.ReportDAO;
 import com.carcare.model.User;
+import com.carcare.util.SecurityUtil;
+import com.carcare.util.ValidationUtil;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
@@ -34,7 +35,7 @@ public class ReportServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
@@ -48,8 +49,8 @@ public class ReportServlet extends HttpServlet {
 
         LocalDate today = LocalDate.now();
         String preset = request.getParameter("preset");
-        LocalDate fromDate = parseDate(request.getParameter("fromDate"));
-        LocalDate toDate = parseDate(request.getParameter("toDate"));
+        LocalDate fromDate = ValidationUtil.parseDate(request.getParameter("fromDate"));
+        LocalDate toDate = ValidationUtil.parseDate(request.getParameter("toDate"));
 
         if (preset != null && !preset.isBlank()) {
             switch (preset.toLowerCase()) {
@@ -123,19 +124,5 @@ public class ReportServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         doGet(request, response);
-    }
-
-    private LocalDate parseDate(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        try {
-            return LocalDate.parse(raw.trim());
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private User getCurrentUser(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        return session != null ? (User) session.getAttribute("currentUser") : null;
     }
 }

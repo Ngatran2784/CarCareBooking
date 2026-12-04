@@ -1,21 +1,24 @@
 package com.carcare.controller;
 
 import com.carcare.dal.InvoiceDAO;
+import com.carcare.dal.NotificationDAO;
 import com.carcare.model.Invoice;
 import com.carcare.model.User;
 import com.carcare.model.enums.BookingStatus;
 import com.carcare.model.enums.InvoiceStatus;
 import com.carcare.model.enums.JobCardStatus;
+import com.carcare.service.AuditLogService;
 import com.carcare.service.InvoiceService;
 import com.carcare.util.BusinessRuleValidator;
 import com.carcare.util.CsrfUtil;
+import com.carcare.util.SecurityUtil;
+import com.carcare.util.ValidationUtil;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
@@ -32,17 +35,21 @@ public class InvoiceServlet extends HttpServlet {
 
     private InvoiceDAO invoiceDAO;
     private InvoiceService invoiceService;
+    private AuditLogService auditLogService;
+    private NotificationDAO notificationDAO;
 
     @Override
     public void init() throws ServletException {
         this.invoiceDAO = new InvoiceDAO();
         this.invoiceService = new InvoiceService();
+        this.auditLogService = new AuditLogService();
+        this.notificationDAO = new NotificationDAO();
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
@@ -71,21 +78,21 @@ public class InvoiceServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
         }
 
         // Chỉ lễ tân, quản lý và quản trị viên được thực hiện hành động thay đổi hóa đơn / bàn giao xe
-        if (!isFrontDesk(currentUser)) {
+        if (!SecurityUtil.isFrontDesk(currentUser)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
             return;
         }
 
         if (!CsrfUtil.validateToken(request)) {
-            setFlash(request, "errorMessage", "Phiên làm việc không hợp lệ hoặc mã bảo mật CSRF đã hết hạn. Vui lòng thử lại.");
+            SecurityUtil.setFlash(request, "errorMessage", "Phiên làm việc không hợp lệ hoặc mã bảo mật CSRF đã hết hạn. Vui lòng thử lại.");
             response.sendRedirect(request.getContextPath() + "/invoices");
             return;
         }
@@ -102,11 +109,11 @@ public class InvoiceServlet extends HttpServlet {
 
     private void handleList(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        consumeFlash(request);
+        SecurityUtil.consumeFlash(request, "successMessage", "errorMessage");
 
         String keyword = request.getParameter("keyword");
         String status = request.getParameter("status");
-        boolean frontDesk = isFrontDesk(currentUser);
+        boolean frontDesk = SecurityUtil.isFrontDesk(currentUser);
 
         List<Invoice> invoices;
         if (frontDesk) {
@@ -148,10 +155,10 @@ public class InvoiceServlet extends HttpServlet {
 
     private void handleDetail(HttpServletRequest request, HttpServletResponse response, User currentUser, boolean printMode)
             throws ServletException, IOException {
-        consumeFlash(request);
+        SecurityUtil.consumeFlash(request, "successMessage", "errorMessage");
 
-        int invoiceId = parseInt(request.getParameter("id"), 0);
-        int bookingId = parseInt(request.getParameter("bookingId"), 0);
+        int invoiceId = ValidationUtil.parseInt(request.getParameter("id"), 0);
+        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
 
         Invoice invoice = null;
         if (invoiceId > 0) {
@@ -161,12 +168,12 @@ public class InvoiceServlet extends HttpServlet {
         }
 
         if (invoice == null) {
-            setFlash(request, "errorMessage", "Không tìm thấy hóa đơn yêu cầu.");
+            SecurityUtil.setFlash(request, "errorMessage", "Không tìm thấy hóa đơn yêu cầu.");
             response.sendRedirect(request.getContextPath() + "/invoices");
             return;
         }
 
-        boolean frontDesk = isFrontDesk(currentUser);
+        boolean frontDesk = SecurityUtil.isFrontDesk(currentUser);
         // Khách hàng chỉ được xem/in hóa đơn thuộc về tài khoản của chính mình
         if (!frontDesk && invoice.getCustomerUserId() != currentUser.getUserId()) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -204,29 +211,55 @@ public class InvoiceServlet extends HttpServlet {
 
     private void handleCreateInvoice(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        int bookingId = parseInt(request.getParameter("bookingId"), 0);
+        User currentUser = SecurityUtil.getCurrentUser(request);
+        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
         BigDecimal vatRate = parseVatRate(request.getParameter("vatRate"));
 
         InvoiceService.ServiceResult result = invoiceService.createInvoiceForBooking(bookingId, vatRate);
         if (result.isSuccess() && result.getInvoice() != null) {
-            setFlash(request, "successMessage", result.getMessage());
-            response.sendRedirect(request.getContextPath() + "/invoices?action=detail&id=" + result.getInvoice().getInvoiceId());
+            Invoice created = result.getInvoice();
+            auditLogService.recordSuccess(request, currentUser, "BILLING", "INVOICE_CREATE", "INVOICE",
+                    created.getInvoiceId(), created.getInvoiceCode() + " (Booking #" + bookingId + ")", null,
+                    AuditLogService.mapOf("bookingId", bookingId, "invoiceCode", created.getInvoiceCode(),
+                            "totalAmount", created.getTotalAmount(), "vatRate", vatRate, "status", created.getStatus()));
+            notificationDAO.notifyCustomerByBookingId(bookingId,
+                    "Đã lập hóa đơn " + created.getInvoiceCode(),
+                    "Hóa đơn " + created.getInvoiceCode() + " cho lịch hẹn #" + bookingId + " với tổng tiền " + created.getTotalAmount() + " đ đã sẵn sàng.");
+            SecurityUtil.setFlash(request, "successMessage", result.getMessage());
+            response.sendRedirect(request.getContextPath() + "/invoices?action=detail&id=" + created.getInvoiceId());
         } else {
-            setFlash(request, "errorMessage", result.getMessage());
+            auditLogService.recordFailure(request, currentUser, currentUser != null ? currentUser.getUsername() : null,
+                    "BILLING", "INVOICE_CREATE", "BOOKING", bookingId, "Lập hóa đơn Booking #" + bookingId, result.getMessage());
+            SecurityUtil.setFlash(request, "errorMessage", result.getMessage());
             response.sendRedirect(request.getContextPath() + "/invoices");
         }
     }
 
     private void handleVehicleHandover(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws IOException {
-        int invoiceId = parseInt(request.getParameter("invoiceId"), 0);
+        int invoiceId = ValidationUtil.parseInt(request.getParameter("invoiceId"), 0);
         String handoverNote = request.getParameter("handoverNote");
+        Invoice before = invoiceId > 0 ? invoiceDAO.findById(invoiceId) : null;
 
         InvoiceService.ServiceResult result = invoiceService.confirmVehicleHandover(invoiceId, currentUser.getUserId(), handoverNote);
         if (result.isSuccess()) {
-            setFlash(request, "successMessage", result.getMessage());
+            Invoice after = result.getInvoice();
+            auditLogService.recordSuccess(request, currentUser, "BILLING", "HANDOVER", "INVOICE",
+                    invoiceId,
+                    (after != null ? after.getInvoiceCode() : "Invoice #" + invoiceId) + " - Bàn giao xe",
+                    before != null ? AuditLogService.mapOf("bookingStatus", before.getBookingStatus(), "invoiceStatus", before.getStatus()) : null,
+                    AuditLogService.mapOf("bookingStatus", "COMPLETED", "handoverNote", handoverNote,
+                            "invoiceStatus", after != null ? after.getStatus() : null));
+            if (after != null) {
+                notificationDAO.notifyCustomerByBookingId(after.getBookingId(),
+                        "Đã bàn giao xe và hoàn tất lịch hẹn",
+                        "Hóa đơn " + after.getInvoiceCode() + " đã thanh toán đủ và xe của bạn đã được bàn giao hoàn tất. Cảm ơn quý khách!");
+            }
+            SecurityUtil.setFlash(request, "successMessage", result.getMessage());
         } else {
-            setFlash(request, "errorMessage", result.getMessage());
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "BILLING", "HANDOVER", "INVOICE", invoiceId, "Bàn giao xe hóa đơn #" + invoiceId, result.getMessage());
+            SecurityUtil.setFlash(request, "errorMessage", result.getMessage());
         }
         response.sendRedirect(request.getContextPath() + "/invoices?action=detail&id=" + invoiceId);
     }
@@ -247,41 +280,6 @@ public class InvoiceServlet extends HttpServlet {
             return val;
         } catch (NumberFormatException e) {
             return InvoiceService.DEFAULT_VAT_RATE;
-        }
-    }
-
-    private boolean isFrontDesk(User user) {
-        return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST");
-    }
-
-    private User getCurrentUser(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        return session != null ? (User) session.getAttribute("currentUser") : null;
-    }
-
-    private void setFlash(HttpServletRequest request, String key, String message) {
-        HttpSession session = request.getSession(true);
-        session.setAttribute(key, message);
-    }
-
-    private void consumeFlash(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) return;
-        for (String key : new String[]{"successMessage", "errorMessage"}) {
-            Object val = session.getAttribute(key);
-            if (val != null) {
-                request.setAttribute(key, val);
-                session.removeAttribute(key);
-            }
-        }
-    }
-
-    private int parseInt(String val, int fallback) {
-        if (val == null || val.isBlank()) return fallback;
-        try {
-            return Integer.parseInt(val.trim());
-        } catch (NumberFormatException e) {
-            return fallback;
         }
     }
 

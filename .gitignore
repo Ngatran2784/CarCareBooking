@@ -47,19 +47,43 @@ out/
 !.vscode/extensions.json
 
 # Environment and sensitive files
-src/main/resources/db.properties
+db.properties
 .env
+.env.*
+!.env.example
 *.local
+*.pem
+*.key
+*.pfx
 
 # Database backups and temporary SQL dumps
 database/backup_*.sql
+backup_*.sql
+*_dump.sql
 *.sql.bak
 *.dump
 *.sql.tar.gz
+backup/
+backups/
+recovery_work/
+data_original/
 
 # Local test outputs and debug traces
 *.trace
 debug/
+__pycache__/
+.pytest_cache/
+.venv/
+/carcare_opt_test_*/
+/carcare-handoff-*/
+/tomcat-test/
+/mariadb-test/
+/pmd.xml
+/cpd.xml
+/spotbugsXml.xml
+/checkstyle-result.xml
+/BAO_CAO_RA_SOAT_HE_THONG.md
+/BAO_CAO_TOI_UU_CODE.md
 
 # OS generated files
 Thumbs.db

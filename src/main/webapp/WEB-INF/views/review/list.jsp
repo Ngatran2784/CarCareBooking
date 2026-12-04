@@ -5,12 +5,12 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid ${isCustomer ? 'px-md-4 py-3' : ''}">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container py-3' : 'container-fluid'}">
         <!-- Tiêu đề trang -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-star-fill text-warning me-2"></i>Đánh giá &amp; Phản hồi Dịch vụ</h3>
+                <h1 class="page-title fw-bold mb-1"><i class="bi bi-star-fill text-warning me-2"></i>Đánh giá &amp; Phản hồi Dịch vụ</h1>
                 <p class="text-muted small mb-0">
                     <c:choose>
                         <c:when test="${isCustomerView}">Chia sẻ trải nghiệm dịch vụ sau khi hoàn tất và thanh toán để giúp xưởng phục vụ tốt hơn</c:when>
@@ -56,7 +56,7 @@
                 <c:choose>
                     <c:when test="${not empty eligibleBookings}">
                         <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0">
+                            <table class="table table-hover align-middle mb-0" data-paginate="10">
                                 <thead>
                                     <tr>
                                         <th>Mã lịch hẹn</th>
@@ -137,7 +137,7 @@
                         <hr class="my-3">
                         <form method="get" action="${ctx}/reviews" class="row g-2 align-items-center">
                             <div class="col-md-5">
-                                <input type="text" name="keyword" value="${keyword}" class="form-control form-control-sm"
+                                <input type="text" name="keyword" value="<c:out value='${keyword}' />" class="form-control form-control-sm"
                                        placeholder="Tìm theo tên khách, mã lịch, biển số, nhận xét...">
                             </div>
                             <div class="col-md-4">
@@ -173,7 +173,7 @@
                 </div>
             </c:when>
             <c:otherwise>
-                <div class="row g-3">
+                <div class="row g-3" data-paginate-grid="9">
                     <c:forEach var="rev" items="${reviews}">
                         <div class="col-md-6 col-xl-4">
                             <div class="card border-0 shadow-sm h-100">

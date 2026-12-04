@@ -5,11 +5,11 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
+<main id="main-content" class="content-wrapper">
     <div class="container-fluid">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-credit-card-2-front text-primary me-2"></i>Tra cứu Giao dịch Thanh toán</h3>
+                <h1 class="page-title fw-bold mb-1"><i class="bi bi-credit-card-2-front text-primary me-2"></i>Tra cứu Giao dịch Thanh toán</h1>
                 <p class="text-muted small mb-0">Theo dõi toàn bộ chứng từ thu tiền mặt, chuyển khoản, thẻ và ví điện tử theo thời gian</p>
             </div>
             <div class="d-flex gap-2">
@@ -53,7 +53,7 @@
                 <form method="get" action="${ctx}/payments" class="row g-2 align-items-end">
                     <div class="col-md-3">
                         <label class="form-label small fw-semibold">Từ khóa</label>
-                        <input type="text" name="keyword" value="${keyword}" class="form-control form-control-sm"
+                        <input type="text" name="keyword" value="<c:out value='${keyword}' />" class="form-control form-control-sm"
                                placeholder="Mã HĐ, mã GD, tên khách, biển số...">
                     </div>
                     <div class="col-md-2">
@@ -87,7 +87,7 @@
         <!-- Bảng lịch sử giao dịch -->
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0" data-paginate="10">
                     <thead>
                         <tr>
                             <th>Mã GD</th>
@@ -133,7 +133,7 @@
                                         <td class="font-monospace small text-muted"><c:out value="${not empty p.transactionReference ? p.transactionReference : '—'}" /></td>
                                         <td class="text-end fw-bold text-success">${FormatUtil.formatCurrency(p.amount)}</td>
                                         <td class="text-end">
-                                            <a href="${ctx}/invoices?action=print&id=${p.invoiceId}" class="btn btn-outline-secondary btn-sm" title="In phiếu">
+                                            <a href="${ctx}/invoices?action=print&id=${p.invoiceId}" class="btn btn-outline-secondary btn-sm" title="In phiếu" aria-label="In phiếu">
                                                 <i class="bi bi-printer"></i>
                                             </a>
                                         </td>

@@ -13,9 +13,13 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -66,7 +70,7 @@ public class BookingDAO extends DBContext {
         return null;
     }
 
-    /** Applies an action-specific transition and writes its audit row atomically. */
+    /** Chuyển trạng thái lịch hẹn trong transaction (khóa bản ghi bằng FOR UPDATE) và ghi nhận vào booking_history. */
     public boolean transitionStatus(int bookingId, String action,
                                     int changedBy, String comment) {
         if (bookingId <= 0 || changedBy <= 0 || action == null) {
@@ -115,6 +119,22 @@ public class BookingDAO extends DBContext {
                 ps.setInt(4, changedBy);
                 ps.setString(5, comment);
                 ps.executeUpdate();
+            }
+            if ("CANCELLED".equals(targetStatus)) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE assignments SET status = 'REASSIGNED' "
+                                + "WHERE booking_id = ? AND status IN ('ASSIGNED', 'IN_PROGRESS')")) {
+                    ps.setInt(1, bookingId);
+                    ps.executeUpdate();
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE service_bays sb SET sb.status = 'AVAILABLE' "
+                                + "WHERE sb.status = 'OCCUPIED' "
+                                + "AND sb.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) "
+                                + "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = sb.bay_id AND a2.status = 'IN_PROGRESS')")) {
+                    ps.setInt(1, bookingId);
+                    ps.executeUpdate();
+                }
             }
             conn.commit();
             return true;
@@ -456,13 +476,348 @@ public class BookingDAO extends DBContext {
         return booking;
     }
 
+    public record StageWindow(
+            String bayType,
+            LocalDateTime start,
+            LocalDateTime end,
+            LocalDateTime endWithBuffer,
+            int durationMinutes,
+            List<Integer> serviceIds) {}
+
+    private static final List<String> BAY_STAGE_ORDER = List.of("WASHING", "DETAILING", "MECHANICAL");
+
+    private static int bayStageRank(String bayType) {
+        int idx = BAY_STAGE_ORDER.indexOf(bayType == null ? "WASHING" : bayType.toUpperCase());
+        return idx >= 0 ? idx : BAY_STAGE_ORDER.size();
+    }
+
     /**
-     * Tạo lịch hẹn mới.
-     *
-     * Giá dịch vụ được lấy trực tiếp từ database,
-     * không sử dụng giá gửi lên từ trình duyệt.
+     * Phân tách danh sách dịch vụ của 1 lịch hẹn thành các công đoạn nối tiếp theo loại khoang tương thích.
+     */
+    public List<StageWindow> buildStages(Connection conn, LocalDateTime startTime,
+                                         List<Integer> serviceIds, int bufferMinutes) throws SQLException {
+        if (startTime == null || serviceIds == null || serviceIds.isEmpty()) {
+            return List.of();
+        }
+        StringBuilder placeholders = new StringBuilder();
+        for (int i = 0; i < serviceIds.size(); i++) {
+            if (i > 0) placeholders.append(",");
+            placeholders.append("?");
+        }
+        String sql = "SELECT service_id, COALESCE(bay_type, 'WASHING') AS bay_type, estimated_duration_minutes "
+                + "FROM services WHERE service_id IN (" + placeholders + ") AND status = 'ACTIVE'";
+
+        Map<String, List<Integer>> byBayType = new LinkedHashMap<>();
+        Map<String, Integer> durationByBayType = new HashMap<>();
+        int found = 0;
+
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < serviceIds.size(); i++) {
+                ps.setInt(i + 1, serviceIds.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    found++;
+                    String bt = rs.getString("bay_type").toUpperCase();
+                    int dur = rs.getInt("estimated_duration_minutes");
+                    if (dur <= 0) return List.of();
+                    byBayType.computeIfAbsent(bt, k -> new ArrayList<>()).add(rs.getInt("service_id"));
+                    durationByBayType.merge(bt, dur, Integer::sum);
+                }
+            }
+        }
+        if (found != serviceIds.size()) {
+            return List.of();
+        }
+
+        List<String> orderedTypes = new ArrayList<>(byBayType.keySet());
+        orderedTypes.sort(Comparator.comparingInt(BookingDAO::bayStageRank));
+
+        List<StageWindow> stages = new ArrayList<>();
+        LocalDateTime cursor = startTime;
+        int safeBuffer = Math.max(0, bufferMinutes);
+        for (String bt : orderedTypes) {
+            int dur = durationByBayType.get(bt);
+            LocalDateTime stageEnd = cursor.plusMinutes(dur);
+            LocalDateTime stageEndBuf = stageEnd.plusMinutes(safeBuffer);
+            stages.add(new StageWindow(bt, cursor, stageEnd, stageEndBuf, dur, byBayType.get(bt)));
+            cursor = stageEnd;
+        }
+        return stages;
+    }
+
+    /**
+     * Kiểm tra sức chứa khoang theo từng công đoạn, lịch bảo trì và trùng lịch của cùng xe.
+     * Cần gọi bên trong transaction sau khi đã khóa SELECT ... FROM service_bays FOR UPDATE.
+     * Trả về null nếu hợp lệ, ngược lại trả thông báo lỗi nghiệp vụ.
+     */
+    public String checkCapacityAndVehicleConflict(Connection conn, int vehicleId,
+                                                  List<StageWindow> stages,
+                                                  int bufferMinutes,
+                                                  Integer excludeBookingId) throws SQLException {
+        if (stages == null || stages.isEmpty()) {
+            return "Danh sách dịch vụ không hợp lệ hoặc đã ngừng cung cấp.";
+        }
+        LocalDateTime overallStart = stages.get(0).start();
+        LocalDateTime overallEndWithBuf = stages.get(stages.size() - 1).endWithBuffer();
+        LocalDate bookingDate = overallStart.toLocalDate();
+
+        // 1. Kiểm tra trùng lịch của chính phương tiện đó
+        if (vehicleId > 0) {
+            String vehSql = "SELECT b.booking_id, b.booking_time, "
+                    + "COALESCE(SUM(s.estimated_duration_minutes), 60) AS total_dur "
+                    + "FROM bookings b "
+                    + "LEFT JOIN booking_services bs ON bs.booking_id = b.booking_id "
+                    + "LEFT JOIN services s ON s.service_id = bs.service_id "
+                    + "WHERE b.vehicle_id = ? AND DATE(b.booking_time) = ? "
+                    + "AND b.status IN ('PENDING','CONFIRMED','CHECKED_IN','IN_PROGRESS') "
+                    + (excludeBookingId != null ? "AND b.booking_id <> ? " : "")
+                    + "GROUP BY b.booking_id, b.booking_time";
+            try (PreparedStatement ps = conn.prepareStatement(vehSql)) {
+                ps.setInt(1, vehicleId);
+                ps.setDate(2, java.sql.Date.valueOf(bookingDate));
+                if (excludeBookingId != null) ps.setInt(3, excludeBookingId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        LocalDateTime otherStart = rs.getTimestamp("booking_time").toLocalDateTime();
+                        LocalDateTime otherEnd = otherStart.plusMinutes(rs.getInt("total_dur") + Math.max(0, bufferMinutes));
+                        if (overallStart.isBefore(otherEnd) && otherStart.isBefore(overallEndWithBuf)) {
+                            return "Phương tiện này đã có một lịch hẹn khác trùng khung giờ.";
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Lấy toàn bộ lịch hẹn đang hoạt động trong ngày để tính mức sử dụng từng loại khoang
+        Map<Integer, LocalDateTime> otherBookingStarts = new LinkedHashMap<>();
+        Map<Integer, List<Integer>> otherBookingServices = new HashMap<>();
+        String daySql = "SELECT b.booking_id, b.booking_time, bs.service_id "
+                + "FROM bookings b "
+                + "JOIN booking_services bs ON bs.booking_id = b.booking_id "
+                + "WHERE DATE(b.booking_time) = ? "
+                + "AND b.status IN ('PENDING','CONFIRMED','CHECKED_IN','IN_PROGRESS') "
+                + (excludeBookingId != null ? "AND b.booking_id <> ? " : "")
+                + "ORDER BY b.booking_id";
+        try (PreparedStatement ps = conn.prepareStatement(daySql)) {
+            ps.setDate(1, java.sql.Date.valueOf(bookingDate));
+            if (excludeBookingId != null) ps.setInt(2, excludeBookingId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int bid = rs.getInt("booking_id");
+                    otherBookingStarts.putIfAbsent(bid, rs.getTimestamp("booking_time").toLocalDateTime());
+                    otherBookingServices.computeIfAbsent(bid, k -> new ArrayList<>()).add(rs.getInt("service_id"));
+                }
+            }
+        }
+
+        // Cache thông tin service (bay_type, duration) 1 lần cho toàn bộ kiểm tra
+        Map<Integer, String> svcBayType = new HashMap<>();
+        Map<Integer, Integer> svcDuration = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement("SELECT service_id, COALESCE(bay_type,'WASHING') AS bay_type, estimated_duration_minutes FROM services");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                svcBayType.put(rs.getInt("service_id"), rs.getString("bay_type").toUpperCase());
+                svcDuration.put(rs.getInt("service_id"), Math.max(1, rs.getInt("estimated_duration_minutes")));
+            }
+        }
+
+        // Tính các khoảng chiếm dụng theo bay_type của các lịch hẹn hiện có
+        Map<String, List<LocalDateTime[]>> demandByBayType = new HashMap<>();
+        int safeBuf = Math.max(0, bufferMinutes);
+        for (Map.Entry<Integer, LocalDateTime> entry : otherBookingStarts.entrySet()) {
+            int bid = entry.getKey();
+            LocalDateTime bStart = entry.getValue();
+            List<Integer> sids = otherBookingServices.getOrDefault(bid, List.of());
+            Map<String, Integer> durMap = new HashMap<>();
+            for (int sid : sids) {
+                String bt = svcBayType.getOrDefault(sid, "WASHING");
+                durMap.merge(bt, svcDuration.getOrDefault(sid, 60), Integer::sum);
+            }
+            List<String> types = new ArrayList<>(durMap.keySet());
+            types.sort(Comparator.comparingInt(BookingDAO::bayStageRank));
+            LocalDateTime cursor = bStart;
+            for (String bt : types) {
+                int dur = durMap.get(bt);
+                LocalDateTime stEnd = cursor.plusMinutes(dur);
+                demandByBayType.computeIfAbsent(bt, k -> new ArrayList<>())
+                        .add(new LocalDateTime[]{cursor, stEnd.plusMinutes(safeBuf)});
+                cursor = stEnd;
+            }
+        }
+
+        // 3. Kiểm tra từng công đoạn (stage) so với số khoang khả dụng (loại trừ khoang đang bảo trì / có lịch bảo trì trùng)
+        String availBaySql = "SELECT COUNT(*) FROM service_bays sb "
+                + "WHERE UPPER(sb.bay_type) = ? AND sb.status <> 'MAINTENANCE' "
+                + "AND NOT EXISTS (SELECT 1 FROM bay_maintenance_schedules m "
+                + "WHERE m.bay_id = sb.bay_id AND m.status IN ('SCHEDULED','IN_PROGRESS') "
+                + "AND m.start_time < ? AND m.end_time > ?)";
+
+        for (StageWindow stage : stages) {
+            int availableBays = 0;
+            try (PreparedStatement ps = conn.prepareStatement(availBaySql)) {
+                ps.setString(1, stage.bayType());
+                ps.setTimestamp(2, Timestamp.valueOf(stage.endWithBuffer()));
+                ps.setTimestamp(3, Timestamp.valueOf(stage.start()));
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) availableBays = rs.getInt(1);
+                }
+            }
+            if (availableBays <= 0) {
+                return "Không còn khoang loại " + stage.bayType() + " khả dụng (đang bảo trì hoặc chưa thiết lập) trong khung giờ này.";
+            }
+
+            // Sweep-line tính đỉnh đồng thời trong khoảng [stage.start, stage.endWithBuffer)
+            List<LocalDateTime[]> intervals = demandByBayType.getOrDefault(stage.bayType(), List.of());
+            List<Object[]> events = new ArrayList<>();
+            for (LocalDateTime[] iv : intervals) {
+                if (iv[0].isBefore(stage.endWithBuffer()) && stage.start().isBefore(iv[1])) {
+                    LocalDateTime clippedStart = iv[0].isBefore(stage.start()) ? stage.start() : iv[0];
+                    LocalDateTime clippedEnd = iv[1].isAfter(stage.endWithBuffer()) ? stage.endWithBuffer() : iv[1];
+                    events.add(new Object[]{clippedStart, 1});
+                    events.add(new Object[]{clippedEnd, -1});
+                }
+            }
+            events.sort((a, b) -> {
+                int cmp = ((LocalDateTime) a[0]).compareTo((LocalDateTime) b[0]);
+                return cmp != 0 ? cmp : Integer.compare((Integer) a[1], (Integer) b[1]);
+            });
+            int current = 0, peak = 0;
+            for (Object[] ev : events) {
+                current += (Integer) ev[1];
+                if (current > peak) peak = current;
+            }
+            if (peak >= availableBays) {
+                return "Khung giờ này đã đầy công suất cho khoang " + stage.bayType()
+                        + " (" + peak + "/" + availableBays + "). Vui lòng chọn khung giờ khác.";
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Kiểm tra nhanh 1 khung giờ có còn sức chứa khoang tương thích cho danh sách dịch vụ không.
+     */
+    public boolean isSlotAvailable(LocalDateTime slotStart, List<Integer> serviceIds,
+                                   int bufferMinutes, Integer excludeBookingId) throws SQLException {
+        try (Connection conn = getConnection()) {
+            List<StageWindow> stages = buildStages(conn, slotStart, serviceIds, bufferMinutes);
+            if (stages.isEmpty()) return false;
+            return checkCapacityAndVehicleConflict(conn, 0, stages, bufferMinutes, excludeBookingId) == null;
+        }
+    }
+
+    /**
+     * Đổi lịch hẹn với khóa transaction chống vượt công suất và ghi lịch sử thay đổi.
+     * Trả về null nếu thành công, ngược lại trả thông báo lỗi.
+     */
+    public String rescheduleWithLock(int bookingId, LocalDateTime newBookingTime,
+                                     int bufferMinutes, int changedByUserId, String reason) {
+        Connection conn = null;
+        try {
+            conn = getConnection();
+            conn.setAutoCommit(false);
+
+            // Khóa toàn bộ khoang để tuần tự hóa kiểm tra sức chứa
+            try (PreparedStatement lockBays = conn.prepareStatement("SELECT bay_id FROM service_bays ORDER BY bay_id FOR UPDATE");
+                 ResultSet rs = lockBays.executeQuery()) {
+                while (rs.next()) { /* lock rows */ }
+            }
+
+            // Khóa bản ghi booking
+            String oldStatus;
+            int vehicleId;
+            LocalDateTime oldTime;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT status, vehicle_id, booking_time FROM bookings WHERE booking_id = ? FOR UPDATE")) {
+                ps.setInt(1, bookingId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        conn.rollback();
+                        return "Không tìm thấy lịch hẹn.";
+                    }
+                    oldStatus = rs.getString("status");
+                    vehicleId = rs.getInt("vehicle_id");
+                    oldTime = rs.getTimestamp("booking_time").toLocalDateTime();
+                }
+            }
+            if (!"PENDING".equalsIgnoreCase(oldStatus) && !"CONFIRMED".equalsIgnoreCase(oldStatus)) {
+                conn.rollback();
+                return "Chỉ được đổi lịch khi lịch hẹn ở trạng thái Chờ xác nhận hoặc Đã xác nhận.";
+            }
+
+            List<Integer> serviceIds = new ArrayList<>();
+            try (PreparedStatement ps = conn.prepareStatement("SELECT service_id FROM booking_services WHERE booking_id = ?")) {
+                ps.setInt(1, bookingId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) serviceIds.add(rs.getInt("service_id"));
+                }
+            }
+            if (serviceIds.isEmpty()) {
+                conn.rollback();
+                return "Lịch hẹn không có dịch vụ hợp lệ.";
+            }
+
+            List<StageWindow> stages = buildStages(conn, newBookingTime, serviceIds, bufferMinutes);
+            String capErr = checkCapacityAndVehicleConflict(conn, vehicleId, stages, bufferMinutes, bookingId);
+            if (capErr != null) {
+                conn.rollback();
+                return capErr;
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE bookings SET booking_time = ?, updated_at = NOW() WHERE booking_id = ?")) {
+                ps.setTimestamp(1, Timestamp.valueOf(newBookingTime));
+                ps.setInt(2, bookingId);
+                ps.executeUpdate();
+            }
+
+            // Hủy/đánh dấu REASSIGNED cho các phân công cũ ở trạng thái ASSIGNED (nếu có) để điều phối phân công lại
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE assignments SET status = 'REASSIGNED' WHERE booking_id = ? AND status = 'ASSIGNED'")) {
+                ps.setInt(1, bookingId);
+                ps.executeUpdate();
+            }
+
+            DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+            String note = "Đổi lịch từ " + oldTime.format(fmt) + " sang " + newBookingTime.format(fmt)
+                    + (reason != null && !reason.isBlank() ? " (" + reason.trim() + ")" : "");
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO booking_history (booking_id, previous_status, new_status, changed_by, comment) VALUES (?, ?, ?, ?, ?)")) {
+                ps.setInt(1, bookingId);
+                ps.setString(2, oldStatus);
+                ps.setString(3, oldStatus);
+                if (changedByUserId > 0) ps.setInt(4, changedByUserId);
+                else ps.setNull(4, java.sql.Types.INTEGER);
+                ps.setString(5, note);
+                ps.executeUpdate();
+            }
+
+            conn.commit();
+            return null;
+        } catch (SQLException e) {
+            rollback(conn);
+            LOGGER.log(Level.SEVERE, "[BookingDAO] rescheduleWithLock error", e);
+            return "Không thể đổi lịch do lỗi cơ sở dữ liệu.";
+        } finally {
+            close(conn);
+        }
+    }
+
+    /**
+     * Tạo lịch hẹn mới (có khóa khoang FOR UPDATE chống vượt sức chứa đồng thời).
+     * Giá dịch vụ được lấy trực tiếp từ database, không sử dụng giá gửi lên từ trình duyệt.
      */
     public boolean insert(Booking item) {
+        return insertWithError(item) == null;
+    }
+
+    /**
+     * Tạo lịch hẹn mới kèm kiểm tra sức chứa, bảo trì khoang và chống tranh chấp đồng thời.
+     * Trả về null nếu thành công, ngược lại trả thông báo lỗi cụ thể.
+     */
+    public String insertWithError(Booking item) {
 
         if (item == null
                 || item.getCustomerId() <= 0
@@ -471,7 +826,7 @@ public class BookingDAO extends DBContext {
                 || item.getServices() == null
                 || item.getServices().isEmpty()) {
 
-            return false;
+            return "Thông tin đặt lịch không đầy đủ.";
         }
 
         Connection conn = null;
@@ -479,6 +834,12 @@ public class BookingDAO extends DBContext {
         try {
             conn = getConnection();
             conn.setAutoCommit(false);
+
+            // 0. Khóa toàn bộ khoang dịch vụ theo thứ tự cố định để chống đặt vượt sức chứa đồng thời
+            try (PreparedStatement lockBays = conn.prepareStatement("SELECT bay_id FROM service_bays ORDER BY bay_id FOR UPDATE");
+                 ResultSet rs = lockBays.executeQuery()) {
+                while (rs.next()) { /* lock rows */ }
+            }
 
             // 1. Kiểm tra xe có thuộc khách hàng không.
             String checkVehicleSQL =
@@ -495,9 +856,36 @@ public class BookingDAO extends DBContext {
 
                     if (!rs.next()) {
                         conn.rollback();
-                        return false;
+                        return "Phương tiện không thuộc khách hàng đã chọn.";
                     }
                 }
+            }
+
+            // 1b. Kiểm tra dịch vụ hợp lệ + sức chứa từng công đoạn theo loại khoang + trùng lịch xe
+            int bufferMinutes = 15;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT setting_value FROM operating_settings WHERE setting_key = 'BUFFER_MINUTES'");
+                 ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    bufferMinutes = Integer.parseInt(rs.getString(1));
+                }
+            } catch (NumberFormatException ignored) {}
+
+            List<Integer> requestedServiceIds = new ArrayList<>();
+            Set<Integer> uniqueCheck = new HashSet<>();
+            for (BookingService bs : item.getServices()) {
+                if (bs == null || bs.getServiceId() <= 0 || !uniqueCheck.add(bs.getServiceId())) {
+                    conn.rollback();
+                    return "Danh sách dịch vụ không hợp lệ hoặc bị trùng.";
+                }
+                requestedServiceIds.add(bs.getServiceId());
+            }
+
+            List<StageWindow> stages = buildStages(conn, item.getBookingTime(), requestedServiceIds, bufferMinutes);
+            String capErr = checkCapacityAndVehicleConflict(conn, item.getVehicleId(), stages, bufferMinutes, null);
+            if (capErr != null) {
+                conn.rollback();
+                return capErr;
             }
 
             // 2. Tạo mã lịch hẹn.
@@ -555,7 +943,7 @@ public class BookingDAO extends DBContext {
                 }
             }
 
-            // 4. Thêm dịch vụ vào lịch hẹn.
+            // 4. Thêm dịch vụ vào lịch hẹn (chốt giá tại thời điểm đặt lịch).
             String insertServiceSQL =
                     "INSERT INTO booking_services "
                     + "(booking_id, service_id, price, notes) "
@@ -648,7 +1036,7 @@ public class BookingDAO extends DBContext {
             item.setBookingId(bookingId);
             item.setStatus("PENDING");
 
-            return true;
+            return null;
 
         } catch (SQLException e) {
 
@@ -665,7 +1053,7 @@ public class BookingDAO extends DBContext {
             LOGGER.log(Level.SEVERE,
                     "[BookingDAO] insert error", e);
 
-            return false;
+            return "Không thể tạo lịch hẹn do lỗi hệ thống. Vui lòng thử lại.";
 
         } finally {
 

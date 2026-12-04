@@ -1,17 +1,21 @@
 package com.carcare.controller;
 
+import com.carcare.dal.InvoiceDAO;
 import com.carcare.dal.PaymentDAO;
+import com.carcare.model.Invoice;
 import com.carcare.model.Payment;
 import com.carcare.model.User;
+import com.carcare.service.AuditLogService;
 import com.carcare.service.InvoiceService;
 import com.carcare.util.CsrfUtil;
+import com.carcare.util.SecurityUtil;
+import com.carcare.util.ValidationUtil;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,36 +32,40 @@ public class PaymentServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     private PaymentDAO paymentDAO;
+    private InvoiceDAO invoiceDAO;
     private InvoiceService invoiceService;
+    private AuditLogService auditLogService;
 
     @Override
     public void init() throws ServletException {
         this.paymentDAO = new PaymentDAO();
+        this.invoiceDAO = new InvoiceDAO();
         this.invoiceService = new InvoiceService();
+        this.auditLogService = new AuditLogService();
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
         }
 
         // Tuyệt đối không cho CUSTOMER truy cập trang thu tiền / tra cứu giao dịch toàn xưởng
-        if (!isFrontDesk(currentUser)) {
+        if (!SecurityUtil.isFrontDesk(currentUser)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
             return;
         }
 
-        consumeFlash(request);
+        SecurityUtil.consumeFlash(request, "successMessage", "errorMessage");
 
         String keyword = request.getParameter("keyword");
         String method = request.getParameter("method");
-        LocalDate fromDate = parseDate(request.getParameter("fromDate"));
-        LocalDate toDate = parseDate(request.getParameter("toDate"));
+        LocalDate fromDate = ValidationUtil.parseDate(request.getParameter("fromDate"));
+        LocalDate toDate = ValidationUtil.parseDate(request.getParameter("toDate"));
 
         List<Payment> payments = paymentDAO.findFiltered(keyword, method, fromDate, toDate);
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -87,26 +95,25 @@ public class PaymentServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
         }
 
-        if (!isFrontDesk(currentUser)) {
+        if (!SecurityUtil.isFrontDesk(currentUser)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
             return;
         }
 
-        int invoiceId = parseInt(request.getParameter("invoiceId"), 0);
+        int invoiceId = ValidationUtil.parseInt(request.getParameter("invoiceId"), 0);
         String redirectUrl = invoiceId > 0
                 ? request.getContextPath() + "/invoices?action=detail&id=" + invoiceId
                 : request.getContextPath() + "/invoices";
 
         if (!CsrfUtil.validateToken(request)) {
-            setFlash(request, "errorMessage", "Mã bảo mật CSRF không hợp lệ. Vui lòng tải lại trang và thử lại.");
-            response.sendRedirect(redirectUrl);
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Mã bảo mật CSRF không hợp lệ.");
             return;
         }
 
@@ -116,16 +123,34 @@ public class PaymentServlet extends HttpServlet {
 
         BigDecimal amount = parseAmount(amountStr);
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            setFlash(request, "errorMessage", "Số tiền thanh toán không hợp lệ (phải là số dương).");
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "BILLING", "PAYMENT_RECORD", "INVOICE", invoiceId,
+                    "Thanh toán hóa đơn #" + invoiceId, "Số tiền thanh toán không hợp lệ.");
+            SecurityUtil.setFlash(request, "errorMessage", "Số tiền thanh toán không hợp lệ (phải là số dương).");
             response.sendRedirect(redirectUrl);
             return;
         }
 
+        Invoice before = invoiceId > 0 ? invoiceDAO.findById(invoiceId) : null;
         InvoiceService.ServiceResult result = invoiceService.recordPayment(invoiceId, paymentMethod, amount, transactionRef);
         if (result.isSuccess()) {
-            setFlash(request, "successMessage", result.getMessage());
+            Invoice after = result.getInvoice();
+            auditLogService.recordSuccess(request, currentUser, "BILLING", "PAYMENT_RECORD", "INVOICE",
+                    invoiceId,
+                    (after != null ? after.getInvoiceCode() : "Invoice #" + invoiceId) + " (" + paymentMethod + ")",
+                    before != null ? AuditLogService.mapOf("paidAmount", before.getPaidAmount(),
+                            "remainingBalance", before.getRemainingBalance(), "status", before.getStatus()) : null,
+                    AuditLogService.mapOf("paymentMethod", paymentMethod, "amount", amount,
+                            "transactionReference", transactionRef,
+                            "paidAmount", after != null ? after.getPaidAmount() : null,
+                            "remainingBalance", after != null ? after.getRemainingBalance() : null,
+                            "status", after != null ? after.getStatus() : null));
+            SecurityUtil.setFlash(request, "successMessage", result.getMessage());
         } else {
-            setFlash(request, "errorMessage", result.getMessage());
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "BILLING", "PAYMENT_RECORD", "INVOICE", invoiceId,
+                    "Thanh toán hóa đơn #" + invoiceId, result.getMessage());
+            SecurityUtil.setFlash(request, "errorMessage", result.getMessage());
         }
         response.sendRedirect(redirectUrl);
     }
@@ -138,50 +163,6 @@ public class PaymentServlet extends HttpServlet {
             return new BigDecimal(cleaned);
         } catch (NumberFormatException e) {
             return null;
-        }
-    }
-
-    private LocalDate parseDate(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        try {
-            return LocalDate.parse(raw.trim());
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private int parseInt(String val, int fallback) {
-        if (val == null || val.isBlank()) return fallback;
-        try {
-            return Integer.parseInt(val.trim());
-        } catch (NumberFormatException e) {
-            return fallback;
-        }
-    }
-
-    private boolean isFrontDesk(User user) {
-        return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST");
-    }
-
-    private User getCurrentUser(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        return session != null ? (User) session.getAttribute("currentUser") : null;
-    }
-
-    private void setFlash(HttpServletRequest request, String key, String message) {
-        HttpSession session = request.getSession(true);
-        session.setAttribute(key, message);
-    }
-
-    private void consumeFlash(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) return;
-        for (String key : new String[]{"successMessage", "errorMessage"}) {
-            Object val = session.getAttribute(key);
-            if (val != null) {
-                request.setAttribute(key, val);
-                session.removeAttribute(key);
-            }
         }
     }
 }

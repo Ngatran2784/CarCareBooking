@@ -1,11 +1,12 @@
 package com.carcare.controller;
 
+import com.carcare.dal.NotificationDAO;
 import com.carcare.model.User;
+import com.carcare.service.AuditLogService;
 import com.carcare.service.WorkOrderService;
 import com.carcare.service.WorkOrderRules;
 import com.carcare.util.SecurityUtil;
 import com.carcare.util.CsrfUtil;
-import static com.carcare.dal.JobDAO.number;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.*;
@@ -21,6 +22,8 @@ import javax.imageio.stream.ImageInputStream;
 public abstract class WorkOrderController extends HttpServlet {
     private static final Logger LOG=Logger.getLogger(WorkOrderController.class.getName());
     protected final WorkOrderService workflow=new WorkOrderService();
+    private final AuditLogService auditLogService=new AuditLogService();
+    private final NotificationDAO notificationDAO=new NotificationDAO();
     private Path photoRoot() throws IOException {
         String root=getServletContext().getInitParameter("inspectionPhotoDirectory");
         Path path=root==null?Path.of(System.getProperty("catalina.base",System.getProperty("java.io.tmpdir")),"carcare-inspections"):Path.of(root);
@@ -40,7 +43,8 @@ public abstract class WorkOrderController extends HttpServlet {
     @Override protected void doGet(HttpServletRequest r,HttpServletResponse s) throws ServletException,IOException {
         User u=user(r,s); if(u==null)return;
         String path=r.getServletPath();
-        if(!allowed(u,path)) { s.sendError(403);return; }
+        boolean customerPhoto = "/inspections".equals(path) && "photo".equals(r.getParameter("action")) && u.hasRole("CUSTOMER");
+        if(!customerPhoto && !allowed(u,path)) { s.sendError(403);return; }
         try {
             if("/inspections".equals(path) && "photo".equals(r.getParameter("action"))) { servePhoto(r,s,u);return; }
             r.setAttribute("csrfToken",CsrfUtil.getToken(r.getSession()));
@@ -63,13 +67,49 @@ public abstract class WorkOrderController extends HttpServlet {
             if("/additional-services".equals(path) && u.hasRole("CUSTOMER")) {
                 r.setAttribute("requests",workflow.customerRequests(u)); render(r,s,"additional-service");return;
             }
-            if(r.getParameter("jobId")==null) { r.setAttribute("jobs",workflow.jobs(u)); render(r,s,"list");return; }
+            if(r.getParameter("jobId")==null) {
+                String statusFilter = r.getParameter("status");
+                r.setAttribute("routePath", path);
+                r.setAttribute("statusFilter", statusFilter);
+                switch (path) {
+                    case "/inspections" -> {
+                        r.setAttribute("pageHeading", "Kiểm tra hiện trạng & Ảnh BEFORE/AFTER");
+                        r.setAttribute("pageSubheading", "Quản lý biên bản tiếp nhận, phân loại ảnh trước và sau thi công kèm chú thích.");
+                    }
+                    case "/additional-services" -> {
+                        r.setAttribute("pageHeading", "Quản lý dịch vụ phát sinh");
+                        r.setAttribute("pageSubheading", "Theo dõi các yêu cầu phát sinh chờ khách hàng phê duyệt và đề xuất hạng mục mới.");
+                    }
+                    case "/quality-checks" -> {
+                        r.setAttribute("pageHeading", "Kiểm định chất lượng (QC)");
+                        r.setAttribute("pageSubheading", "Nghiệm thu kết quả thi công theo từng hạng mục (kiểm định độc lập).");
+                    }
+                    default -> {
+                        r.setAttribute("pageHeading", "Thẻ công việc");
+                        r.setAttribute("pageSubheading", "Theo dõi tiếp nhận, tiến độ thi công từng công đoạn và kiểm định chất lượng.");
+                    }
+                }
+                r.setAttribute("jobs", workflow.jobsByRoute(u, path, statusFilter));
+                render(r,s,"list");
+                return;
+            }
             int job=id(r,"jobId");
             Map<String,Object> detail=workflow.detail(job,u);
-            r.setAttribute("job",detail); r.setAttribute("items",workflow.items(job,u));
+            List<Map<String,Object>> asgs=workflow.assignments(job,u);
+            List<Map<String,Object>> staffList=workflow.staffList();
+            boolean hasStartableStage=false;
+            if(workflow.supervisor(u)) {
+                hasStartableStage=asgs.stream().anyMatch(a->"ASSIGNED".equals(a.get("status")));
+            } else if(u.hasRole("TECHNICIAN")) {
+                hasStartableStage=asgs.stream().anyMatch(a->"ASSIGNED".equals(a.get("status"))
+                        && staffList.stream().anyMatch(st->Objects.equals(st.get("staff_id"), a.get("technician_id"))
+                        && Objects.equals(((Number)st.get("user_id")).intValue(), u.getUserId())));
+            }
+            r.setAttribute("job",detail); r.setAttribute("assignments",asgs); r.setAttribute("hasStartableStage",hasStartableStage);
+            r.setAttribute("items",workflow.items(job,u));
             r.setAttribute("inspections",workflow.inspections(job,u)); r.setAttribute("photos",workflow.photos(job,u));
             r.setAttribute("requests",workflow.requests(job,u)); r.setAttribute("qualityChecks",workflow.quality(job,u));
-            r.setAttribute("staffList",workflow.staffList()); r.setAttribute("services",workflow.serviceList());
+            r.setAttribute("staffList",staffList); r.setAttribute("services",workflow.serviceList());
             r.setAttribute("canWork",workflow.supervisor(u)||u.hasRole("TECHNICIAN"));
             render(r,s,"detail");
         } catch(IllegalArgumentException e) { s.sendError(400,e.getMessage()); }
@@ -91,29 +131,126 @@ public abstract class WorkOrderController extends HttpServlet {
             }
             if(!CsrfUtil.validateToken(r)) {s.sendError(403,"Phiên xác thực không hợp lệ. Vui lòng tải lại trang.");return;}
             String action=r.getParameter("action"); int job=0;
-            if("/checkin".equals(path) && "receive".equals(action)) {
-                int odo;
-                try { odo=Integer.parseInt(r.getParameter("odometer")); } catch(RuntimeException e) {throw new IllegalArgumentException("ODO không hợp lệ.");}
-                List<String> names=upload(r,stored);
-                job=workflow.checkIn(id(r,"bookingId"),id(r,"inspectorId"),odo,r.getParameter("fuel"),r.getParameter("exterior"),r.getParameter("belongings"),names,u);
-            } else if("/inspections".equals(path) && "upload".equals(action)) {
-                job=id(r,"jobId"); List<String> names=upload(r,stored);workflow.addPhotos(job,names,u);
-            } else if("/jobs".equals(path)) {
-                job=id(r,"jobId");
-                if("start".equals(action)) workflow.start(job,u);
-                else if("completeItem".equals(action)) workflow.completeItem(job,id(r,"itemId"),r.getParameter("result"),u);
-                else if("submitQC".equals(action)) workflow.submitQC(job,u);
-                else throw new IllegalArgumentException("Hành động không hợp lệ.");
-            } else if("/additional-services".equals(path)) {
-                if("approve".equals(action)||"reject".equals(action)) workflow.approve(id(r,"requestId"),"approve".equals(action),u);
-                else if("propose".equals(action)) {job=id(r,"jobId");workflow.propose(job,id(r,"serviceId"),r.getParameter("reason"),WorkOrderRules.price(r.getParameter("cost")),u);}
-                else throw new IllegalArgumentException("Hành động không hợp lệ.");
-            } else if("/quality-checks".equals(path) && "review".equals(action)) {
-                job=id(r,"jobId"); workflow.qc(job,id(r,"checkerId"),ids(r,"passed"),ids(r,"reviewed"),r.getParameter("notes"),u);
-            } else throw new IllegalArgumentException("Hành động không hợp lệ.");
-            committed=true;
-            SecurityUtil.setFlashMessage(r,"success","Đã lưu kết quả thành công.");
-            s.sendRedirect(r.getContextPath()+(u.hasRole("CUSTOMER")?"/additional-services":"/jobs?jobId="+job));
+            String auditAction = (action != null && !action.isBlank()) ? action.toUpperCase(Locale.ROOT) : "WORK_ORDER_ACTION";
+            String entityType = "JOB_CARD";
+            Object entityId = null;
+            String summary = path;
+            Map<String, Object> oldMap = null;
+            Map<String, Object> newMap = null;
+            try {
+                if("/checkin".equals(path) && "receive".equals(action)) {
+                    auditAction = "CHECKIN";
+                    int bookingId = id(r,"bookingId");
+                    entityId = bookingId;
+                    int odo;
+                    try { odo=Integer.parseInt(r.getParameter("odometer")); } catch(RuntimeException e) {throw new IllegalArgumentException("ODO không hợp lệ.");}
+                    int inspectorId = id(r,"inspectorId");
+                    String fuel = r.getParameter("fuel");
+                    List<String> names=upload(r,stored);
+                    String photoStage=r.getParameter("photoStage");
+                    String photoCaption=r.getParameter("photoCaption");
+                    job=workflow.checkIn(bookingId,inspectorId,odo,fuel,r.getParameter("exterior"),r.getParameter("belongings"),names,photoStage,photoCaption,u);
+                    entityId = job;
+                    summary = "Check-in Booking #" + bookingId + " -> Job Card #" + job;
+                    oldMap = AuditLogService.mapOf("bookingStatus", "CONFIRMED");
+                    newMap = AuditLogService.mapOf("bookingId", bookingId, "jobId", job, "inspectorId", inspectorId,
+                            "odometer", odo, "fuel", fuel, "photoCount", names.size(), "bookingStatus", "CHECKED_IN");
+                    notificationDAO.notifyCustomerByBookingId(bookingId,
+                            "Xe của bạn đã được tiếp nhận (Job #" + job + ")",
+                            "Xưởng đã hoàn tất biên bản kiểm tra tiếp nhận xe và chuẩn bị thi công dịch vụ.");
+                    notificationDAO.notifyAssignedTechniciansByBookingId(bookingId,
+                            "Xe đã check-in sẵn sàng thi công (Job #" + job + ")",
+                            "Khách hàng đã bàn giao xe (ODO " + odo + " km). Có thể bắt đầu thi công công việc.");
+                } else if("/inspections".equals(path) && "upload".equals(action)) {
+                    auditAction = "INSPECTION_PHOTO_UPLOAD";
+                    job=id(r,"jobId"); entityId = job;
+                    String photoStage=r.getParameter("photoStage");
+                    String photoCaption=r.getParameter("photoCaption");
+                    List<String> names=upload(r,stored); workflow.addPhotos(job,names,photoStage,photoCaption,u);
+                    summary = "Tải lên " + names.size() + " ảnh kiểm tra Job Card #" + job;
+                    newMap = AuditLogService.mapOf("jobId", job, "photoCount", names.size(), "photoStage", photoStage, "caption", photoCaption, "files", names);
+                } else if("/jobs".equals(path)) {
+                    job=id(r,"jobId"); entityId = job;
+                    if("start".equals(action)) {
+                        auditAction = "JOB_START";
+                        workflow.start(job,u);
+                        summary = "Bắt đầu thi công Job Card #" + job;
+                        oldMap = AuditLogService.mapOf("jobStatus", "CREATED");
+                        newMap = AuditLogService.mapOf("jobStatus", "IN_SERVICE", "bookingStatus", "IN_PROGRESS");
+                    } else if("completeItem".equals(action)) {
+                        auditAction = "JOB_ITEM_COMPLETE";
+                        int itemId = id(r,"itemId");
+                        String result = r.getParameter("result");
+                        workflow.completeItem(job,itemId,result,u);
+                        summary = "Hoàn thành hạng mục #" + itemId + " (Job #" + job + ")";
+                        oldMap = AuditLogService.mapOf("itemStatus", "PENDING");
+                        newMap = AuditLogService.mapOf("jobId", job, "itemId", itemId, "itemStatus", "COMPLETED", "result", result);
+                    } else if("submitQC".equals(action)) {
+                        auditAction = "QC_SUBMIT";
+                        workflow.submitQC(job,u);
+                        summary = "Gửi kiểm định QC Job Card #" + job;
+                        oldMap = AuditLogService.mapOf("jobStatus", "IN_SERVICE");
+                        newMap = AuditLogService.mapOf("jobStatus", "QC_PENDING");
+                    } else throw new IllegalArgumentException("Hành động không hợp lệ.");
+                } else if("/additional-services".equals(path)) {
+                    entityType = "ADDITIONAL_SERVICE";
+                    if("approve".equals(action)||"reject".equals(action)) {
+                        boolean approved = "approve".equals(action);
+                        auditAction = approved ? "ADDITIONAL_SERVICE_APPROVE" : "ADDITIONAL_SERVICE_REJECT";
+                        int reqId = id(r,"requestId");
+                        entityId = reqId;
+                        workflow.approve(reqId,approved,u);
+                        summary = (approved ? "Duyệt" : "Từ chối") + " dịch vụ phát sinh #" + reqId;
+                        oldMap = AuditLogService.mapOf("customerApproved", "PENDING");
+                        newMap = AuditLogService.mapOf("requestId", reqId, "customerApproved", approved ? "APPROVED" : "REJECTED");
+                        notificationDAO.notifyAssignedTechniciansByRequestId(reqId,
+                                "Khách hàng " + (approved ? "đã duyệt" : "từ chối") + " dịch vụ phát sinh #" + reqId,
+                                "Yêu cầu dịch vụ phát sinh #" + reqId + " vừa được phản hồi: " + (approved ? "Chấp thuận thi công" : "Từ chối") + ".");
+                    } else if("propose".equals(action)) {
+                        auditAction = "ADDITIONAL_SERVICE_PROPOSE";
+                        job=id(r,"jobId"); entityId = job;
+                        int serviceId = id(r,"serviceId");
+                        String reason = r.getParameter("reason");
+                        java.math.BigDecimal cost = WorkOrderRules.price(r.getParameter("cost"));
+                        workflow.propose(job,serviceId,reason,cost,u);
+                        summary = "Đề xuất dịch vụ phát sinh cho Job Card #" + job;
+                        newMap = AuditLogService.mapOf("jobId", job, "serviceId", serviceId, "estimatedCost", cost, "reason", reason);
+                        notificationDAO.notifyCustomerByJobId(job,
+                                "Đề xuất dịch vụ phát sinh cần xác nhận (Job #" + job + ")",
+                                "Kỹ thuật viên đề xuất dịch vụ phát sinh (chi phí dự kiến " + cost + " đ): " + (reason == null ? "" : reason));
+                    } else throw new IllegalArgumentException("Hành động không hợp lệ.");
+                } else if("/quality-checks".equals(path) && "review".equals(action)) {
+                    auditAction = "QC_REVIEW"; entityType = "QC";
+                    job=id(r,"jobId"); entityId = job;
+                    int checkerId = id(r,"checkerId");
+                    Set<Integer> passed = ids(r,"passed");
+                    Set<Integer> reviewed = ids(r,"reviewed");
+                    String notes = r.getParameter("notes");
+                    workflow.qc(job,checkerId,passed,reviewed,notes,u);
+                    String outcome = passed.equals(reviewed) ? "PASSED" : "REWORK_REQUIRED";
+                    summary = "Nghiệm thu QC Job Card #" + job + ": " + outcome;
+                    oldMap = AuditLogService.mapOf("jobStatus", "QC_PENDING");
+                    newMap = AuditLogService.mapOf("jobId", job, "checkerId", checkerId, "outcome", outcome,
+                            "passedCount", passed.size(), "reviewedCount", reviewed.size(), "notes", notes);
+                    notificationDAO.notifyAssignedTechniciansByJobId(job,
+                            "Kết quả kiểm định QC Job #" + job + ": " + ("PASSED".equals(outcome) ? "Đạt" : "Cần làm lại"),
+                            "Kiểm định viên đã đánh giá Job #" + job + ": " + ("PASSED".equals(outcome) ? "Đạt chất lượng." : ("Cần làm lại - " + (notes == null ? "" : notes))));
+                    if ("PASSED".equals(outcome)) {
+                        notificationDAO.notifyCustomerByJobId(job,
+                                "Xe đã hoàn tất kiểm định chất lượng (Job #" + job + ")",
+                                "Các hạng mục chăm sóc xe đã đạt QC và sẵn sàng lập hóa đơn bàn giao.");
+                    }
+                } else throw new IllegalArgumentException("Hành động không hợp lệ.");
+
+                auditLogService.recordSuccess(r, u, "WORK_ORDER", auditAction, entityType, entityId, summary, oldMap, newMap);
+                committed=true;
+                SecurityUtil.setFlashMessage(r,"success","Đã lưu kết quả thành công.");
+                s.sendRedirect(r.getContextPath()+(u.hasRole("CUSTOMER")?"/additional-services":"/jobs?jobId="+job));
+            } catch(IllegalArgumentException | IllegalStateException e) {
+                auditLogService.recordFailure(r, u, u.getUsername(), "WORK_ORDER", auditAction, entityType,
+                        entityId != null ? entityId : (job > 0 ? job : null), summary, e.getMessage());
+                throw e;
+            }
         } catch(IllegalArgumentException | IllegalStateException e) {
             s.setStatus(400); r.setAttribute("workflowError",e.getMessage());
             doGet(r,s);
@@ -171,6 +308,6 @@ public abstract class WorkOrderController extends HttpServlet {
     }
     private void unavailable(HttpServletResponse s,SQLException e) throws IOException {
         LOG.log(Level.SEVERE,"Work-order database operation failed",e);
-        s.sendError(503,"Không thể lưu/đọc dữ liệu. Kiểm tra kết nối và migration 006 rồi thử lại.");
+        s.sendError(503,"Không thể lưu/đọc dữ liệu. Kiểm tra kết nối CSDL và cấu trúc bảng thẻ công việc rồi thử lại.");
     }
 }

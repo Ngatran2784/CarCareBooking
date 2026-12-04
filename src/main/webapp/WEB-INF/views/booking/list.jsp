@@ -8,8 +8,8 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid px-md-4 py-3">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid px-md-4'} py-3">
 
         <c:if test="${not empty successMessage}">
             <div class="alert alert-success alert-dismissible fade show"
@@ -24,7 +24,7 @@
         <div class="d-flex flex-wrap justify-content-between
                     align-items-center mb-4 gap-2">
             <div>
-                <h3 class="fw-bold mb-1">
+                <h1 class="page-title fw-bold mb-1">
                     <i class="bi bi-calendar-check-fill text-primary me-2"></i>
                     <c:choose>
                         <c:when test="${isCustomer}">
@@ -34,7 +34,7 @@
                             Quản lý danh sách lịch hẹn
                         </c:otherwise>
                     </c:choose>
-                </h3>
+                </h1>
                 <p class="text-muted small mb-0">
                     Theo dõi thông tin và trạng thái các lịch hẹn chăm sóc xe.
                 </p>
@@ -131,7 +131,7 @@
             </div>
 
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0" data-paginate="10">
                     <thead class="table-light">
                         <tr>
                             <th>Mã lịch</th>
@@ -225,7 +225,7 @@
                                                 </c:when>
                                                 <c:otherwise>
                                                     <span class="badge bg-secondary">
-                                                        <c:out value="${b.status}" />
+                                                        <c:out value="${displayLabels[b.status]}" default="—" />
                                                     </span>
                                                 </c:otherwise>
                                             </c:choose>

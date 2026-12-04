@@ -1,11 +1,3 @@
-document.querySelectorAll('.catalog-delete').forEach(form => {
-    form.addEventListener('submit', event => {
-        if (!window.confirm('Bạn có chắc muốn xóa bản ghi này? Dữ liệu đã sử dụng sẽ được bảo vệ.')) {
-            event.preventDefault();
-        }
-    });
-});
-
 const normalizeCatalogText = value => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 document.querySelectorAll('[data-filter-table]').forEach(input => {
     const table = document.getElementById(input.dataset.filterTable);
@@ -24,6 +16,7 @@ document.querySelectorAll('[data-filter-table]').forEach(input => {
         message.hidden = !rows.length || count > 0;
         const counter = document.querySelector('[data-result-count="' + table.id + '"]');
         if (counter) counter.textContent = count + ' / ' + rows.length + ' dịch vụ';
+        table.dispatchEvent(new CustomEvent('carcare:tableFiltered'));
     };
     input.addEventListener('input', update);
     if (status) status.addEventListener('change', update);

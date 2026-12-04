@@ -5,13 +5,13 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid ${isCustomer ? 'px-md-4 py-3' : ''}">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container py-3' : 'container-fluid'}">
         <!-- Thanh tiêu đề & thao tác -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
                 <div class="d-flex align-items-center gap-2">
-                    <h3 class="fw-bold mb-0"><i class="bi bi-receipt-cutoff text-primary me-2"></i>Hóa đơn <c:out value="${invoice.invoiceCode}" /></h3>
+                    <h1 class="page-title fw-bold mb-0"><i class="bi bi-receipt-cutoff text-primary me-2"></i>Hóa đơn <c:out value="${invoice.invoiceCode}" /></h1>
                     <c:choose>
                         <c:when test="${invoice.status == 'PAID'}">
                             <span class="badge badge-subtle-success"><i class="bi bi-check-circle-fill me-1"></i>Đã thanh toán</span>
@@ -81,7 +81,7 @@
                                 <c:if test="${not empty invoice.customerEmail}">
                                     <div class="small text-secondary"><i class="bi bi-envelope me-1"></i><c:out value="${invoice.customerEmail}" /></div>
                                 </c:if>
-                                <span class="badge badge-subtle-primary mt-1">Hạng thành viên: <c:out value="${invoice.membershipLevel}" /></span>
+                                <span class="badge badge-subtle-primary mt-1">Hạng thành viên: <c:out value="${membershipLabels[invoice.membershipLevel]}" default="—" /></span>
                             </div>
                             <div class="col-md-6 border-md-start">
                                 <div class="text-muted small text-uppercase fw-semibold mb-1">Thông tin phương tiện &amp; Lịch hẹn</div>
@@ -145,7 +145,7 @@
                                     <td class="text-end fw-semibold">${FormatUtil.formatCurrency(invoice.subtotal)}</td>
                                 </tr>
                                 <tr>
-                                    <td colspan="5" class="text-end text-muted">Chiết khấu thành viên (<c:out value="${invoice.membershipLevel}" />):</td>
+                                    <td colspan="5" class="text-end text-muted">Chiết khấu thành viên (<c:out value="${membershipLabels[invoice.membershipLevel]}" default="—" />):</td>
                                     <td class="text-end text-success fw-semibold">- ${FormatUtil.formatCurrency(invoice.discountAmount)}</td>
                                 </tr>
                                 <tr>
@@ -254,18 +254,18 @@
                                         <div class="mb-3">
                                             <label for="paymentMethod" class="form-label fw-semibold small">Phương thức thanh toán</label>
                                             <select name="paymentMethod" id="paymentMethod" class="form-select" required>
-                                                <option value="CASH">Tiền mặt (CASH)</option>
-                                                <option value="BANK_TRANSFER">Chuyển khoản ngân hàng (BANK_TRANSFER)</option>
-                                                <option value="CREDIT_CARD">Thẻ ngân hàng (CREDIT_CARD)</option>
-                                                <option value="E_WALLET">Ví điện tử (E_WALLET)</option>
+                                                <option value="CASH">Tiền mặt</option>
+                                                <option value="BANK_TRANSFER">Chuyển khoản ngân hàng</option>
+                                                <option value="CREDIT_CARD">Thẻ ngân hàng</option>
+                                                <option value="E_WALLET">Ví điện tử</option>
                                             </select>
                                         </div>
 
                                         <div class="mb-3">
                                             <label for="paymentAmount" class="form-label fw-semibold small">Số tiền thu (VNĐ)</label>
                                             <input type="number" name="amount" id="paymentAmount" class="form-control"
-                                                   step="1000" min="1000" max="${invoice.remainingBalance}"
-                                                   value="${invoice.remainingBalance.longValue()}" required>
+                                                   step="0.01" min="1" max="${invoice.remainingBalance}"
+                                                   value="${invoice.remainingBalance}" required>
                                             <div class="form-text">Tối đa: ${FormatUtil.formatCurrency(invoice.remainingBalance)}</div>
                                         </div>
 
@@ -283,10 +283,15 @@
                                         </button>
                                     </form>
                                 </c:when>
-                                <c:otherwise>
+                                <c:when test="${invoice.status == 'PAID'}">
                                     <div class="alert alert-success mb-0 small d-flex align-items-center">
                                         <i class="bi bi-check-circle-fill fs-5 me-2"></i>
                                         <div>Hóa đơn đã được thanh toán đầy đủ. Không thể ghi nhận thêm giao dịch.</div>
+                                    </div>
+                                </c:when>
+                                <c:otherwise>
+                                    <div class="alert alert-warning mb-0 small" role="alert">
+                                        Hóa đơn hiện không đủ điều kiện ghi nhận thanh toán.
                                     </div>
                                 </c:otherwise>
                             </c:choose>
@@ -362,12 +367,12 @@
         const max = parseFloat(amountInput.max);
         if (isNaN(val) || val <= 0 || val > max) {
             e.preventDefault();
-            alert('Số tiền thanh toán phải lớn hơn 0 và không vượt quá số dư còn lại.');
+            window.CarCareFeedback(formEl, 'Số tiền thanh toán phải lớn hơn 0 và không vượt quá số dư còn lại.');
             return;
         }
         if (methodEl.value !== 'CASH' && !refEl.value.trim()) {
             e.preventDefault();
-            alert('Vui lòng nhập mã giao dịch / tham chiếu cho hình thức thanh toán này.');
+            window.CarCareFeedback(formEl, 'Vui lòng nhập mã giao dịch / tham chiếu cho hình thức thanh toán này.');
             refEl.focus();
         }
     });

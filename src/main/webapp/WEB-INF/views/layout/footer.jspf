@@ -2,12 +2,29 @@
     </div><!-- Kết thúc container layout d-flex -->
     <footer class="app-footer bg-white border-top py-3 text-center text-muted small">
         <div class="container-fluid">
-            <span>CarCareBooking &copy; <%= java.time.Year.now().getValue() %> - Hệ thống Quản lý Đặt lịch và Điều phối Dịch vụ Chăm sóc Xe Chuyên nghiệp.</span>
+            <span>CarCareBooking &copy; <%= java.time.Year.now().getValue() %></span>
         </div>
     </footer>
+    <div class="modal fade action-confirm" id="actionConfirm" tabindex="-1"
+         aria-labelledby="actionConfirmTitle" aria-describedby="actionConfirmMessage">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-body p-4">
+                    <span class="action-confirm-icon" aria-hidden="true"><i class="bi bi-check-circle"></i></span>
+                    <h2 class="h5 mt-3 mb-2" id="actionConfirmTitle"></h2>
+                    <p class="mb-2" id="actionConfirmMessage"></p>
+                    <p class="text-muted small mb-0" id="actionConfirmSubject" hidden></p>
+                </div>
+                <div class="modal-footer px-4">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+                    <button type="button" class="btn btn-primary" data-confirm-accept>Xác nhận</button>
+                </div>
+            </div>
+        </div>
+    </div>
     <!-- Bootstrap 5 Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <!-- Custom JS -->
-    <script src="${pageContext.request.contextPath}/assets/js/main.js"></script>
+    <script src="${pageContext.request.contextPath}/assets/js/main.js?v=8"></script>
 </body>
 </html>

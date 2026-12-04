@@ -15,64 +15,7 @@
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <!-- Auth Layout CSS -->
-    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=2.2" rel="stylesheet">
-    <style>
-        body.auth-body {
-            margin: 0;
-            padding: 0;
-            background-color: #FFFFFF;
-            font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
-            color: #0F172A;
-            overflow-x: hidden;
-        }
-        .auth-split-wrapper {
-            display: flex;
-            min-height: 100vh;
-            width: 100%;
-        }
-        .auth-col-showcase {
-            flex: 0 0 46%;
-            max-width: 46%;
-            background: linear-gradient(145deg, #0B1120 0%, #0F172A 50%, #1E3A8A 100%) !important;
-            color: #FFFFFF !important;
-            padding: 3.5rem 3rem;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            position: relative;
-            overflow: hidden;
-        }
-        .auth-col-form {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 2.5rem 2rem;
-            background-color: #FFFFFF !important;
-        }
-        .auth-register-container {
-            width: 100%;
-            max-width: 520px;
-        }
-        @media (max-width: 991.98px) {
-            .auth-split-wrapper {
-                flex-direction: column;
-            }
-            .auth-col-showcase {
-                flex: 0 0 auto;
-                max-width: 100%;
-                padding: 2.5rem 1.75rem;
-            }
-            .auth-col-showcase .auth-features-list,
-            .auth-col-showcase .auth-showcase-footer {
-                display: none;
-            }
-            .auth-col-form {
-                flex: 1 0 auto;
-                padding: 2rem 1.25rem;
-            }
-        }
-    </style>
+    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=5" rel="stylesheet">
 </head>
 <body class="auth-body">
 

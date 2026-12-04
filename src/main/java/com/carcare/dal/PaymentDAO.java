@@ -231,7 +231,10 @@ public class PaymentDAO extends DBContext {
         } catch (SQLException e) {
             rollback(conn);
             System.err.println("[PaymentDAO] Loi recordPaymentTransaction: " + e.getMessage());
-            return "Lỗi hệ thống khi ghi nhận thanh toán: " + e.getMessage();
+            if (e.getErrorCode() == 1062) {
+                return "Mã tham chiếu giao dịch đã tồn tại trong hệ thống (chống ghi nhận trùng).";
+            }
+            return "Không thể ghi nhận thanh toán do lỗi hệ thống. Vui lòng thử lại sau.";
         } finally {
             close(conn);
         }

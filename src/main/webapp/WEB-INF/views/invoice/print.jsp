@@ -7,6 +7,7 @@
 
 <style>
 @media print {
+    body.portal-staff { display: block; }
     .app-topbar, .sidebar, .app-footer, .no-print {
         display: none !important;
     }
@@ -22,7 +23,7 @@
 }
 </style>
 
-<main class="content-wrapper">
+<main id="main-content" class="content-wrapper">
     <div class="container-fluid" style="max-width: 900px;">
         <!-- Thanh công cụ không in -->
         <div class="d-flex justify-content-between align-items-center mb-3 no-print">
@@ -58,13 +59,20 @@
                         <div class="small text-muted text-uppercase fw-semibold">Khách hàng</div>
                         <div class="fw-bold"><c:out value="${invoice.customerName}" /></div>
                         <div class="small">SĐT: <c:out value="${invoice.customerPhone}" /></div>
-                        <div class="small">Hạng thành viên: <c:out value="${invoice.membershipLevel}" /></div>
+                        <div class="small">Hạng thành viên: <c:out value="${membershipLabels[invoice.membershipLevel]}" default="—" /></div>
                     </div>
                     <div class="col-6 text-end">
                         <div class="small text-muted text-uppercase fw-semibold">Phương tiện</div>
                         <div class="fw-bold"><c:out value="${invoice.licensePlate}" /></div>
                         <div class="small"><c:out value="${invoice.vehicleDisplay}" /></div>
-                        <div class="small">Trạng thái: <strong><c:out value="${invoice.status}" /></strong></div>
+                        <div class="small">Trạng thái: <strong>
+                            <c:choose>
+                                <c:when test="${invoice.status == 'PAID'}">Đã thanh toán</c:when>
+                                <c:when test="${invoice.status == 'PARTIALLY_PAID'}">Thanh toán một phần</c:when>
+                                <c:when test="${invoice.status == 'CANCELLED'}">Đã hủy</c:when>
+                                <c:otherwise>Chưa thanh toán</c:otherwise>
+                            </c:choose>
+                        </strong></div>
                     </div>
                 </div>
 
@@ -135,7 +143,15 @@
                                 <c:forEach var="pay" items="${invoice.payments}">
                                     <tr>
                                         <td>${FormatUtil.formatDateTime(pay.paidAt)}</td>
-                                        <td><c:out value="${pay.paymentMethod}" /></td>
+                                        <td>
+                                            <c:choose>
+                                                <c:when test="${pay.paymentMethod == 'CASH'}">Tiền mặt</c:when>
+                                                <c:when test="${pay.paymentMethod == 'BANK_TRANSFER'}">Chuyển khoản</c:when>
+                                                <c:when test="${pay.paymentMethod == 'CREDIT_CARD'}">Thẻ ngân hàng</c:when>
+                                                <c:when test="${pay.paymentMethod == 'E_WALLET'}">Ví điện tử</c:when>
+                                                <c:otherwise><c:out value="${displayLabels[pay.paymentMethod]}" default="—" /></c:otherwise>
+                                            </c:choose>
+                                        </td>
                                         <td><c:out value="${not empty pay.transactionReference ? pay.transactionReference : '—'}" /></td>
                                         <td class="text-end">${FormatUtil.formatCurrency(pay.amount)}</td>
                                     </tr>

@@ -13,11 +13,11 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="${pageContext.request.contextPath}/assets/css/style.css?v=2.2" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=2.2" rel="stylesheet">
+    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=5" rel="stylesheet">
 </head>
-<body class="auth-page" style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%) !important; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem;">
+<body class="auth-page">
 
-<div class="card shadow-lg border-0" style="max-width: 460px; width: 100%; border-radius: 16px; overflow: hidden; background: #FFFFFF;">
+<main class="card auth-recovery-card">
     <div class="p-4 text-center border-bottom bg-light">
         <div class="d-inline-flex align-items-center justify-content-center brand-icon-wrapper mb-2" style="width: 48px; height: 48px; border-radius: 12px; background: #2563EB; color: #FFFFFF;">
             <i class="bi bi-key-fill fs-4"></i>
@@ -74,7 +74,7 @@
             </a>
         </div>
     </div>
-</div>
+</main>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Opt in against a local seeded database after migration 006. Removes only its own fixture. */
+/** Opt in against a local seeded database initialized with 01_schema.sql and 02_seed_data.sql. Removes only its own fixture. */
 @EnabledIfEnvironmentVariable(named="CARCARE_DB_TESTS",matches="true")
 class WorkOrderDatabaseTest {
     @Test void paymentHandoverRequiresLatestPassingQcAndCompletedPricedItems() throws Exception {

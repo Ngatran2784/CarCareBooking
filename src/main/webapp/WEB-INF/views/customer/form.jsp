@@ -4,12 +4,12 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'}">
         <!-- Tiêu đề trang -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
-                <h3 class="fw-bold mb-1">
+                <h1 class="page-title fw-bold mb-1">
                     <c:choose>
                         <c:when test="${isSelfProfile}">
                             <i class="bi bi-person-circle text-primary me-2"></i>Hồ sơ cá nhân của tôi
@@ -21,7 +21,7 @@
                             <i class="bi bi-person-badge-fill text-primary me-2"></i>Hồ sơ khách hàng: <c:out value="${customer.fullName}" />
                         </c:otherwise>
                     </c:choose>
-                </h3>
+                </h1>
                 <p class="text-muted small mb-0">
                     <c:choose>
                         <c:when test="${isSelfProfile}">
@@ -54,14 +54,14 @@
             <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
                 <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0"></i>
                 <div><c:out value="${param.msg}" /></div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
         </c:if>
         <c:if test="${not empty errorMessage}">
             <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center" role="alert">
                 <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
                 <div><c:out value="${errorMessage}" /></div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
         </c:if>
 
@@ -76,6 +76,7 @@
                     </div>
                     <div class="card-body p-4">
                         <form method="post" action="${pageContext.request.contextPath}/customers">
+                            <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
                             <c:choose>
                                 <c:when test="${isSelfProfile}">
                                     <input type="hidden" name="action" value="updateProfile" />
@@ -95,14 +96,17 @@
                                     <div class="col-6">
                                         <div class="text-muted" style="font-size: 0.75rem;">Mã khách hàng</div>
                                         <div class="fw-bold font-monospace text-dark">
-                                            <c:out value="${customer.customerCode != null ? customer.customerCode : ('CUST-' + customer.customerId)}" />
+                                            <c:choose>
+                                                <c:when test="${not empty customer.customerCode}"><c:out value="${customer.customerCode}" /></c:when>
+                                                <c:otherwise>CUST-<c:out value="${customer.customerId}" /></c:otherwise>
+                                            </c:choose>
                                         </div>
                                     </div>
                                     <div class="col-6">
                                         <div class="text-muted" style="font-size: 0.75rem;">Hạng hội viên</div>
                                         <div>
                                             <span class="badge ${customer.membershipBadgeClass} px-2 py-1">
-                                                <i class="bi bi-award me-1"></i><c:out value="${customer.membershipLevel}" />
+                                                <i class="bi bi-award me-1"></i><c:out value="${membershipLabels[customer.membershipLevel]}" default="—" />
                                             </span>
                                         </div>
                                     </div>
@@ -153,10 +157,10 @@
                                 <div class="mb-4">
                                     <label for="membershipLevel" class="form-label">Phân hạng khách hàng</label>
                                     <select class="form-select" id="membershipLevel" name="membershipLevel">
-                                        <option value="STANDARD" ${'STANDARD' == customer.membershipLevel ? 'selected' : ''}>STANDARD (Tiêu chuẩn)</option>
-                                        <option value="SILVER" ${'SILVER' == customer.membershipLevel ? 'selected' : ''}>SILVER (Bạc - Ưu đãi 5%)</option>
-                                        <option value="GOLD" ${'GOLD' == customer.membershipLevel ? 'selected' : ''}>GOLD (Vàng - Ưu đãi 10%)</option>
-                                        <option value="PLATINUM" ${'PLATINUM' == customer.membershipLevel ? 'selected' : ''}>PLATINUM (Bạch Kim - Ưu đãi 15%)</option>
+                                        <option value="STANDARD" ${'STANDARD' == customer.membershipLevel ? 'selected' : ''}>Tiêu chuẩn</option>
+                                        <option value="SILVER" ${'SILVER' == customer.membershipLevel ? 'selected' : ''}>Bạc (ưu đãi 5%)</option>
+                                        <option value="GOLD" ${'GOLD' == customer.membershipLevel ? 'selected' : ''}>Vàng (ưu đãi 10%)</option>
+                                        <option value="PLATINUM" ${'PLATINUM' == customer.membershipLevel ? 'selected' : ''}>Bạch kim (ưu đãi 15%)</option>
                                     </select>
                                 </div>
                             </c:if>
@@ -234,7 +238,7 @@
                                                         </td>
                                                         <td class="text-center">
                                                             <span class="badge ${v.typeBadgeClass} px-2 py-1">
-                                                                <c:out value="${v.vehicleType}" />
+                                                                <c:out value="${displayLabels[v.vehicleType]}" default="—" />
                                                             </span>
                                                         </td>
                                                         <td class="text-center">
@@ -244,16 +248,20 @@
                                                             <c:out value="${v.color != null && !v.color.isBlank() ? v.color : '-'}" />
                                                         </td>
                                                         <td class="text-end">
-                                                            <div class="btn-group btn-group-sm">
-                                                                <a href="${pageContext.request.contextPath}/vehicles?action=edit&id=${v.vehicleId}"
-                                                                   class="btn btn-outline-secondary" title="Sửa thông tin xe">
+                                                            <div class="table-actions">
+                                                                <a href="${pageContext.request.contextPath}/vehicles?action=edit&amp;id=${v.vehicleId}"
+                                                                   class="btn btn-outline-secondary" title="Sửa thông tin xe" aria-label="Sửa thông tin xe">
                                                                     <i class="bi bi-pencil"></i>
                                                                 </a>
-                                                                <a href="${pageContext.request.contextPath}/vehicles?action=delete&id=${v.vehicleId}"
-                                                                   class="btn btn-outline-danger" title="Xóa xe"
-                                                                   onclick="return confirm('Bạn có chắc chắn muốn xóa phương tiện [${v.licensePlate}]?');">
-                                                                    <i class="bi bi-trash"></i>
-                                                                </a>
+                                                                <form method="post" action="${pageContext.request.contextPath}/vehicles" class="d-inline"
+                                                                      data-confirm="Bạn có chắc chắn muốn xóa phương tiện này?" data-confirm-subject="<c:out value='${v.licensePlate}' />">
+                                                                    <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
+                                                                    <input type="hidden" name="action" value="delete" />
+                                                                    <input type="hidden" name="id" value="${v.vehicleId}" />
+                                                                    <button type="submit" class="btn btn-outline-danger btn-sm" title="Xóa xe" aria-label="Xóa xe">
+                                                                        <i class="bi bi-trash"></i>
+                                                                    </button>
+                                                                </form>
                                                             </div>
                                                         </td>
                                                     </tr>

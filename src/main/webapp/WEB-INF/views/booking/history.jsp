@@ -5,13 +5,13 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid px-md-4 py-3">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid px-md-4'} py-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-clock-history text-primary me-2"></i>
+                <h1 class="page-title fw-bold mb-1"><i class="bi bi-clock-history text-primary me-2"></i>
                     <c:choose><c:when test="${isCustomer}">Theo dõi và lịch sử đặt lịch của tôi</c:when><c:otherwise>Tra cứu lịch sử đặt lịch</c:otherwise></c:choose>
-                </h3>
+                </h1>
                 <p class="text-muted small mb-0">Xem trạng thái hiện tại và lần cập nhật gần nhất của từng lịch hẹn.</p>
             </div>
             <div class="d-flex gap-2">
@@ -25,9 +25,9 @@
         <section class="card border-0 shadow-sm mb-4">
             <div class="card-body">
                 <form method="get" action="${pageContext.request.contextPath}/booking-history" class="row g-2 align-items-center">
-                    <div class="col-md-5"><input class="form-control" type="search" name="keyword" value="<c:out value='${keyword}'/>" placeholder="Mã lịch hoặc biển số xe" /></div>
+                    <div class="col-md-4"><input class="form-control" type="search" name="keyword" value="<c:out value='${keyword}'/>" placeholder="Mã lịch hoặc biển số xe" /></div>
                     <div class="col-md-3"><input class="form-control" type="date" name="date" value="<c:out value='${selectedDate}'/>" aria-label="Ngày hẹn" /></div>
-                    <div class="col-md-2">
+                    <div class="col-md-3">
                         <select class="form-select" name="status" aria-label="Trạng thái">
                             <option value="">Tất cả trạng thái</option>
                             <option value="PENDING" ${selectedStatus == 'PENDING' ? 'selected' : ''}>Chờ xác nhận</option>
@@ -46,7 +46,7 @@
         <section class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3"><strong>Danh sách lịch hẹn</strong><span class="text-muted small ms-2">(<c:out value="${historyList.size()}" />)</span></div>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0" data-paginate="10">
                     <thead class="table-light"><tr>
                         <th>Mã lịch</th>
                         <c:if test="${not isCustomer}"><th>Khách hàng</th></c:if>
@@ -72,7 +72,7 @@
                                                 <c:when test="${h.status == 'IN_PROGRESS'}"><span class="badge bg-warning text-dark">Đang thực hiện</span></c:when>
                                                 <c:when test="${h.status == 'COMPLETED'}"><span class="badge bg-success">Đã hoàn thành</span></c:when>
                                                 <c:when test="${h.status == 'CANCELLED'}"><span class="badge bg-danger">Đã hủy</span></c:when>
-                                                <c:otherwise><span class="badge bg-secondary"><c:out value="${h.status}" /></span></c:otherwise>
+                                                <c:otherwise><span class="badge bg-secondary"><c:out value="${displayLabels[h.status]}" default="—" /></span></c:otherwise>
                                             </c:choose>
                                             <c:if test="${not empty h.last_status_change}"><div class="small text-muted mt-1"><fmt:formatDate value="${h.last_status_change}" pattern="dd/MM/yyyy HH:mm" /></div></c:if>
                                             <c:if test="${not empty h.last_status_comment}"><div class="small"><c:out value="${h.last_status_comment}" /></div></c:if>
