@@ -17,10 +17,10 @@ class WorkOrderDatabaseTest {
         WorkOrderService service=new WorkOrderService();
         try(Connection c=DBContext.getConnection()) {
             try {
-                Map<String,Object> vehicle=one(c,"SELECT vehicle_id,customer_id FROM vehicles ORDER BY vehicle_id LIMIT 1");
-                Map<String,Object> catalog=one(c,"SELECT service_id FROM services WHERE status='ACTIVE' ORDER BY service_id LIMIT 1");
-                int inspector=number(one(c,"SELECT staff_id FROM staff ORDER BY staff_id LIMIT 1"),"staff_id");
-                booking=insertKey(c,"INSERT INTO bookings(booking_code,customer_id,vehicle_id,booking_time,status) VALUES (?,?,?,NOW(),'IN_PROGRESS')","IT"+UUID.randomUUID().toString().substring(0,12),vehicle.get("customer_id"),vehicle.get("vehicle_id"));
+                Map<String,Object> vehicle=one(c,"SELECT vehicle_id,customer_id FROM vehicles ORDER BY vehicle_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+                Map<String,Object> catalog=one(c,"SELECT service_id FROM services WHERE status='ACTIVE' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+                int inspector=number(one(c,"SELECT staff_id FROM staff ORDER BY staff_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY"),"staff_id");
+                booking=insertKey(c,"INSERT INTO bookings(booking_code,customer_id,vehicle_id,booking_time,status) VALUES (?,?,?,CURRENT_TIMESTAMP,'IN_PROGRESS')","IT"+UUID.randomUUID().toString().substring(0,12),vehicle.get("customer_id"),vehicle.get("vehicle_id"));
                 job=insertKey(c,"INSERT INTO job_cards(booking_id,status) VALUES (?,'QC_PENDING')",booking);
                 int line=insertKey(c,"INSERT INTO job_card_services(job_id,service_id,final_price,status,result) VALUES (?,?,123456.78,'COMPLETED','Completed fixture')",job,catalog.get("service_id"));
                 final int bid=booking;

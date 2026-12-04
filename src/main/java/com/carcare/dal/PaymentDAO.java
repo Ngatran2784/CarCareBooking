@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * Data Access Object: PaymentDAO
- * Quản lý giao dịch thanh toán hóa đơn với khóa dòng (FOR UPDATE) chống trùng lặp và vượt số dư.
+ * Quản lý giao dịch thanh toán hóa đơn với khóa dòng (UPDLOCK, HOLDLOCK) chống trùng lặp và vượt số dư.
  */
 public class PaymentDAO extends DBContext {
 
@@ -81,16 +81,16 @@ public class PaymentDAO extends DBContext {
             params.add(method.trim().toUpperCase());
         }
         if (fromDate != null) {
-            sql.append("AND DATE(p.paid_at) >= ? ");
+            sql.append("AND CAST(p.paid_at AS date) >= ? ");
             params.add(Date.valueOf(fromDate));
         }
         if (toDate != null) {
-            sql.append("AND DATE(p.paid_at) <= ? ");
+            sql.append("AND CAST(p.paid_at AS date) <= ? ");
             params.add(Date.valueOf(toDate));
         }
         if (keyword != null && !keyword.isBlank()) {
             String kw = "%" + keyword.trim() + "%";
-            sql.append("AND (CONCAT('INV-', LPAD(p.invoice_id, 5, '0')) LIKE ? OR b.booking_code LIKE ? OR c.full_name LIKE ? OR v.license_plate LIKE ? OR p.transaction_reference LIKE ?) ");
+            sql.append("AND (CONCAT('INV-', RIGHT(CONCAT('00000', p.invoice_id), 5)) LIKE ? OR b.booking_code LIKE ? OR c.full_name LIKE ? OR v.license_plate LIKE ? OR p.transaction_reference LIKE ?) ");
             params.add(kw);
             params.add(kw);
             params.add(kw);
@@ -117,7 +117,7 @@ public class PaymentDAO extends DBContext {
     }
 
     /**
-     * Ghi nhận giao dịch thanh toán trong Transaction có khóa dòng (SELECT ... FOR UPDATE)
+     * Ghi nhận giao dịch thanh toán trong Transaction có khóa dòng (SELECT ... UPDLOCK, HOLDLOCK)
      * nhằm ngăn chặn thanh toán vượt số dư hoặc ghi nhận trùng khi có yêu cầu đồng thời.
      * Trả về null nếu thành công, hoặc thông báo lỗi nếu bị chặn.
      */
@@ -136,7 +136,7 @@ public class PaymentDAO extends DBContext {
             conn = beginTransaction();
 
             // 1. Khóa dòng hóa đơn để đảm bảo tính tuần tự khi có nhiều request thanh toán đồng thời
-            String lockSql = "SELECT total_amount, status FROM invoices WHERE invoice_id = ? FOR UPDATE";
+            String lockSql = "SELECT total_amount, status FROM invoices WITH (UPDLOCK, HOLDLOCK) WHERE invoice_id = ?";
             BigDecimal totalAmount;
             String currentStatusStr;
             try (PreparedStatement stmt = conn.prepareStatement(lockSql)) {
@@ -231,7 +231,7 @@ public class PaymentDAO extends DBContext {
         } catch (SQLException e) {
             rollback(conn);
             System.err.println("[PaymentDAO] Loi recordPaymentTransaction: " + e.getMessage());
-            if (e.getErrorCode() == 1062) {
+            if (isDuplicateKey(e)) {
                 return "Mã tham chiếu giao dịch đã tồn tại trong hệ thống (chống ghi nhận trùng).";
             }
             return "Không thể ghi nhận thanh toán do lỗi hệ thống. Vui lòng thử lại sau.";

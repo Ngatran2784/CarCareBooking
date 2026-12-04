@@ -33,10 +33,10 @@ public class InvoiceDAO extends DBContext {
             "       c.phone AS customer_phone, c.email AS customer_email, c.membership_level, " +
             "       v.vehicle_id, v.license_plate, v.brand, v.model, " +
             "       COALESCE(jc.job_id, 0) AS job_id, jc.status AS job_status, " +
-            "       (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC LIMIT 1) AS qc_status, " +
+            "       (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS qc_status, " +
             "       COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.invoice_id = i.invoice_id), 0.00) AS paid_amount, " +
-            "       (SELECT p2.payment_method FROM payments p2 WHERE p2.invoice_id = i.invoice_id ORDER BY p2.paid_at DESC, p2.payment_id DESC LIMIT 1) AS latest_payment_method, " +
-            "       EXISTS(SELECT 1 FROM reviews r WHERE r.booking_id = i.booking_id) AS has_review " +
+            "       (SELECT p2.payment_method FROM payments p2 WHERE p2.invoice_id = i.invoice_id ORDER BY p2.paid_at DESC, p2.payment_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS latest_payment_method, " +
+            "       CASE WHEN EXISTS(SELECT 1 FROM reviews r WHERE r.booking_id = i.booking_id) THEN 1 ELSE 0 END AS has_review " +
             "FROM invoices i " +
             "JOIN bookings b ON b.booking_id = i.booking_id " +
             "JOIN customers c ON c.customer_id = b.customer_id " +
@@ -98,7 +98,7 @@ public class InvoiceDAO extends DBContext {
 
         if (keyword != null && !keyword.isBlank()) {
             String kw = "%" + keyword.trim() + "%";
-            sql.append("AND (CONCAT('INV-', LPAD(i.invoice_id, 5, '0')) LIKE ? OR b.booking_code LIKE ? OR c.full_name LIKE ? OR c.phone LIKE ? OR v.license_plate LIKE ?) ");
+            sql.append("AND (CONCAT('INV-', RIGHT(CONCAT('00000', i.invoice_id), 5)) LIKE ? OR b.booking_code LIKE ? OR c.full_name LIKE ? OR c.phone LIKE ? OR v.license_plate LIKE ?) ");
             params.add(kw);
             params.add(kw);
             params.add(kw);
@@ -221,7 +221,7 @@ public class InvoiceDAO extends DBContext {
                 "       c.full_name AS customer_name, c.phone AS customer_phone, c.membership_level, " +
                 "       v.license_plate, v.brand, v.model, " +
                 "       jc.job_id, jc.status AS job_status, " +
-                "       (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC LIMIT 1) AS qc_status, " +
+                "       (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS qc_status, " +
                 "       COALESCE((SELECT SUM(bs.price) FROM booking_services bs WHERE bs.booking_id = b.booking_id), 0) AS main_services_total, " +
                 "       COALESCE((SELECT SUM(asr.estimated_cost) FROM additional_service_requests asr WHERE asr.job_id = jc.job_id AND asr.customer_approved = 'APPROVED'), 0) AS approved_extra_total " +
                 "FROM bookings b " +
@@ -232,7 +232,7 @@ public class InvoiceDAO extends DBContext {
                 "WHERE i.invoice_id IS NULL " +
                 "  AND b.status <> 'CANCELLED' " +
                 "  AND jc.status IN ('QC_PASSED', 'DONE') " +
-                "  AND (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC LIMIT 1) = 'PASSED' " +
+                "  AND (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) = 'PASSED' " +
                 "ORDER BY b.booking_time DESC, b.booking_id DESC";
 
         try (Connection conn = getConnection();
@@ -275,13 +275,12 @@ public class InvoiceDAO extends DBContext {
                 "SELECT b.booking_id, b.booking_code, b.status AS booking_status, " +
                 "       c.customer_id, c.membership_level, " +
                 "       jc.job_id, jc.status AS job_status, " +
-                "       (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC LIMIT 1) AS qc_status, " +
-                "       (SELECT i.invoice_id FROM invoices i WHERE i.booking_id = b.booking_id LIMIT 1) AS existing_invoice_id " +
-                "FROM bookings b " +
+                "       (SELECT qc.status FROM quality_checks qc WHERE qc.job_id = jc.job_id ORDER BY qc.checked_at DESC, qc.qc_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS qc_status, " +
+                "       (SELECT TOP (1) i.invoice_id FROM invoices i WHERE i.booking_id = b.booking_id) AS existing_invoice_id " +
+                "FROM bookings b WITH (UPDLOCK, HOLDLOCK) " +
                 "JOIN customers c ON c.customer_id = b.customer_id " +
                 "LEFT JOIN job_cards jc ON jc.booking_id = b.booking_id " +
-                "WHERE b.booking_id = ? " +
-                "FOR UPDATE";
+                "WHERE b.booking_id = ?";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, bookingId);
             try (ResultSet rs = stmt.executeQuery()) {
@@ -410,11 +409,10 @@ public class InvoiceDAO extends DBContext {
             String lockSql =
                     "SELECT i.invoice_id, i.booking_id, i.status AS invoice_status, " +
                     "       b.status AS booking_status, jc.job_id, jc.status AS job_status, jc.assignment_id " +
-                    "FROM invoices i " +
-                    "JOIN bookings b ON b.booking_id = i.booking_id " +
+                    "FROM invoices i WITH (UPDLOCK, HOLDLOCK) " +
+                    "JOIN bookings b WITH (UPDLOCK, HOLDLOCK) ON b.booking_id = i.booking_id " +
                     "LEFT JOIN job_cards jc ON jc.booking_id = b.booking_id " +
-                    "WHERE i.invoice_id = ? " +
-                    "FOR UPDATE";
+                    "WHERE i.invoice_id = ?";
 
             int bookingId;
             String invoiceStatusStr;
@@ -469,7 +467,7 @@ public class InvoiceDAO extends DBContext {
             // 2. Cập nhật job_cards -> DONE
             if (jobId > 0) {
                 try (PreparedStatement stmt = conn.prepareStatement(
-                        "UPDATE job_cards SET status = 'DONE', completed_time = COALESCE(completed_time, NOW()) WHERE job_id = ?")) {
+                        "UPDATE job_cards SET status = 'DONE', completed_time = COALESCE(completed_time, CURRENT_TIMESTAMP) WHERE job_id = ?")) {
                     stmt.setInt(1, jobId);
                     stmt.executeUpdate();
                 }
@@ -477,22 +475,21 @@ public class InvoiceDAO extends DBContext {
 
             // 3. Cập nhật tất cả assignments liên quan -> COMPLETED (nếu đã thực hiện) hoặc REASSIGNED (nếu chưa từng thực hiện) và giải phóng khoang
             try (PreparedStatement stmt = conn.prepareStatement(
-                    "UPDATE assignments a " +
-                    "JOIN service_bays sb ON sb.bay_id = a.bay_id " +
-                    "SET a.status = CASE " +
+                    "UPDATE a SET status = CASE " +
                     "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
                     "        SELECT 1 FROM job_card_services jcs " +
                     "        JOIN services sv ON sv.service_id = jcs.service_id " +
                     "        WHERE jcs.job_id = ? AND jcs.status = 'COMPLETED' " +
                     "        AND UPPER(COALESCE(sv.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
                     "    ) THEN 'COMPLETED' ELSE 'REASSIGNED' END, " +
-                    "a.actual_end_time = CASE " +
+                    "actual_end_time = CASE " +
                     "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
                     "        SELECT 1 FROM job_card_services jcs2 " +
                     "        JOIN services sv2 ON sv2.service_id = jcs2.service_id " +
                     "        WHERE jcs2.job_id = ? AND jcs2.status = 'COMPLETED' " +
                     "        AND UPPER(COALESCE(sv2.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
-                    "    ) THEN COALESCE(a.actual_end_time, NOW()) ELSE a.actual_end_time END " +
+                    "    ) THEN COALESCE(a.actual_end_time, CURRENT_TIMESTAMP) ELSE a.actual_end_time END " +
+                    "FROM assignments a JOIN service_bays sb ON sb.bay_id = a.bay_id " +
                     "WHERE a.booking_id = ? AND a.status IN ('ASSIGNED', 'IN_PROGRESS')")) {
                 stmt.setInt(1, jobId);
                 stmt.setInt(2, jobId);
@@ -500,10 +497,10 @@ public class InvoiceDAO extends DBContext {
                 stmt.executeUpdate();
             }
             try (PreparedStatement stmt = conn.prepareStatement(
-                    "UPDATE service_bays sb SET sb.status = 'AVAILABLE' " +
-                    "WHERE sb.status = 'OCCUPIED' " +
-                    "AND sb.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) " +
-                    "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = sb.bay_id AND a2.status = 'IN_PROGRESS')")) {
+                    "UPDATE service_bays SET status = 'AVAILABLE' " +
+                    "WHERE service_bays.status = 'OCCUPIED' " +
+                    "AND service_bays.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) " +
+                    "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = service_bays.bay_id AND a2.status = 'IN_PROGRESS')")) {
                 stmt.setInt(1, bookingId);
                 stmt.executeUpdate();
             }

@@ -14,7 +14,7 @@ import java.math.BigDecimal;
 /**
  * Service điều phối vòng đời Thẻ công việc (Job Card):
  * tiếp nhận xe (Check-in), thi công hạng mục, dịch vụ phát sinh, kiểm định QC và bàn giao thanh toán.
- * Mọi thao tác cập nhật đều chạy trong transaction và khóa bản ghi bằng FOR UPDATE để đảm bảo nhất quán.
+ * Mọi thao tác cập nhật đều chạy trong transaction và khóa bản ghi bằng UPDLOCK, HOLDLOCK để đảm bảo nhất quán.
  */
 public class WorkOrderService {
     @FunctionalInterface public interface Work<T> { T run(Connection c) throws SQLException; }
@@ -44,7 +44,7 @@ public class WorkOrderService {
     public List<Map<String,Object>> search(String query) throws SQLException {
         String term=text(query,50,false);
         try(Connection c=DBContext.getConnection()) {
-            return rows(c,"SELECT b.*,v.license_plate,c.full_name,j.job_id FROM bookings b JOIN vehicles v ON v.vehicle_id=b.vehicle_id JOIN customers c ON c.customer_id=b.customer_id LEFT JOIN job_cards j ON j.booking_id=b.booking_id WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') AND (b.booking_code LIKE ? OR v.license_plate LIKE ?) ORDER BY b.booking_time DESC LIMIT 100","%"+term+"%","%"+term+"%");
+            return rows(c,"SELECT b.*,v.license_plate,c.full_name,j.job_id FROM bookings b JOIN vehicles v ON v.vehicle_id=b.vehicle_id JOIN customers c ON c.customer_id=b.customer_id LEFT JOIN job_cards j ON j.booking_id=b.booking_id WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') AND (b.booking_code LIKE ? OR v.license_plate LIKE ?) ORDER BY b.booking_time DESC OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY","%"+term+"%","%"+term+"%");
         }
     }
     private static final String JOB_SELECT="SELECT j.*,b.booking_code,b.status booking_status,b.customer_id,b.vehicle_id,v.license_plate,c.full_name,a.technician_id,a.bay_id,ba.bay_name,u.full_name technician_name,"
@@ -54,9 +54,9 @@ public class WorkOrderService {
             +"(SELECT COUNT(*) FROM inspection_photos ip2 JOIN vehicle_inspections vi3 ON vi3.inspection_id=ip2.inspection_id WHERE vi3.job_id=j.job_id AND ip2.caption LIKE '[AFTER]%') after_photo_count,"
             +"(SELECT COUNT(*) FROM additional_service_requests ar WHERE ar.job_id=j.job_id AND ar.customer_approved='PENDING') pending_additional_count,"
             +"(SELECT COUNT(*) FROM additional_service_requests ar2 WHERE ar2.job_id=j.job_id) total_additional_count,"
-            +"(SELECT qc.status FROM quality_checks qc WHERE qc.job_id=j.job_id ORDER BY qc.qc_id DESC LIMIT 1) latest_qc_status "
+            +"(SELECT qc.status FROM quality_checks qc WHERE qc.job_id=j.job_id ORDER BY qc.qc_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) latest_qc_status "
             +"FROM job_cards j JOIN bookings b ON b.booking_id=j.booking_id JOIN vehicles v ON v.vehicle_id=b.vehicle_id JOIN customers c ON c.customer_id=b.customer_id "
-            +"LEFT JOIN assignments a ON a.assignment_id=(SELECT al.assignment_id FROM assignments al WHERE al.booking_id=j.booking_id AND al.status<>'REASSIGNED' ORDER BY CASE WHEN al.status='IN_PROGRESS' THEN 0 WHEN al.status='ASSIGNED' THEN 1 ELSE 2 END, al.start_time ASC, al.assignment_id ASC LIMIT 1) "
+            +"LEFT JOIN assignments a ON a.assignment_id=(SELECT al.assignment_id FROM assignments al WHERE al.booking_id=j.booking_id AND al.status<>'REASSIGNED' ORDER BY CASE WHEN al.status='IN_PROGRESS' THEN 0 WHEN al.status='ASSIGNED' THEN 1 ELSE 2 END, al.start_time ASC, al.assignment_id ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) "
             +"LEFT JOIN service_bays ba ON ba.bay_id=a.bay_id LEFT JOIN staff s ON s.staff_id=a.technician_id LEFT JOIN users u ON u.user_id=s.user_id ";
 
     public List<Map<String,Object>> jobs(User user) throws SQLException {
@@ -92,18 +92,18 @@ public class WorkOrderService {
                 }
             }
             String orderBy = "/quality-checks".equals(routePath)
-                    ? " ORDER BY CASE WHEN j.status='QC_PENDING' THEN 0 ELSE 1 END, j.job_id DESC LIMIT 200"
+                    ? " ORDER BY CASE WHEN j.status='QC_PENDING' THEN 0 ELSE 1 END, j.job_id DESC OFFSET 0 ROWS FETCH NEXT 200 ROWS ONLY"
                     : ("/additional-services".equals(routePath)
-                        ? " ORDER BY pending_additional_count DESC, j.job_id DESC LIMIT 200"
-                        : " ORDER BY j.job_id DESC LIMIT 200");
+                        ? " ORDER BY pending_additional_count DESC, j.job_id DESC OFFSET 0 ROWS FETCH NEXT 200 ROWS ONLY"
+                        : " ORDER BY j.job_id DESC OFFSET 0 ROWS FETCH NEXT 200 ROWS ONLY");
             return rows(c, JOB_SELECT + where + orderBy, params.toArray());
         }
     }
     private Map<String,Object> lockJob(Connection c,int job) throws SQLException {
-        return one(c,"SELECT j.*,b.status booking_status,b.customer_id FROM job_cards j JOIN bookings b ON b.booking_id=j.booking_id WHERE j.job_id=? FOR UPDATE",job);
+        return one(c,"SELECT j.*,b.status booking_status,b.customer_id FROM job_cards j WITH (UPDLOCK, HOLDLOCK) JOIN bookings b WITH (UPDLOCK, HOLDLOCK) ON b.booking_id=j.booking_id WHERE j.job_id=?",job);
     }
     private List<Map<String,Object>> activeAssignments(Connection c,Object bookingId) throws SQLException {
-        return rows(c,"SELECT a.*,sb.bay_type,sb.bay_name,u.full_name technician_name FROM assignments a JOIN service_bays sb ON sb.bay_id=a.bay_id JOIN staff s ON s.staff_id=a.technician_id JOIN users u ON u.user_id=s.user_id WHERE a.booking_id=? AND a.status<>'REASSIGNED' ORDER BY a.start_time ASC, a.assignment_id ASC FOR UPDATE",bookingId);
+        return rows(c,"SELECT a.*,sb.bay_type,sb.bay_name,u.full_name technician_name FROM assignments a WITH (UPDLOCK, HOLDLOCK) JOIN service_bays sb WITH (UPDLOCK, HOLDLOCK) ON sb.bay_id=a.bay_id JOIN staff s WITH (UPDLOCK, HOLDLOCK) ON s.staff_id=a.technician_id JOIN users u WITH (UPDLOCK, HOLDLOCK) ON u.user_id=s.user_id WHERE a.booking_id=? AND a.status<>'REASSIGNED' ORDER BY a.start_time ASC, a.assignment_id ASC",bookingId);
     }
     private List<Map<String,Object>> assigned(Connection c,Map<String,Object> job,User u) throws SQLException {
         List<Map<String,Object>> asgs=activeAssignments(c,job.get("booking_id"));
@@ -204,13 +204,13 @@ public class WorkOrderService {
         String condition=text(exterior,5000,true), goods=text(belongings,2000,false);
         String storedCaption=formatPhotoCaption(photoStage, photoCaption);
         return transaction(c->{
-            Map<String,Object> b=one(c,"SELECT * FROM bookings WHERE booking_id=? FOR UPDATE",booking);
+            Map<String,Object> b=one(c,"SELECT * FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id=?",booking);
             require("CONFIRMED".equals(b.get("status")),"Chỉ tiếp nhận lịch đã xác nhận và chưa check-in.");
             require(rows(c,"SELECT job_id FROM job_cards WHERE booking_id=?",booking).isEmpty(),"Lịch đã có thẻ công việc.");
             require(!rows(c,"SELECT booking_service_id FROM booking_services WHERE booking_id=?",booking).isEmpty(),"Lịch chưa có hạng mục dịch vụ.");
             validStaff(c,inspector);
             int job=insertKey(c,"INSERT INTO job_cards(booking_id,status) VALUES (?,'CREATED')",booking);
-            List<Map<String,Object>> assigned=rows(c,"SELECT assignment_id FROM assignments WHERE booking_id=? AND status<>'REASSIGNED' ORDER BY start_time ASC, assignment_id ASC LIMIT 1",booking);
+            List<Map<String,Object>> assigned=rows(c,"SELECT assignment_id FROM assignments WHERE booking_id=? AND status<>'REASSIGNED' ORDER BY start_time ASC, assignment_id ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",booking);
             if(!assigned.isEmpty()) execute(c,"UPDATE job_cards SET assignment_id=? WHERE job_id=?",assigned.get(0).get("assignment_id"),job);
             int inspection=insertKey(c,"INSERT INTO vehicle_inspections(job_id,inspector_id,odometer_km,fuel_level,exterior_condition,belongings) VALUES (?,?,?,?,?,?)",job,inspector,odo,fuel,condition,goods);
             for(String path:photos) execute(c,"INSERT INTO inspection_photos(inspection_id,photo_url,caption) VALUES (?,?,?)",inspection,path,storedCaption);
@@ -229,7 +229,7 @@ public class WorkOrderService {
         transaction(c->{ Map<String,Object> j=lockJob(c,job);
             require(!Set.of("QC_PASSED","DONE").contains(j.get("status")),"Công việc đã nghiệm thu.");
             if(!frontDesk(user)) assigned(c,j,user);
-            Map<String,Object> i=one(c,"SELECT inspection_id FROM vehicle_inspections WHERE job_id=? ORDER BY inspection_id DESC LIMIT 1",job);
+            Map<String,Object> i=one(c,"SELECT inspection_id FROM vehicle_inspections WHERE job_id=? ORDER BY inspection_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",job);
             for(String path:paths) execute(c,"INSERT INTO inspection_photos(inspection_id,photo_url,caption) VALUES (?,?,?)",i.get("inspection_id"),path,storedCaption);
             return null;
         });
@@ -251,7 +251,7 @@ public class WorkOrderService {
                 require(stageToStart!=null,"Công đoạn hiện tại đã được bắt đầu hoặc hoàn tất.");
             }
             if(!"IN_SERVICE".equals(jobStatus)) {
-                execute(c,"UPDATE job_cards SET status='IN_SERVICE',start_time=COALESCE(start_time,NOW()) WHERE job_id=?",job);
+                execute(c,"UPDATE job_cards SET status='IN_SERVICE',start_time=COALESCE(start_time,CURRENT_TIMESTAMP) WHERE job_id=?",job);
             }
             if(!"IN_PROGRESS".equals(j.get("booking_status"))) {
                 execute(c,"UPDATE bookings SET status='IN_PROGRESS' WHERE booking_id=?",j.get("booking_id"));
@@ -268,7 +268,7 @@ public class WorkOrderService {
         String note=text(result,4000,true);
         transaction(c->{ Map<String,Object> j=lockJob(c,job); List<Map<String,Object>> asgs=assigned(c,j,user);
             require("IN_SERVICE".equals(j.get("status")),"Cần bắt đầu công việc trước khi cập nhật.");
-            Map<String,Object> line=one(c,"SELECT x.*,r.customer_approved,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x JOIN services s ON s.service_id=x.service_id LEFT JOIN additional_service_requests r ON r.request_id=x.additional_request_id WHERE x.job_service_id=? AND x.job_id=? FOR UPDATE",item,job);
+            Map<String,Object> line=one(c,"SELECT x.*,r.customer_approved,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x WITH (UPDLOCK, HOLDLOCK) JOIN services s WITH (UPDLOCK, HOLDLOCK) ON s.service_id=x.service_id LEFT JOIN additional_service_requests r WITH (UPDLOCK, HOLDLOCK) ON r.request_id=x.additional_request_id WHERE x.job_service_id=? AND x.job_id=?",item,job);
             require(!"COMPLETED".equals(line.get("status")),"Hạng mục đã hoàn thành.");
             require(line.get("additional_request_id")==null || "APPROVED".equals(line.get("customer_approved")),"Dịch vụ phát sinh chưa được duyệt.");
             String itemBayType=String.valueOf(line.get("bay_type"));
@@ -283,14 +283,14 @@ public class WorkOrderService {
                     execute(c,"UPDATE service_bays SET status='OCCUPIED' WHERE bay_id=? AND status='AVAILABLE'",sa.get("bay_id"));
                 }
             }
-            execute(c,"UPDATE job_card_services SET status='COMPLETED',result=?,completed_at=NOW() WHERE job_service_id=?",note,item);
+            execute(c,"UPDATE job_card_services SET status='COMPLETED',result=?,completed_at=CURRENT_TIMESTAMP WHERE job_service_id=?",note,item);
             // Nếu toàn bộ hạng mục thuộc công đoạn bay_type này đã hoàn thành và không còn phát sinh PENDING, đóng công đoạn đó và giải phóng khoang
             boolean stageRemaining=!rows(c,"SELECT x.job_service_id FROM job_card_services x JOIN services s ON s.service_id=x.service_id WHERE x.job_id=? AND UPPER(COALESCE(s.bay_type,'WASHING'))=? AND x.status<>'COMPLETED'",job,itemBayType).isEmpty();
             boolean stagePendingReq=!rows(c,"SELECT r.request_id FROM additional_service_requests r JOIN services s ON s.service_id=r.service_id WHERE r.job_id=? AND UPPER(COALESCE(s.bay_type,'WASHING'))=? AND r.customer_approved='PENDING'",job,itemBayType).isEmpty();
             if(!stageRemaining && !stagePendingReq) {
                 for(Map<String,Object> sa:stageAsgs) {
-                    execute(c,"UPDATE assignments SET status='COMPLETED',actual_end_time=COALESCE(actual_end_time,NOW()) WHERE assignment_id=? AND status='IN_PROGRESS'",sa.get("assignment_id"));
-                    execute(c,"UPDATE service_bays sb SET sb.status='AVAILABLE' WHERE sb.bay_id=? AND sb.status='OCCUPIED' AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id=sb.bay_id AND a2.status='IN_PROGRESS')",sa.get("bay_id"));
+                    execute(c,"UPDATE assignments SET status='COMPLETED',actual_end_time=COALESCE(actual_end_time,CURRENT_TIMESTAMP) WHERE assignment_id=? AND status='IN_PROGRESS'",sa.get("assignment_id"));
+                    execute(c,"UPDATE service_bays SET status='AVAILABLE' WHERE service_bays.bay_id=? AND service_bays.status='OCCUPIED' AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id=service_bays.bay_id AND a2.status='IN_PROGRESS')",sa.get("bay_id"));
                 }
             }
             return null;
@@ -322,10 +322,10 @@ public class WorkOrderService {
         transaction(c->{ Map<String,Object> ref=one(c,"SELECT job_id FROM additional_service_requests WHERE request_id=?",request);
             Map<String,Object> j=lockJob(c,number(ref,"job_id"));
             one(c,"SELECT customer_id FROM customers WHERE customer_id=? AND user_id=?",j.get("customer_id"),user.getUserId());
-            Map<String,Object> r=one(c,"SELECT * FROM additional_service_requests WHERE request_id=? FOR UPDATE",request);
+            Map<String,Object> r=one(c,"SELECT * FROM additional_service_requests WITH (UPDLOCK, HOLDLOCK) WHERE request_id=?",request);
             require("PENDING".equals(r.get("customer_approved")),"Yêu cầu đã được phản hồi.");
             require(Set.of("CREATED","INSPECTING","IN_SERVICE").contains(j.get("status")),"Công việc không còn nhận dịch vụ phát sinh.");
-            execute(c,"UPDATE additional_service_requests SET customer_approved=?,approval_time=NOW() WHERE request_id=?",approved?"APPROVED":"REJECTED",request);
+            execute(c,"UPDATE additional_service_requests SET customer_approved=?,approval_time=CURRENT_TIMESTAMP WHERE request_id=?",approved?"APPROVED":"REJECTED",request);
             if(approved) execute(c,"INSERT INTO job_card_services(job_id,service_id,additional_request_id,final_price) VALUES (?,?,?,?)",j.get("job_id"),r.get("service_id"),request,r.get("estimated_cost"));
             return null;
         });
@@ -350,7 +350,7 @@ public class WorkOrderService {
             require(!assignedTechs.contains(checker),"Người kiểm định chất lượng phải khác kỹ thuật viên trực tiếp thi công.");
             validStaff(c,checker);
             require("QC_PENDING".equals(j.get("status")),"Chỉ kiểm định công việc đang chờ QC.");
-            List<Map<String,Object>> lines=rows(c,"SELECT x.*,s.service_name,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x JOIN services s ON s.service_id=x.service_id WHERE x.job_id=? FOR UPDATE",job);
+            List<Map<String,Object>> lines=rows(c,"SELECT x.*,s.service_name,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x WITH (UPDLOCK, HOLDLOCK) JOIN services s WITH (UPDLOCK, HOLDLOCK) ON s.service_id=x.service_id WHERE x.job_id=?",job);
             Set<Integer> ids=new HashSet<>();
             Set<String> completedBayTypes=new HashSet<>();
             Set<String> reworkBayTypes=new HashSet<>();
@@ -378,9 +378,9 @@ public class WorkOrderService {
                     String st=String.valueOf(a.get("status"));
                     String bt=String.valueOf(a.get("bay_type")).toUpperCase();
                     if("IN_PROGRESS".equals(st) || ("ASSIGNED".equals(st) && completedBayTypes.contains(bt))) {
-                        execute(c,"UPDATE assignments SET status='COMPLETED',actual_end_time=COALESCE(actual_end_time,NOW()) WHERE assignment_id=?",a.get("assignment_id"));
+                        execute(c,"UPDATE assignments SET status='COMPLETED',actual_end_time=COALESCE(actual_end_time,CURRENT_TIMESTAMP) WHERE assignment_id=?",a.get("assignment_id"));
                     }
-                    execute(c,"UPDATE service_bays sb SET sb.status='AVAILABLE' WHERE sb.bay_id=? AND sb.status='OCCUPIED' AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id=sb.bay_id AND a2.status='IN_PROGRESS')",a.get("bay_id"));
+                    execute(c,"UPDATE service_bays SET status='AVAILABLE' WHERE service_bays.bay_id=? AND service_bays.status='OCCUPIED' AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id=service_bays.bay_id AND a2.status='IN_PROGRESS')",a.get("bay_id"));
                 }
             } else {
                 for(Map<String,Object> a:asgs) {
@@ -396,8 +396,8 @@ public class WorkOrderService {
     /** Trả danh sách hạng mục đã hoàn thành và đã duyệt phát sinh sau khi đạt QC để lập hóa đơn. */
     public List<Map<String,Object>> handoverForInvoice(int booking) throws SQLException {
         return transaction(c->{
-            Map<String,Object> j=one(c,"SELECT * FROM job_cards WHERE booking_id=? FOR UPDATE",booking);
-            Map<String,Object> q=one(c,"SELECT status FROM quality_checks WHERE job_id=? ORDER BY qc_id DESC LIMIT 1",j.get("job_id"));
+            Map<String,Object> j=one(c,"SELECT * FROM job_cards WITH (UPDLOCK, HOLDLOCK) WHERE booking_id=?",booking);
+            Map<String,Object> q=one(c,"SELECT status FROM quality_checks WHERE job_id=? ORDER BY qc_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY",j.get("job_id"));
             require(BusinessRuleValidator.canGenerateInvoice(
                 com.carcare.model.enums.JobCardStatus.valueOf((String)j.get("status")),
                 com.carcare.model.enums.QualityCheckStatus.valueOf((String)q.get("status"))),"Chỉ bàn giao thanh toán khi QC đã đạt.");

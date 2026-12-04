@@ -1,7 +1,7 @@
 @echo off
 setlocal
 REM Dat TOMCAT_HOME toi thu muc Apache Tomcat 10.1 va them Maven vao PATH.
-REM JDK 17, MySQL/MariaDB 3306 va database carcare_db da duoc khoi tao.
+REM JDK 17, SQL Server 2022 va database carcare_db da duoc khoi tao.
 if not defined TOMCAT_HOME set "TOMCAT_HOME=%CATALINA_HOME%"
 if not exist "%TOMCAT_HOME%\bin\catalina.bat" (
     echo [LOI] Dat TOMCAT_HOME toi thu muc Apache Tomcat 10.1.
@@ -20,7 +20,7 @@ if errorlevel 1 (
     exit /b 1
 )
 if not defined DB_HOST set "DB_HOST=127.0.0.1"
-if not defined DB_PORT set "DB_PORT=3306"
+if not defined DB_PORT set "DB_PORT=1433"
 if not defined DB_NAME set "DB_NAME=carcare_db"
 set "CATALINA_OPTS=%CATALINA_OPTS% -Dfile.encoding=UTF-8"
 

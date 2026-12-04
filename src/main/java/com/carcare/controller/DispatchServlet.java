@@ -26,7 +26,7 @@ import java.util.Map;
 
 /**
  * Controller: DispatchServlet
- * Bảng điều phối khoang/cầu dịch vụ và phân công kỹ thuật viên từ dữ liệu MySQL thực tế.
+ * Bảng điều phối khoang/cầu dịch vụ và phân công kỹ thuật viên từ dữ liệu SQL Server thực tế.
  */
 @WebServlet(name = "DispatchServlet", urlPatterns = {"/dispatch"})
 public class DispatchServlet extends HttpServlet {

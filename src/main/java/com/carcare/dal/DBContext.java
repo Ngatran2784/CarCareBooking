@@ -14,7 +14,7 @@ import java.util.logging.Logger;
  * DBContext: Lớp quản trị kết nối JDBC dùng chung cho toàn bộ dự án CarCareBooking.
  * 
  * Tính năng chính:
- * 1. Mặc định cấu hình cổng 3306 (chuẩn mặc định MySQL / MariaDB của dự án).
+ * 1. Mặc định cấu hình cổng 1433 (chuẩn mặc định SQL Server của dự án).
  * 2. Cho phép linh hoạt thay đổi cổng và thông tin kết nối qua db.properties hoặc biến môi trường:
  *    DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS / DB_PASSWORD, DB_URL.
  * 3. Tuyệt đối không hardcode mật khẩu trong mã nguồn.
@@ -26,11 +26,11 @@ import java.util.logging.Logger;
 public class DBContext {
     private static final Logger LOGGER = Logger.getLogger(DBContext.class.getName());
 
-    private static String dbDriver = "com.mysql.cj.jdbc.Driver";
+    private static String dbDriver = "com.microsoft.sqlserver.jdbc.SQLServerDriver";
     private static String dbHost = "127.0.0.1";
-    private static String dbPort = "3306"; // Mặc định cổng 3306
+    private static String dbPort = "1433"; // Mặc định cổng 1433
     private static String dbName = "carcare_db";
-    private static String dbUsername = "root";
+    private static String dbUsername = "";
     private static String dbPassword = "";
     private static String dbUrl = null;
 
@@ -42,6 +42,7 @@ public class DBContext {
      * Tải cấu hình từ db.properties và các biến môi trường
      */
     public static synchronized void loadConfiguration() {
+        String configuredUrl = null;
         // 1. Đọc từ file db.properties nếu tồn tại
         try (InputStream input = DBContext.class.getClassLoader().getResourceAsStream("db.properties")) {
             if (input != null) {
@@ -53,7 +54,7 @@ public class DBContext {
                 if (props.getProperty("db.name") != null) dbName = props.getProperty("db.name").trim();
                 if (props.getProperty("db.username") != null) dbUsername = props.getProperty("db.username").trim();
                 if (props.getProperty("db.password") != null) dbPassword = props.getProperty("db.password").trim();
-                if (props.getProperty("db.url") != null) dbUrl = props.getProperty("db.url").trim();
+                if (props.getProperty("db.url") != null) configuredUrl = props.getProperty("db.url").trim();
             }
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "[DBContext] Khong the tai file db.properties: {0}", e.getMessage());
@@ -73,51 +74,29 @@ public class DBContext {
         if (envName != null && !envName.isBlank()) dbName = envName.trim();
 
         String envUser = System.getenv("DB_USER");
-        if (envUser != null && !envUser.isBlank()) dbUsername = envUser.trim();
+        if (envUser != null) dbUsername = envUser.trim();
 
         String envPass = System.getenv("DB_PASS");
         if (envPass == null) envPass = System.getenv("DB_PASSWORD");
-        if (envPass != null) dbPassword = envPass.trim();
+        if (envPass != null) dbPassword = envPass;
 
         String envUrl = System.getenv("DB_URL");
         if (envUrl != null && !envUrl.isBlank()) {
             dbUrl = envUrl.trim();
-        } else if (dbUrl == null || dbUrl.isBlank()) {
+        } else if (configuredUrl == null || configuredUrl.isBlank()) {
             dbUrl = buildDefaultUrl(dbHost, dbPort, dbName);
+        } else {
+            dbUrl = configuredUrl;
         }
 
-        // Đồng bộ dbHost, dbPort, dbName từ dbUrl nếu dbUrl được chỉ định trực tiếp
-        if (dbUrl != null && dbUrl.startsWith("jdbc:mysql://")) {
-            try {
-                String clean = dbUrl.substring("jdbc:mysql://".length());
-                int slashIdx = clean.indexOf('/');
-                if (slashIdx != -1) {
-                    String hostPort = clean.substring(0, slashIdx);
-                    if (hostPort.contains(":")) {
-                        String[] parts = hostPort.split(":");
-                        dbHost = parts[0];
-                        dbPort = parts[1];
-                    } else {
-                        dbHost = hostPort;
-                    }
-                    String dbPart = clean.substring(slashIdx + 1);
-                    int qIdx = dbPart.indexOf('?');
-                    if (qIdx != -1) {
-                        dbName = dbPart.substring(0, qIdx);
-                    } else {
-                        dbName = dbPart;
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
     }
 
     /**
-     * Khởi tạo URL kết nối MySQL chuẩn UTF-8
+     * Khởi tạo URL kết nối SQL Server chuẩn UTF-8
      */
     public static String buildDefaultUrl(String host, String port, String database) {
-        return "jdbc:mysql://" + host + ":" + port + "/" + database
-                + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&useUnicode=true&characterEncoding=UTF-8";
+        return "jdbc:sqlserver://" + host + ":" + port + ";databaseName=" + database
+                + ";encrypt=true;sendTimeAsDatetime=false";
     }
 
     /**
@@ -132,10 +111,16 @@ public class DBContext {
         }
 
         try {
-            return DriverManager.getConnection(dbUrl, dbUsername, dbPassword);
+            Properties properties = new Properties();
+            properties.setProperty("sendTimeAsDatetime", "false");
+            if (!dbUsername.isEmpty()) {
+                properties.setProperty("user", dbUsername);
+                properties.setProperty("password", dbPassword);
+            }
+            return DriverManager.getConnection(dbUrl, properties);
         } catch (SQLException ex) {
             String errorMsg = String.format(
-                "Ket noi MySQL that bai toi Host: %s, Port: %s, Database: %s. Nguyen nhan: %s",
+                "Ket noi SQL Server that bai toi Host: %s, Port: %s, Database: %s. Nguyen nhan: %s",
                 dbHost, dbPort, dbName, ex.getMessage()
             );
             LOGGER.log(Level.SEVERE, "[DBContext] {0}", errorMsg);
@@ -220,6 +205,10 @@ public class DBContext {
         close(rs);
         close(stmt);
         close(conn);
+    }
+
+    static boolean isDuplicateKey(SQLException error) {
+        return error.getErrorCode() == 2601 || error.getErrorCode() == 2627;
     }
 
     // Getters phục vụ kiểm thử và giám sát

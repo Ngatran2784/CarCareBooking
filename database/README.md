@@ -1,4 +1,10 @@
-# Cơ sở dữ liệu CarCareBooking (`carcare_db`)
+# SQL Server 2022
+
+Mở `sqlserver/01_schema.sql` và `sqlserver/02_seed_data.sql` theo thứ tự trong SSMS. Seed dành cho CSDL mới và nạp dữ liệu demo với các ngày tương đối theo ngày chạy. Hai script cũng dùng được với `sqlcmd -b -f 65001`. Đổi tên CSDL ở cả hai script khi tạo bản kiểm thử. Hướng dẫn chạy ứng dụng nằm trong [README dự án](../README.md).
+
+Các tệp trong thư mục gốc `database` và `database/migrations` bên dưới phục vụ lưu trữ và tra cứu phiên bản MySQL/MariaDB. CSDL SQL Server demo được cài mới. Nếu cần chuyển dữ liệu nghiệp vụ hiện hữu, cần dùng bản sao CSDL MySQL làm nguồn và đối soát dữ liệu sau khi nhập.
+
+## Tài liệu MySQL/MariaDB
 
 Thư mục `database/` được tổ chức tinh gọn cho cả người cài đặt mới lẫn nâng cấp cơ sở dữ liệu cũ đang vận hành trên MySQL 8.x / MariaDB (cổng mặc định `3306`, bộ mã `utf8mb4_unicode_ci`).
 

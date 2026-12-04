@@ -24,7 +24,7 @@ public class ReviewDAO extends DBContext {
             "SELECT r.review_id, r.booking_id, r.customer_id, r.rating, r.comment, r.created_at, " +
             "       b.booking_code, c.full_name AS customer_name, " +
             "       v.license_plate, CONCAT(v.brand, ' ', v.model) AS vehicle_info, " +
-            "       COALESCE((SELECT GROUP_CONCAT(s.service_name SEPARATOR ', ') " +
+            "       COALESCE((SELECT STRING_AGG(CAST(s.service_name AS nvarchar(max)), ', ') " +
             "                 FROM booking_services bs JOIN services s ON s.service_id = bs.service_id " +
             "                 WHERE bs.booking_id = r.booking_id), 'Dịch vụ chăm sóc xe') AS service_summary " +
             "FROM reviews r " +
@@ -65,7 +65,7 @@ public class ReviewDAO extends DBContext {
     }
 
     public boolean existsByBookingId(int bookingId) {
-        String sql = "SELECT 1 FROM reviews WHERE booking_id = ? LIMIT 1";
+        String sql = "SELECT TOP (1) 1 FROM reviews WHERE booking_id = ?";
         try (Connection conn = getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, bookingId);
@@ -145,7 +145,7 @@ public class ReviewDAO extends DBContext {
                 "SELECT b.booking_id, b.booking_code, b.booking_time, " +
                 "       v.license_plate, CONCAT(v.brand, ' ', v.model) AS vehicle_info, " +
                 "       i.invoice_id, i.total_amount, " +
-                "       COALESCE((SELECT GROUP_CONCAT(s.service_name SEPARATOR ', ') " +
+                "       COALESCE((SELECT STRING_AGG(CAST(s.service_name AS nvarchar(max)), ', ') " +
                 "                 FROM booking_services bs JOIN services s ON s.service_id = bs.service_id " +
                 "                 WHERE bs.booking_id = b.booking_id), 'Dịch vụ chăm sóc xe') AS service_summary " +
                 "FROM bookings b " +
@@ -192,8 +192,8 @@ public class ReviewDAO extends DBContext {
                 "       c.customer_id, COALESCE(c.user_id, 0) AS customer_user_id, c.full_name AS customer_name, " +
                 "       v.license_plate, CONCAT(v.brand, ' ', v.model) AS vehicle_info, " +
                 "       i.invoice_id, i.status AS invoice_status, i.total_amount, " +
-                "       EXISTS(SELECT 1 FROM reviews r WHERE r.booking_id = b.booking_id) AS already_reviewed, " +
-                "       COALESCE((SELECT GROUP_CONCAT(s.service_name SEPARATOR ', ') " +
+                "       CASE WHEN EXISTS(SELECT 1 FROM reviews r WHERE r.booking_id = b.booking_id) THEN 1 ELSE 0 END AS already_reviewed, " +
+                "       COALESCE((SELECT STRING_AGG(CAST(s.service_name AS nvarchar(max)), ', ') " +
                 "                 FROM booking_services bs JOIN services s ON s.service_id = bs.service_id " +
                 "                 WHERE bs.booking_id = b.booking_id), 'Dịch vụ chăm sóc xe') AS service_summary " +
                 "FROM bookings b " +

@@ -18,7 +18,7 @@ import java.util.Map;
 
 /**
  * Kiểm thử tự động các chức năng nền tảng:
- * 1. Kết nối CSDL MySQL (carcare_db)
+ * 1. Kết nối CSDL SQL Server (carcare_db)
  * 2. Xác thực đăng nhập thành công
  * 3. Từ chối đăng nhập khi sai mật khẩu hoặc tài khoản không tồn tại
  * 4. Phát hiện tài khoản bị khóa (LOCKED)
@@ -39,11 +39,11 @@ public class FoundationAuthTest {
     }
 
     @Test
-    @DisplayName("TC-01: Kiểm tra kết nối tới cơ sở dữ liệu MySQL carcare_db")
-    public void testMySQLConnection() throws SQLException {
+    @DisplayName("TC-01: Kiểm tra kết nối tới cơ sở dữ liệu SQL Server carcare_db")
+    public void testSqlServerConnection() throws SQLException {
         try (Connection conn = DBContext.getConnection()) {
-            Assertions.assertNotNull(conn, "Ket noi MySQL khong duoc null");
-            Assertions.assertFalse(conn.isClosed(), "Ket noi MySQL phai o trang thai mo");
+            Assertions.assertNotNull(conn, "Ket noi SQL Server khong duoc null");
+            Assertions.assertFalse(conn.isClosed(), "Ket noi SQL Server phai o trang thai mo");
         }
     }
 

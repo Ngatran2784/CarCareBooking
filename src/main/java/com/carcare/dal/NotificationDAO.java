@@ -21,7 +21,7 @@ public class NotificationDAO extends DBContext {
     public List<Notification> findByUserId(int userId) {
         List<Notification> list = new ArrayList<>();
         String sql = "SELECT notification_id, user_id, title, message, is_read, created_at "
-                + "FROM notifications WHERE user_id = ? ORDER BY created_at DESC, notification_id DESC LIMIT 100";
+                + "FROM notifications WHERE user_id = ? ORDER BY created_at DESC, notification_id DESC OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, userId);
@@ -85,8 +85,8 @@ public class NotificationDAO extends DBContext {
         if (userId <= 0 || title == null || title.isBlank()) return false;
         String cleanTitle = title.trim();
         String cleanMessage = message == null ? "" : message.trim();
-        String dedupSql = "SELECT 1 FROM notifications WHERE user_id = ? AND title = ? AND message = ? "
-                + "AND is_read = 0 AND created_at >= NOW() - INTERVAL 5 SECOND LIMIT 1";
+        String dedupSql = "SELECT TOP (1) 1 FROM notifications WHERE user_id = ? AND title = ? AND message = ? "
+                + "AND is_read = 0 AND created_at >= DATEADD(second, -5, CURRENT_TIMESTAMP)";
         String sql = "INSERT INTO notifications (user_id, title, message, is_read) VALUES (?, ?, ?, 0)";
         try (Connection conn = getConnection()) {
             try (PreparedStatement check = conn.prepareStatement(dedupSql)) {

@@ -70,7 +70,7 @@ public class BookingDAO extends DBContext {
         return null;
     }
 
-    /** Chuyển trạng thái lịch hẹn trong transaction (khóa bản ghi bằng FOR UPDATE) và ghi nhận vào booking_history. */
+    /** Chuyển trạng thái lịch hẹn trong transaction (khóa bản ghi bằng UPDLOCK, HOLDLOCK) và ghi nhận vào booking_history. */
     public boolean transitionStatus(int bookingId, String action,
                                     int changedBy, String comment) {
         if (bookingId <= 0 || changedBy <= 0 || action == null) {
@@ -88,7 +88,7 @@ public class BookingDAO extends DBContext {
             conn.setAutoCommit(false);
             String currentStatus;
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT status FROM bookings WHERE booking_id = ? FOR UPDATE")) {
+                    "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
                 ps.setInt(1, bookingId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) { conn.rollback(); return false; }
@@ -128,10 +128,10 @@ public class BookingDAO extends DBContext {
                     ps.executeUpdate();
                 }
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE service_bays sb SET sb.status = 'AVAILABLE' "
-                                + "WHERE sb.status = 'OCCUPIED' "
-                                + "AND sb.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) "
-                                + "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = sb.bay_id AND a2.status = 'IN_PROGRESS')")) {
+                        "UPDATE service_bays SET status = 'AVAILABLE' "
+                                + "WHERE service_bays.status = 'OCCUPIED' "
+                                + "AND service_bays.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) "
+                                + "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = service_bays.bay_id AND a2.status = 'IN_PROGRESS')")) {
                     ps.setInt(1, bookingId);
                     ps.executeUpdate();
                 }
@@ -214,12 +214,15 @@ public class BookingDAO extends DBContext {
            .append("v.license_plate, ")
            .append("(SELECT bh.change_time FROM booking_history bh ")
            .append("WHERE bh.booking_id = b.booking_id ")
-           .append("ORDER BY bh.change_time DESC, bh.history_id DESC LIMIT 1) AS last_status_change, ")
+           .append("ORDER BY bh.change_time DESC, bh.history_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS last_status_change, ")
            .append("(SELECT bh.comment FROM booking_history bh ")
            .append("WHERE bh.booking_id = b.booking_id ")
-           .append("ORDER BY bh.change_time DESC, bh.history_id DESC LIMIT 1) AS last_status_comment, ")
-           .append("GROUP_CONCAT(DISTINCT s.service_name ")
-           .append("ORDER BY s.service_name SEPARATOR ', ') AS service_names, ")
+           .append("ORDER BY bh.change_time DESC, bh.history_id DESC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS last_status_comment, ")
+           .append("(SELECT STRING_AGG(CAST(names.service_name AS nvarchar(max)), ', ') ")
+           .append("WITHIN GROUP (ORDER BY names.service_name) FROM ")
+           .append("(SELECT DISTINCT x.booking_id, sv.service_name FROM booking_services x ")
+           .append("JOIN services sv ON sv.service_id = x.service_id) names ")
+           .append("WHERE names.booking_id = b.booking_id) AS service_names, ")
            .append("COALESCE(SUM(bs.price), 0) AS total_amount ")
            .append("FROM bookings b ")
            .append("JOIN customers c ON b.customer_id = c.customer_id ")
@@ -241,7 +244,7 @@ public class BookingDAO extends DBContext {
         }
 
         if (date != null && !date.trim().isEmpty()) {
-            sql.append("AND DATE(b.booking_time) = ? ");
+            sql.append("AND CAST(b.booking_time AS date) = ? ");
         }
 
         if (status != null && !status.trim().isEmpty()) {
@@ -548,7 +551,7 @@ public class BookingDAO extends DBContext {
 
     /**
      * Kiểm tra sức chứa khoang theo từng công đoạn, lịch bảo trì và trùng lịch của cùng xe.
-     * Cần gọi bên trong transaction sau khi đã khóa SELECT ... FROM service_bays FOR UPDATE.
+     * Cần gọi bên trong transaction sau khi đã khóa SELECT ... FROM service_bays UPDLOCK, HOLDLOCK.
      * Trả về null nếu hợp lệ, ngược lại trả thông báo lỗi nghiệp vụ.
      */
     public String checkCapacityAndVehicleConflict(Connection conn, int vehicleId,
@@ -569,7 +572,7 @@ public class BookingDAO extends DBContext {
                     + "FROM bookings b "
                     + "LEFT JOIN booking_services bs ON bs.booking_id = b.booking_id "
                     + "LEFT JOIN services s ON s.service_id = bs.service_id "
-                    + "WHERE b.vehicle_id = ? AND DATE(b.booking_time) = ? "
+                    + "WHERE b.vehicle_id = ? AND CAST(b.booking_time AS date) = ? "
                     + "AND b.status IN ('PENDING','CONFIRMED','CHECKED_IN','IN_PROGRESS') "
                     + (excludeBookingId != null ? "AND b.booking_id <> ? " : "")
                     + "GROUP BY b.booking_id, b.booking_time";
@@ -595,7 +598,7 @@ public class BookingDAO extends DBContext {
         String daySql = "SELECT b.booking_id, b.booking_time, bs.service_id "
                 + "FROM bookings b "
                 + "JOIN booking_services bs ON bs.booking_id = b.booking_id "
-                + "WHERE DATE(b.booking_time) = ? "
+                + "WHERE CAST(b.booking_time AS date) = ? "
                 + "AND b.status IN ('PENDING','CONFIRMED','CHECKED_IN','IN_PROGRESS') "
                 + (excludeBookingId != null ? "AND b.booking_id <> ? " : "")
                 + "ORDER BY b.booking_id";
@@ -720,7 +723,7 @@ public class BookingDAO extends DBContext {
             conn.setAutoCommit(false);
 
             // Khóa toàn bộ khoang để tuần tự hóa kiểm tra sức chứa
-            try (PreparedStatement lockBays = conn.prepareStatement("SELECT bay_id FROM service_bays ORDER BY bay_id FOR UPDATE");
+            try (PreparedStatement lockBays = conn.prepareStatement("SELECT bay_id FROM service_bays WITH (UPDLOCK, HOLDLOCK) ORDER BY bay_id");
                  ResultSet rs = lockBays.executeQuery()) {
                 while (rs.next()) { /* lock rows */ }
             }
@@ -730,7 +733,7 @@ public class BookingDAO extends DBContext {
             int vehicleId;
             LocalDateTime oldTime;
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT status, vehicle_id, booking_time FROM bookings WHERE booking_id = ? FOR UPDATE")) {
+                    "SELECT status, vehicle_id, booking_time FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
                 ps.setInt(1, bookingId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) {
@@ -767,7 +770,7 @@ public class BookingDAO extends DBContext {
             }
 
             try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE bookings SET booking_time = ?, updated_at = NOW() WHERE booking_id = ?")) {
+                    "UPDATE bookings SET booking_time = ?, updated_at = CURRENT_TIMESTAMP WHERE booking_id = ?")) {
                 ps.setTimestamp(1, Timestamp.valueOf(newBookingTime));
                 ps.setInt(2, bookingId);
                 ps.executeUpdate();
@@ -806,7 +809,7 @@ public class BookingDAO extends DBContext {
     }
 
     /**
-     * Tạo lịch hẹn mới (có khóa khoang FOR UPDATE chống vượt sức chứa đồng thời).
+     * Tạo lịch hẹn mới (có khóa khoang UPDLOCK, HOLDLOCK chống vượt sức chứa đồng thời).
      * Giá dịch vụ được lấy trực tiếp từ database, không sử dụng giá gửi lên từ trình duyệt.
      */
     public boolean insert(Booking item) {
@@ -836,7 +839,7 @@ public class BookingDAO extends DBContext {
             conn.setAutoCommit(false);
 
             // 0. Khóa toàn bộ khoang dịch vụ theo thứ tự cố định để chống đặt vượt sức chứa đồng thời
-            try (PreparedStatement lockBays = conn.prepareStatement("SELECT bay_id FROM service_bays ORDER BY bay_id FOR UPDATE");
+            try (PreparedStatement lockBays = conn.prepareStatement("SELECT bay_id FROM service_bays WITH (UPDLOCK, HOLDLOCK) ORDER BY bay_id");
                  ResultSet rs = lockBays.executeQuery()) {
                 while (rs.next()) { /* lock rows */ }
             }

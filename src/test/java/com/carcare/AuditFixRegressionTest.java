@@ -85,12 +85,12 @@ class AuditFixRegressionTest {
         boolean addedShift = false, addedSkill = false;
 
         try (Connection c = DBContext.getConnection()) {
-            Map<String, Object> admin = one(c, "SELECT user_id FROM users WHERE status='ACTIVE' ORDER BY user_id LIMIT 1");
+            Map<String, Object> admin = one(c, "SELECT user_id FROM users WHERE status='ACTIVE' ORDER BY user_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             int actorId = number(admin, "user_id");
-            Map<String, Object> veh = one(c, "SELECT vehicle_id, customer_id FROM vehicles ORDER BY vehicle_id LIMIT 1");
-            Map<String, Object> srv = one(c, "SELECT service_id, base_price, estimated_duration_minutes, COALESCE(bay_type,'WASHING') bt FROM services WHERE status='ACTIVE' AND COALESCE(bay_type,'WASHING')='WASHING' ORDER BY service_id LIMIT 1");
-            Map<String, Object> bay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' ORDER BY bay_id LIMIT 1");
-            Map<String, Object> tech = one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' AND s.status<>'OFF_DUTY' ORDER BY s.staff_id LIMIT 1");
+            Map<String, Object> veh = one(c, "SELECT vehicle_id, customer_id FROM vehicles ORDER BY vehicle_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> srv = one(c, "SELECT service_id, base_price, estimated_duration_minutes, COALESCE(bay_type,'WASHING') bt FROM services WHERE status='ACTIVE' AND COALESCE(bay_type,'WASHING')='WASHING' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> bay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> tech = one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' AND s.status<>'OFF_DUTY' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
 
             int custId = number(veh, "customer_id");
             int vehId = number(veh, "vehicle_id");
@@ -160,13 +160,13 @@ class AuditFixRegressionTest {
         int detSrvId = 0;
 
         try (Connection c = DBContext.getConnection()) {
-            Map<String, Object> admin = one(c, "SELECT user_id FROM users WHERE status='ACTIVE' ORDER BY user_id LIMIT 1");
+            Map<String, Object> admin = one(c, "SELECT user_id FROM users WHERE status='ACTIVE' ORDER BY user_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             int actorId = number(admin, "user_id");
-            Map<String, Object> veh = one(c, "SELECT vehicle_id, customer_id FROM vehicles ORDER BY vehicle_id LIMIT 1");
-            Map<String, Object> washSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND COALESCE(bay_type,'WASHING')='WASHING' ORDER BY service_id LIMIT 1");
-            Map<String, Object> detSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND bay_type='DETAILING' ORDER BY service_id LIMIT 1");
-            Map<String, Object> washBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' ORDER BY bay_id LIMIT 1");
-            Map<String, Object> tech = one(c, "SELECT s.staff_id, s.status FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' ORDER BY s.staff_id LIMIT 1");
+            Map<String, Object> veh = one(c, "SELECT vehicle_id, customer_id FROM vehicles ORDER BY vehicle_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> washSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND COALESCE(bay_type,'WASHING')='WASHING' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> detSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND bay_type='DETAILING' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> washBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> tech = one(c, "SELECT s.staff_id, s.status FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             techId = number(tech, "staff_id");
             origStatus = String.valueOf(tech.get("status"));
 
@@ -213,7 +213,11 @@ class AuditFixRegressionTest {
             } finally {
                 if (techId > 0) execute(c, "UPDATE staff SET status=? WHERE staff_id=?", origStatus, techId);
                 if (origDetLevel != null && techId > 0 && detSrvId > 0) {
-                    execute(c, "INSERT IGNORE INTO technician_skills(staff_id,service_id,proficiency_level) VALUES (?,?,?)", techId, detSrvId, origDetLevel);
+                    execute(c, "MERGE technician_skills WITH (HOLDLOCK) AS target "
+                            + "USING (VALUES (CAST(? AS int), CAST(? AS int), ?)) AS source(staff_id,service_id,proficiency_level) "
+                            + "ON target.staff_id=source.staff_id AND target.service_id=source.service_id "
+                            + "WHEN NOT MATCHED THEN INSERT (staff_id,service_id,proficiency_level) "
+                            + "VALUES (source.staff_id,source.service_id,source.proficiency_level);", techId, detSrvId, origDetLevel);
                 }
                 if (bookingId > 0) {
                     execute(c, "DELETE FROM booking_history WHERE booking_id=?", bookingId);
@@ -238,22 +242,22 @@ class AuditFixRegressionTest {
 
         try (Connection c = DBContext.getConnection()) {
             origMaxDays = opsDAO.settings().getOrDefault("MAX_ADVANCE_BOOKING_DAYS", "30");
-            Map<String, Object> adminRow = one(c, "SELECT u.user_id, u.username, u.full_name FROM users u JOIN roles r ON r.role_id=u.role_id WHERE r.role_name='ADMIN' AND u.status='ACTIVE' LIMIT 1");
+            Map<String, Object> adminRow = one(c, "SELECT TOP (1) u.user_id, u.username, u.full_name FROM users u JOIN roles r ON r.role_id=u.role_id WHERE r.role_name='ADMIN' AND u.status='ACTIVE'");
             int adminUserId = number(adminRow, "user_id");
             User adminUser = new UserDAO().findById(adminUserId);
 
-            List<Map<String, Object>> techs = rows(c, "SELECT s.staff_id, s.user_id FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' AND s.status<>'OFF_DUTY' ORDER BY s.staff_id LIMIT 2");
+            List<Map<String, Object>> techs = rows(c, "SELECT s.staff_id, s.user_id FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' AND s.status<>'OFF_DUTY' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 2 ROWS ONLY");
             assertTrue(techs.size() >= 1);
             int tech1Staff = number(techs.get(0), "staff_id");
             User tech1User = new UserDAO().findById(number(techs.get(0), "user_id"));
 
-            Map<String, Object> veh = one(c, "SELECT vehicle_id, customer_id FROM vehicles ORDER BY vehicle_id LIMIT 1");
-            Map<String, Object> washSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND COALESCE(bay_type,'WASHING')='WASHING' ORDER BY service_id LIMIT 1");
-            Map<String, Object> detSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND bay_type='DETAILING' ORDER BY service_id LIMIT 1");
-            Map<String, Object> washBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' ORDER BY bay_id LIMIT 1");
-            Map<String, Object> detBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='DETAILING' AND status='AVAILABLE' ORDER BY bay_id LIMIT 1");
-            Map<String, Object> mechBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='MECHANICAL' ORDER BY bay_id LIMIT 1");
-            Map<String, Object> inspector = one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id WHERE s.staff_id<>? AND s.status<>'OFF_DUTY' AND u.status='ACTIVE' ORDER BY s.staff_id LIMIT 1", tech1Staff);
+            Map<String, Object> veh = one(c, "SELECT vehicle_id, customer_id FROM vehicles ORDER BY vehicle_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> washSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND COALESCE(bay_type,'WASHING')='WASHING' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> detSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND bay_type='DETAILING' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> washBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> detBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='DETAILING' AND status='AVAILABLE' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> mechBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='MECHANICAL' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> inspector = one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id WHERE s.staff_id<>? AND s.status<>'OFF_DUTY' AND u.status='ACTIVE' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY", tech1Staff);
 
             try {
                 LocalDateTime t0 = LocalDateTime.now().plusDays(14).withHour(9).withMinute(0).withSecond(0).withNano(0);

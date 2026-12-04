@@ -171,7 +171,7 @@ public class InvoicePaymentReviewReportTest {
             Map<String, Object> bookingCountsBefore = reportDAO.getCustomerStatistics(5);
             // Tạo booking mẫu cho customer_id=1 (GOLD, user_id=5), vehicle_id=1
             try (PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO bookings (booking_code, customer_id, vehicle_id, booking_time, status, notes) VALUES (?, 1, 1, NOW(), 'IN_PROGRESS', 'JUnit test')",
+                    "INSERT INTO bookings (booking_code, customer_id, vehicle_id, booking_time, status, notes) VALUES (?, 1, 1, CURRENT_TIMESTAMP, 'IN_PROGRESS', 'JUnit test')",
                     Statement.RETURN_GENERATED_KEYS)) {
                 ps.setString(1, uniqueCode);
                 ps.executeUpdate();
@@ -196,7 +196,7 @@ public class InvoicePaymentReviewReportTest {
 
             // Tạo assignment và job_card ở trạng thái IN_SERVICE (chưa QC)
             try (PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO assignments (booking_id, bay_id, technician_id, start_time, estimated_end_time, status) VALUES (?, 1, 1, NOW(), DATE_ADD(NOW(), INTERVAL 60 MINUTE), 'IN_PROGRESS')",
+                    "INSERT INTO assignments (booking_id, bay_id, technician_id, start_time, estimated_end_time, status) VALUES (?, 1, 1, CURRENT_TIMESTAMP, DATEADD(minute, 60, CURRENT_TIMESTAMP), 'IN_PROGRESS')",
                     Statement.RETURN_GENERATED_KEYS)) {
                 ps.setInt(1, bookingId);
                 ps.executeUpdate();
@@ -207,7 +207,7 @@ public class InvoicePaymentReviewReportTest {
             }
 
             try (PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO job_cards (booking_id, assignment_id, status, start_time) VALUES (?, ?, 'IN_SERVICE', NOW())",
+                    "INSERT INTO job_cards (booking_id, assignment_id, status, start_time) VALUES (?, ?, 'IN_SERVICE', CURRENT_TIMESTAMP)",
                     Statement.RETURN_GENERATED_KEYS)) {
                 ps.setInt(1, bookingId);
                 ps.setInt(2, assignmentId);

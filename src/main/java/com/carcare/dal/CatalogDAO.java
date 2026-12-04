@@ -62,7 +62,7 @@ public class CatalogDAO extends DBContext {
             c.setAutoCommit(false);
             try {
                 // Common lock also serializes with staff skill/operating settings writes.
-                if (query(c, "SELECT setting_id FROM operating_settings WHERE setting_key='OPENING_TIME' FOR UPDATE").isEmpty())
+                if (query(c, "SELECT setting_id FROM operating_settings WITH (UPDLOCK, HOLDLOCK) WHERE setting_key='OPENING_TIME'").isEmpty())
                     throw new SQLException("Missing operating_settings configuration; initialize DB with 01_schema.sql and 02_seed_data.sql.");
                 switch (action) {
                     case "service" -> saveService(c, form, id, userId, effectiveActor, req);
@@ -76,10 +76,6 @@ public class CatalogDAO extends DBContext {
                 c.commit();
             } catch (SQLException | RuntimeException e) { c.rollback(); throw e; }
         }
-    }
-    private int lastInsertId(Connection c) throws SQLException {
-        List<Map<String,Object>> rows = query(c, "SELECT LAST_INSERT_ID() AS id");
-        return rows.isEmpty() ? 0 : ((Number) rows.get(0).get("id")).intValue();
     }
     private void saveService(Connection c, Map<String,String> f, int id, int userId, User actor, HttpServletRequest req) throws SQLException {
         String name = CatalogRules.text(f.get("service_name"), "Tên dịch vụ", 100);
@@ -96,11 +92,10 @@ public class CatalogDAO extends DBContext {
         Map<String,Object> newMap = AuditLogService.mapOf("service_name", name, "base_price", price,
                 "estimated_duration_minutes", minutes, "bay_type", bayType, "status", status);
         if (id == 0) {
-            execute(c, "INSERT INTO services(service_name,description,base_price,estimated_duration_minutes,bay_type,status) VALUES(?,?,?,?,?,?)", name, description, price, minutes, bayType, status);
-            int createdId = lastInsertId(c);
+            int createdId = JobDAO.insertKey(c, "INSERT INTO services(service_name,description,base_price,estimated_duration_minutes,bay_type,status) VALUES(?,?,?,?,?,?)", name, description, price, minutes, bayType, status);
             auditLogService.recordSuccess(c, req, actor, "SERVICE", "SERVICE_CREATE", "SERVICE", createdId, name, null, newMap);
         } else {
-            Map<String,Object> old = require(c, "SELECT * FROM services WHERE service_id=? FOR UPDATE", id);
+            Map<String,Object> old = require(c, "SELECT * FROM services WITH (UPDLOCK, HOLDLOCK) WHERE service_id=?", id);
             execute(c, "UPDATE services SET service_name=?,description=?,base_price=?,estimated_duration_minutes=?,bay_type=?,status=? WHERE service_id=?", name, description, price, minutes, bayType, status, id);
             boolean priceChanged = ((BigDecimal)old.get("base_price")).compareTo(price) != 0;
             if (priceChanged)
@@ -113,8 +108,8 @@ public class CatalogDAO extends DBContext {
         }
     }
     private void deleteService(Connection c, int id, User actor, HttpServletRequest req) throws SQLException {
-        Map<String,Object> old = require(c, "SELECT * FROM services WHERE service_id=? FOR UPDATE", id);
-        if (!query(c, "SELECT service_id FROM booking_services WHERE service_id=? UNION ALL SELECT service_id FROM additional_service_requests WHERE service_id=? UNION ALL SELECT service_id FROM job_card_services WHERE service_id=? UNION ALL SELECT service_id FROM technician_skills WHERE service_id=? UNION ALL SELECT service_id FROM service_price_history WHERE service_id=? LIMIT 1", id, id, id, id, id).isEmpty())
+        Map<String,Object> old = require(c, "SELECT * FROM services WITH (UPDLOCK, HOLDLOCK) WHERE service_id=?", id);
+        if (!query(c, "SELECT service_id FROM booking_services WHERE service_id=? UNION ALL SELECT service_id FROM additional_service_requests WHERE service_id=? UNION ALL SELECT service_id FROM job_card_services WHERE service_id=? UNION ALL SELECT service_id FROM technician_skills WHERE service_id=? UNION ALL SELECT service_id FROM service_price_history WHERE service_id=?", id, id, id, id, id).isEmpty())
             throw new IllegalArgumentException("Dịch vụ đã có dữ liệu liên quan hoặc lịch sử giá. Hãy chuyển sang Ngừng cung cấp để giữ lịch sử.");
         execute(c, "DELETE FROM services WHERE service_id=?", id);
         auditLogService.recordSuccess(c, req, actor, "SERVICE", "SERVICE_DELETE", "SERVICE", id,
@@ -130,11 +125,10 @@ public class CatalogDAO extends DBContext {
             throw new IllegalArgumentException("Tên khoang đã tồn tại.");
         Map<String,Object> newMap = AuditLogService.mapOf("bay_name", name, "bay_type", type, "status", status);
         if (id == 0) {
-            execute(c, "INSERT INTO service_bays(bay_name,bay_type,status) VALUES(?,?,?)", name, type, status);
-            int createdId = lastInsertId(c);
+            int createdId = JobDAO.insertKey(c, "INSERT INTO service_bays(bay_name,bay_type,status) VALUES(?,?,?)", name, type, status);
             auditLogService.recordSuccess(c, req, actor, "BAY", "BAY_CREATE", "BAY", createdId, name + " (" + type + ")", null, newMap);
         } else {
-            Map<String,Object> old = require(c, "SELECT * FROM service_bays WHERE bay_id=? FOR UPDATE", id);
+            Map<String,Object> old = require(c, "SELECT * FROM service_bays WITH (UPDLOCK, HOLDLOCK) WHERE bay_id=?", id);
             if (!"OCCUPIED".equals(status) && !query(c, "SELECT assignment_id FROM assignments WHERE bay_id=? AND status IN ('ASSIGNED','IN_PROGRESS') AND start_time<=CURRENT_TIMESTAMP AND estimated_end_time>CURRENT_TIMESTAMP", id).isEmpty())
                 throw new IllegalArgumentException("Khoang đang có công việc. Không thể chuyển sang Trống hoặc Bảo trì.");
             if ("OCCUPIED".equals(status) && !query(c, "SELECT maintenance_id FROM bay_maintenance_schedules WHERE bay_id=? AND status IN ('SCHEDULED','IN_PROGRESS') AND start_time<=CURRENT_TIMESTAMP AND end_time>CURRENT_TIMESTAMP", id).isEmpty())
@@ -146,8 +140,8 @@ public class CatalogDAO extends DBContext {
         }
     }
     private void deleteBay(Connection c, int id, User actor, HttpServletRequest req) throws SQLException {
-        Map<String,Object> bay = require(c, "SELECT * FROM service_bays WHERE bay_id=? FOR UPDATE", id);
-        if ("OCCUPIED".equals(bay.get("status")) || !query(c, "SELECT bay_id FROM assignments WHERE bay_id=? UNION ALL SELECT bay_id FROM bay_maintenance_schedules WHERE bay_id=? LIMIT 1", id, id).isEmpty())
+        Map<String,Object> bay = require(c, "SELECT * FROM service_bays WITH (UPDLOCK, HOLDLOCK) WHERE bay_id=?", id);
+        if ("OCCUPIED".equals(bay.get("status")) || !query(c, "SELECT bay_id FROM assignments WHERE bay_id=? UNION ALL SELECT bay_id FROM bay_maintenance_schedules WHERE bay_id=?", id, id).isEmpty())
             throw new IllegalArgumentException("Khoang đang sử dụng hoặc có phân công/lịch bảo trì. Không thể xóa khi còn dữ liệu liên quan.");
         execute(c, "DELETE FROM service_bays WHERE bay_id=?", id);
         auditLogService.recordSuccess(c, req, actor, "BAY", "BAY_DELETE", "BAY", id,
@@ -157,7 +151,7 @@ public class CatalogDAO extends DBContext {
     }
     private void saveMaintenance(Connection c, Map<String,String> f, int id, User actor, HttpServletRequest req) throws SQLException {
         int bay = CatalogRules.id(f.get("bay_id"));
-        Map<String,Object> bayRow = require(c, "SELECT * FROM service_bays WHERE bay_id=? FOR UPDATE", bay);
+        Map<String,Object> bayRow = require(c, "SELECT * FROM service_bays WITH (UPDLOCK, HOLDLOCK) WHERE bay_id=?", bay);
         String startValue = CatalogRules.text(f.get("start_time"), "Thời điểm bắt đầu", 30);
         String endValue = CatalogRules.text(f.get("end_time"), "Thời điểm kết thúc", 30);
         LocalDateTime start = LocalDateTime.parse(startValue), end = LocalDateTime.parse(endValue);
@@ -165,7 +159,7 @@ public class CatalogDAO extends DBContext {
         String reason = CatalogRules.text(f.get("reason"), "Lý do bảo trì", 255);
         String status = CatalogRules.status(f.get("status"), Set.of("SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"));
         Map<String,Object> old = null;
-        if (id != 0) old = require(c, "SELECT * FROM bay_maintenance_schedules WHERE maintenance_id=? FOR UPDATE", id);
+        if (id != 0) old = require(c, "SELECT * FROM bay_maintenance_schedules WITH (UPDLOCK, HOLDLOCK) WHERE maintenance_id=?", id);
         if (Set.of("SCHEDULED", "IN_PROGRESS").contains(status)) {
             if (!query(c, "SELECT maintenance_id FROM bay_maintenance_schedules WHERE bay_id=? AND maintenance_id<>? AND status IN ('SCHEDULED','IN_PROGRESS') AND start_time<? AND end_time>?", bay, id, end, start).isEmpty())
                 throw new IllegalArgumentException("Lịch bảo trì trùng với lịch khác của khoang này.");
@@ -179,8 +173,7 @@ public class CatalogDAO extends DBContext {
                 "start_time", start.toString(), "end_time", end.toString(), "reason", reason, "status", status);
         String summary = "Bảo trì khoang " + bayRow.get("bay_name") + ": " + reason;
         if (id == 0) {
-            execute(c, "INSERT INTO bay_maintenance_schedules(bay_id,start_time,end_time,reason,status) VALUES(?,?,?,?,?)", bay, start, end, reason, status);
-            int createdId = lastInsertId(c);
+            int createdId = JobDAO.insertKey(c, "INSERT INTO bay_maintenance_schedules(bay_id,start_time,end_time,reason,status) VALUES(?,?,?,?,?)", bay, start, end, reason, status);
             auditLogService.recordSuccess(c, req, actor, "BAY", "BAY_MAINTENANCE_CREATE", "BAY_MAINTENANCE", createdId, summary, null, newMap);
         } else {
             execute(c, "UPDATE bay_maintenance_schedules SET bay_id=?,start_time=?,end_time=?,reason=?,status=? WHERE maintenance_id=?", bay, start, end, reason, status, id);
@@ -191,7 +184,7 @@ public class CatalogDAO extends DBContext {
         }
     }
     private void deleteMaintenance(Connection c, int id, User actor, HttpServletRequest req) throws SQLException {
-        Map<String,Object> old = require(c, "SELECT * FROM bay_maintenance_schedules WHERE maintenance_id=? FOR UPDATE", id);
+        Map<String,Object> old = require(c, "SELECT * FROM bay_maintenance_schedules WITH (UPDLOCK, HOLDLOCK) WHERE maintenance_id=?", id);
         execute(c, "DELETE FROM bay_maintenance_schedules WHERE maintenance_id=?", id);
         auditLogService.recordSuccess(c, req, actor, "BAY", "BAY_MAINTENANCE_DELETE", "BAY_MAINTENANCE", id,
                 "Xóa lịch bảo trì #" + id,
