@@ -15,61 +15,7 @@
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <!-- Auth Layout CSS -->
-    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=2.2" rel="stylesheet">
-    <!-- Fallback Inline Styles (bảo đảm độ tin cậy hiển thị ngay cả khi mạng chậm) -->
-    <style>
-        body.auth-body {
-            margin: 0;
-            padding: 0;
-            background-color: #FFFFFF;
-            font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
-            color: #0F172A;
-            overflow-x: hidden;
-        }
-        .auth-split-wrapper {
-            display: flex;
-            min-height: 100vh;
-            width: 100%;
-        }
-        .auth-col-showcase {
-            flex: 0 0 52%;
-            max-width: 52%;
-            background: linear-gradient(145deg, #0B1120 0%, #0F172A 50%, #1E3A8A 100%) !important;
-            color: #FFFFFF !important;
-            padding: 4rem 3.5rem;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            position: relative;
-            overflow: hidden;
-        }
-        .auth-col-form {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 3rem 2rem;
-            background-color: #FFFFFF !important;
-        }
-        @media (max-width: 991.98px) {
-            .auth-split-wrapper {
-                flex-direction: column;
-            }
-            .auth-col-showcase {
-                flex: 0 0 auto;
-                max-width: 100%;
-                padding: 2.5rem 1.75rem;
-            }
-            .auth-col-showcase .auth-features-list,
-            .auth-col-showcase .auth-showcase-footer {
-                display: none;
-            }
-            .auth-col-form {
-                flex: 1 0 auto;
-                padding: 2.5rem 1.5rem;
-            }
-        }
-    </style>
+    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=5" rel="stylesheet">
 </head>
 <body class="auth-body">
 
@@ -110,7 +56,7 @@
                     </div>
                     <div>
                         <div class="auth-feature-text-title text-white">Điều phối khoang & Kỹ thuật viên</div>
-                        <div class="auth-feature-text-sub text-white-50">Tối ưu 100% công suất vận hành xưởng dịch vụ</div>
+                        <div class="auth-feature-text-sub text-white-50">Theo dõi công suất và điều phối khoang dịch vụ</div>
                     </div>
                 </div>
 

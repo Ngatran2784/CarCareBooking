@@ -168,6 +168,7 @@ public class InvoicePaymentReviewReportTest {
         String uniqueRef = "REF-TEST-" + (System.currentTimeMillis() % 1000000);
 
         try (Connection conn = DBContext.getConnection()) {
+            Map<String, Object> bookingCountsBefore = reportDAO.getCustomerStatistics(5);
             // Tạo booking mẫu cho customer_id=1 (GOLD, user_id=5), vehicle_id=1
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO bookings (booking_code, customer_id, vehicle_id, booking_time, status, notes) VALUES (?, 1, 1, NOW(), 'IN_PROGRESS', 'JUnit test')",
@@ -179,6 +180,12 @@ public class InvoicePaymentReviewReportTest {
                     bookingId = rs.getInt(1);
                 }
             }
+
+            Map<String, Object> bookingCountsAfter = reportDAO.getCustomerStatistics(5);
+            assertEquals((int) bookingCountsBefore.get("myTotal") + 1, bookingCountsAfter.get("myTotal"));
+            assertEquals((int) bookingCountsBefore.get("myInProgress") + 1, bookingCountsAfter.get("myInProgress"));
+            assertEquals(bookingCountsBefore.get("myUpcoming"), bookingCountsAfter.get("myUpcoming"));
+            assertEquals(bookingCountsBefore.get("myCompleted"), bookingCountsAfter.get("myCompleted"));
 
             // Chốt giá booking_services = 200.000 (khác với base_price 150.000 của service 1 để kiểm chứng dùng GIÁ ĐÃ CHỐT)
             try (PreparedStatement ps = conn.prepareStatement(

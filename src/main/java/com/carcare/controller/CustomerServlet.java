@@ -5,6 +5,10 @@ import com.carcare.dal.VehicleDAO;
 import com.carcare.model.Customer;
 import com.carcare.model.User;
 import com.carcare.model.Vehicle;
+import com.carcare.service.AuditLogService;
+import com.carcare.util.CsrfUtil;
+import com.carcare.util.SecurityUtil;
+import com.carcare.util.ValidationUtil;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -14,43 +18,44 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Controller: CustomerServlet
- * Quản lý Hồ sơ khách hàng (US-03)
+ * Controller quản lý hồ sơ khách hàng (tự cập nhật hồ sơ cá nhân và tra cứu/cập nhật cho nhân sự).
  * URL Mapping: /customers
  */
 @WebServlet(name = "CustomerServlet", urlPatterns = {"/customers"})
 public class CustomerServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
-    private static final Pattern PHONE_PATTERN = Pattern.compile("^0\\d{9}$");
-    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[\\w-\\.]+@([\\w-]+\\.)+[\\w-]{2,4}$");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^0\\d{9,10}$");
+    private static final Pattern EMAIL_PATTERN = Pattern.compile("^[\\w-\\.]+@([\\w-]+\\.)+[\\w-]{2,6}$");
+    private static final java.util.Set<String> ALLOWED_MEMBERSHIPS = java.util.Set.of("STANDARD", "SILVER", "GOLD", "PLATINUM");
 
     private CustomerDAO customerDAO;
     private VehicleDAO vehicleDAO;
+    private AuditLogService auditLogService;
 
     @Override
     public void init() throws ServletException {
         this.customerDAO = new CustomerDAO();
         this.vehicleDAO = new VehicleDAO();
+        this.auditLogService = new AuditLogService();
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
         }
 
         String action = request.getParameter("action");
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
 
         // Khách hàng mặc định vào trang hồ sơ cá nhân
         if (!isStaff) {
@@ -73,7 +78,7 @@ public class CustomerServlet extends HttpServlet {
         } else if ("edit".equalsIgnoreCase(action)) {
             handleStaffEditForm(request, response);
         } else if ("delete".equalsIgnoreCase(action)) {
-            handleStaffDelete(request, response);
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Không hỗ trợ xóa bằng GET.");
         } else {
             response.sendRedirect(request.getContextPath() + "/customers?action=list");
         }
@@ -82,23 +87,27 @@ public class CustomerServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
         }
+        if (!CsrfUtil.validateToken(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Token bảo mật không hợp lệ.");
+            return;
+        }
 
         String action = request.getParameter("action");
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
 
         if ("updateProfile".equalsIgnoreCase(action)) {
             handleUpdateProfile(request, response, currentUser);
         } else if (isStaff && "save".equalsIgnoreCase(action)) {
-            handleStaffSave(request, response);
+            handleStaffSave(request, response, currentUser);
         } else if (isStaff && "update".equalsIgnoreCase(action)) {
-            handleStaffUpdate(request, response);
+            handleStaffUpdate(request, response, currentUser);
         } else if (isStaff && "delete".equalsIgnoreCase(action)) {
-            handleStaffDelete(request, response);
+            handleStaffDelete(request, response, currentUser);
         } else {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Hành động không hợp lệ.");
         }
@@ -110,19 +119,11 @@ public class CustomerServlet extends HttpServlet {
 
     private void handleCustomerProfile(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        Customer customer = customerDAO.findByUserId(currentUser.getUserId());
-        if (customer == null) {
-            // Tự động khởi tạo hồ sơ nếu người dùng chưa có bản ghi customers
-            customer = new Customer();
-            customer.setUserId(currentUser.getUserId());
-            customer.setFullName(currentUser.getFullName());
-            customer.setPhone(currentUser.getPhone());
-            customer.setEmail(currentUser.getEmail());
-            customer.setMembershipLevel("STANDARD");
-            int genId = customerDAO.insert(customer);
-            customer = customerDAO.findById(genId);
+        Customer customer = customerDAO.findOrCreateByUser(currentUser);
+        if (customer == null || customer.getCustomerId() <= 0) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Không thể tải hoặc khởi tạo hồ sơ khách hàng.");
+            return;
         }
-
         List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
 
         request.setAttribute("customer", customer);
@@ -157,7 +158,7 @@ public class CustomerServlet extends HttpServlet {
         }
 
         if (!PHONE_PATTERN.matcher(phone).matches()) {
-            errors.append("Số điện thoại không hợp lệ (phải gồm 10 chữ số, bắt đầu bằng số 0). ");
+            errors.append("Số điện thoại không hợp lệ (10–11 chữ số, bắt đầu bằng số 0). ");
         } else {
             // Kiểm tra trùng SĐT với khách hàng khác
             Customer existingWithPhone = customerDAO.findByPhone(phone);
@@ -166,8 +167,12 @@ public class CustomerServlet extends HttpServlet {
             }
         }
 
-        if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
-            errors.append("Định dạng email không hợp lệ. ");
+        if (!email.isEmpty()) {
+            if (!EMAIL_PATTERN.matcher(email).matches()) {
+                errors.append("Định dạng email không hợp lệ. ");
+            } else if (customerDAO.existsByEmail(email, customer.getCustomerId())) {
+                errors.append("Email này đã được sử dụng bởi khách hàng khác. ");
+            }
         }
 
         if (errors.length() > 0) {
@@ -185,8 +190,17 @@ public class CustomerServlet extends HttpServlet {
             return;
         }
 
+        Map<String, Object> oldProfile = AuditLogService.mapOf(
+                "fullName", customer.getFullName(),
+                "phone", customer.getPhone(),
+                "email", customer.getEmail(),
+                "address", customer.getAddress()
+        );
         boolean ok = customerDAO.updateProfile(customer.getCustomerId(), fullName, phone, email, address);
         if (ok) {
+            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "SELF_PROFILE_UPDATE", "CUSTOMER",
+                    customer.getCustomerId(), fullName + " (" + phone + ")", oldProfile,
+                    AuditLogService.mapOf("fullName", fullName, "phone", phone, "email", email, "address", address));
             // Cập nhật thông tin phiên đăng nhập
             currentUser.setFullName(fullName);
             currentUser.setPhone(phone);
@@ -195,7 +209,7 @@ public class CustomerServlet extends HttpServlet {
             if (session != null) {
                 session.setAttribute("currentUser", currentUser);
             }
-            response.sendRedirect(request.getContextPath() + "/customers?action=profile&msg=" + urlEncode("Cập nhật hồ sơ thành công!"));
+            response.sendRedirect(request.getContextPath() + "/customers?action=profile&msg=" + ValidationUtil.urlEncode("Cập nhật hồ sơ thành công!"));
         } else {
             request.setAttribute("customer", customer);
             request.setAttribute("isSelfProfile", true);
@@ -226,10 +240,10 @@ public class CustomerServlet extends HttpServlet {
 
     private void handleStaffDetail(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        int id = parseInt(request.getParameter("id"), 0);
+        int id = ValidationUtil.parseInt(request.getParameter("id"), 0);
         Customer customer = customerDAO.findById(id);
         if (customer == null) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + urlEncode("Khách hàng không tồn tại."));
+            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Khách hàng không tồn tại."));
             return;
         }
 
@@ -254,10 +268,10 @@ public class CustomerServlet extends HttpServlet {
 
     private void handleStaffEditForm(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        int id = parseInt(request.getParameter("id"), 0);
+        int id = ValidationUtil.parseInt(request.getParameter("id"), 0);
         Customer customer = customerDAO.findById(id);
         if (customer == null) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + urlEncode("Khách hàng không tồn tại."));
+            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Khách hàng không tồn tại."));
             return;
         }
 
@@ -270,53 +284,32 @@ public class CustomerServlet extends HttpServlet {
         request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
     }
 
-    private void handleStaffSave(HttpServletRequest request, HttpServletResponse response)
+    private void handleStaffSave(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        String fullName = request.getParameter("fullName");
-        String phone = request.getParameter("phone");
-        String email = request.getParameter("email");
-        String address = request.getParameter("address");
-        String membershipLevel = request.getParameter("membershipLevel");
-
-        fullName = fullName != null ? fullName.trim() : "";
-        phone = phone != null ? phone.trim() : "";
-        email = email != null ? email.trim() : "";
-        address = address != null ? address.trim() : "";
-        membershipLevel = membershipLevel != null ? membershipLevel.trim().toUpperCase() : "STANDARD";
-
-        Customer customer = new Customer();
-        customer.setFullName(fullName);
-        customer.setPhone(phone);
-        customer.setEmail(email);
-        customer.setAddress(address);
-        customer.setMembershipLevel(membershipLevel);
-
-        StringBuilder errors = new StringBuilder();
-        if (fullName.isEmpty() || fullName.length() < 2) {
-            errors.append("Họ tên không được để trống. ");
-        }
-        if (!PHONE_PATTERN.matcher(phone).matches()) {
-            errors.append("Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0). ");
-        } else if (customerDAO.existsByPhone(phone, null)) {
-            errors.append("Số điện thoại này đã được sử dụng. ");
-        }
-        if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
-            errors.append("Email không đúng định dạng. ");
-        }
-
-        if (errors.length() > 0) {
+        Customer customer = readCustomerForm(request);
+        String errors = validateCustomerForm(customer, null);
+        if (!errors.isEmpty()) {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "CUSTOMER", "CUSTOMER_CREATE", "CUSTOMER", null, customer.getFullName() + " (" + customer.getPhone() + ")", errors);
             request.setAttribute("customer", customer);
             request.setAttribute("isNew", true);
             request.setAttribute("isSelfProfile", false);
-            request.setAttribute("errorMessage", errors.toString());
+            request.setAttribute("errorMessage", errors);
             request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
             return;
         }
 
         int genId = customerDAO.insert(customer);
         if (genId > 0) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=detail&id=" + genId + "&msg=" + urlEncode("Thêm khách hàng thành công!"));
+            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "CUSTOMER_CREATE", "CUSTOMER",
+                    genId, customer.getFullName() + " (" + customer.getPhone() + ")", null,
+                    AuditLogService.mapOf("fullName", customer.getFullName(), "phone", customer.getPhone(),
+                            "email", customer.getEmail(), "address", customer.getAddress(),
+                            "membershipLevel", customer.getMembershipLevel()));
+            response.sendRedirect(request.getContextPath() + "/customers?action=detail&id=" + genId + "&msg=" + ValidationUtil.urlEncode("Thêm khách hàng thành công!"));
         } else {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "CUSTOMER", "CUSTOMER_CREATE", "CUSTOMER", null, customer.getFullName() + " (" + customer.getPhone() + ")", "Không thể thêm khách hàng.");
             request.setAttribute("customer", customer);
             request.setAttribute("isNew", true);
             request.setAttribute("isSelfProfile", false);
@@ -325,60 +318,53 @@ public class CustomerServlet extends HttpServlet {
         }
     }
 
-    private void handleStaffUpdate(HttpServletRequest request, HttpServletResponse response)
+    private void handleStaffUpdate(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        int customerId = parseInt(request.getParameter("customerId"), 0);
+        int customerId = ValidationUtil.parseInt(request.getParameter("customerId"), 0);
         Customer customer = customerDAO.findById(customerId);
         if (customer == null) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + urlEncode("Khách hàng không tồn tại."));
+            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Khách hàng không tồn tại."));
             return;
         }
+        Map<String, Object> oldSnapshot = AuditLogService.mapOf(
+                "fullName", customer.getFullName(),
+                "phone", customer.getPhone(),
+                "email", customer.getEmail(),
+                "address", customer.getAddress(),
+                "membershipLevel", customer.getMembershipLevel()
+        );
 
-        String fullName = request.getParameter("fullName");
-        String phone = request.getParameter("phone");
-        String email = request.getParameter("email");
-        String address = request.getParameter("address");
-        String membershipLevel = request.getParameter("membershipLevel");
+        Customer form = readCustomerForm(request);
+        customer.setFullName(form.getFullName());
+        customer.setPhone(form.getPhone());
+        customer.setEmail(form.getEmail());
+        customer.setAddress(form.getAddress());
+        customer.setMembershipLevel(form.getMembershipLevel());
 
-        fullName = fullName != null ? fullName.trim() : "";
-        phone = phone != null ? phone.trim() : "";
-        email = email != null ? email.trim() : "";
-        address = address != null ? address.trim() : "";
-        membershipLevel = membershipLevel != null ? membershipLevel.trim().toUpperCase() : "STANDARD";
-
-        customer.setFullName(fullName);
-        customer.setPhone(phone);
-        customer.setEmail(email);
-        customer.setAddress(address);
-        customer.setMembershipLevel(membershipLevel);
-
-        StringBuilder errors = new StringBuilder();
-        if (fullName.isEmpty() || fullName.length() < 2) {
-            errors.append("Họ tên không được để trống. ");
-        }
-        if (!PHONE_PATTERN.matcher(phone).matches()) {
-            errors.append("Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0). ");
-        } else if (customerDAO.existsByPhone(phone, customerId)) {
-            errors.append("Số điện thoại này đã được sử dụng bởi khách hàng khác. ");
-        }
-        if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
-            errors.append("Email không đúng định dạng. ");
-        }
-
-        if (errors.length() > 0) {
+        String errors = validateCustomerForm(customer, customerId);
+        if (!errors.isEmpty()) {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "CUSTOMER", "CUSTOMER_UPDATE", "CUSTOMER", customerId, customer.getFullName() + " (" + customer.getPhone() + ")", errors);
             List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
             request.setAttribute("customer", customer);
             request.setAttribute("vehicles", vehicles);
             request.setAttribute("isSelfProfile", false);
-            request.setAttribute("errorMessage", errors.toString());
+            request.setAttribute("errorMessage", errors);
             request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
             return;
         }
 
         boolean ok = customerDAO.update(customer);
         if (ok) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=detail&id=" + customerId + "&msg=" + urlEncode("Cập nhật thông tin khách hàng thành công!"));
+            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "CUSTOMER_UPDATE", "CUSTOMER",
+                    customerId, customer.getFullName() + " (" + customer.getPhone() + ")", oldSnapshot,
+                    AuditLogService.mapOf("fullName", customer.getFullName(), "phone", customer.getPhone(),
+                            "email", customer.getEmail(), "address", customer.getAddress(),
+                            "membershipLevel", customer.getMembershipLevel()));
+            response.sendRedirect(request.getContextPath() + "/customers?action=detail&id=" + customerId + "&msg=" + ValidationUtil.urlEncode("Cập nhật thông tin khách hàng thành công!"));
         } else {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "CUSTOMER", "CUSTOMER_UPDATE", "CUSTOMER", customerId, customer.getFullName() + " (" + customer.getPhone() + ")", "Không thể cập nhật khách hàng.");
             List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
             request.setAttribute("customer", customer);
             request.setAttribute("vehicles", vehicles);
@@ -388,42 +374,57 @@ public class CustomerServlet extends HttpServlet {
         }
     }
 
-    private void handleStaffDelete(HttpServletRequest request, HttpServletResponse response)
+    private void handleStaffDelete(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        int id = parseInt(request.getParameter("id"), 0);
+        int id = ValidationUtil.parseInt(request.getParameter("id"), 0);
+        Customer target = customerDAO.findById(id);
+        Map<String, Object> oldSnapshot = target != null ? AuditLogService.mapOf(
+                "fullName", target.getFullName(), "phone", target.getPhone(), "email", target.getEmail(),
+                "membershipLevel", target.getMembershipLevel()) : null;
+        String summary = target != null ? target.getFullName() + " (" + target.getPhone() + ")" : "Customer #" + id;
         boolean ok = customerDAO.delete(id);
         if (ok) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&msg=" + urlEncode("Đã xóa khách hàng thành công."));
+            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "CUSTOMER_DELETE", "CUSTOMER",
+                    id, summary, oldSnapshot, null);
+            response.sendRedirect(request.getContextPath() + "/customers?action=list&msg=" + ValidationUtil.urlEncode("Đã xóa khách hàng thành công."));
         } else {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + urlEncode("Không thể xóa khách hàng này do đã phát sinh xe hoặc giao dịch liên quan."));
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "CUSTOMER", "CUSTOMER_DELETE", "CUSTOMER", id, summary, "Không thể xóa khách hàng do có dữ liệu liên quan.");
+            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Không thể xóa khách hàng này do đã phát sinh xe hoặc giao dịch liên quan."));
         }
     }
 
-    // ==========================================
-    // TIỆN ÍCH TRỢ GIÚP (HELPERS)
-    // ==========================================
-
-    private User getCurrentUser(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        return session != null ? (User) session.getAttribute("currentUser") : null;
+    private Customer readCustomerForm(HttpServletRequest request) {
+        Customer c = new Customer();
+        c.setFullName(ValidationUtil.trim(request.getParameter("fullName")));
+        c.setPhone(ValidationUtil.trim(request.getParameter("phone")));
+        c.setEmail(ValidationUtil.trim(request.getParameter("email")));
+        c.setAddress(ValidationUtil.trim(request.getParameter("address")));
+        String level = ValidationUtil.trim(request.getParameter("membershipLevel")).toUpperCase();
+        c.setMembershipLevel(level.isEmpty() ? "STANDARD" : level);
+        return c;
     }
 
-    private boolean isStaffUser(User user) {
-        if (user == null) return false;
-        return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST");
-    }
-
-    private int parseInt(String val, int defaultVal) {
-        if (val == null || val.isBlank()) return defaultVal;
-        try {
-            return Integer.parseInt(val.trim());
-        } catch (NumberFormatException e) {
-            return defaultVal;
+    private String validateCustomerForm(Customer c, Integer excludeId) {
+        StringBuilder errors = new StringBuilder();
+        if (c.getFullName().isEmpty() || c.getFullName().length() < 2) {
+            errors.append("Họ tên không được để trống. ");
         }
-    }
-
-    private String urlEncode(String text) {
-        if (text == null) return "";
-        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+        if (!PHONE_PATTERN.matcher(c.getPhone()).matches()) {
+            errors.append("Số điện thoại không hợp lệ (10–11 số, bắt đầu bằng 0). ");
+        } else if (customerDAO.existsByPhone(c.getPhone(), excludeId)) {
+            errors.append(excludeId == null ? "Số điện thoại này đã được sử dụng. " : "Số điện thoại này đã được sử dụng bởi khách hàng khác. ");
+        }
+        if (!c.getEmail().isEmpty()) {
+            if (!EMAIL_PATTERN.matcher(c.getEmail()).matches()) {
+                errors.append("Email không đúng định dạng. ");
+            } else if (customerDAO.existsByEmail(c.getEmail(), excludeId)) {
+                errors.append("Email này đã được sử dụng bởi khách hàng khác. ");
+            }
+        }
+        if (!ALLOWED_MEMBERSHIPS.contains(c.getMembershipLevel())) {
+            errors.append("Hạng thành viên không hợp lệ (chỉ chấp nhận STANDARD, SILVER, GOLD, PLATINUM). ");
+        }
+        return errors.toString().trim();
     }
 }

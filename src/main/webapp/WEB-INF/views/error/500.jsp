@@ -4,7 +4,7 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
+<main id="main-content" class="content-wrapper">
     <div class="container-fluid py-5 text-center">
         <div class="card p-5 mx-auto border-0 shadow-sm" style="max-width: 580px;">
             <div class="mb-4">
@@ -12,7 +12,7 @@
                     <i class="bi bi-exclamation-triangle-fill display-5"></i>
                 </div>
             </div>
-            <h3 class="fw-bold text-dark mb-2">500 - Sự cố máy chủ xử lý</h3>
+            <h1 class="page-title fw-bold text-dark mb-2">500 - Sự cố máy chủ xử lý</h1>
             <p class="text-muted mb-4" style="font-size: 0.95rem;">
                 Hệ thống gặp lỗi không mong muốn trong quá trình thực thi yêu cầu. Đội ngũ kỹ thuật đã được thông báo để kiểm tra và khắc phục.
             </p>

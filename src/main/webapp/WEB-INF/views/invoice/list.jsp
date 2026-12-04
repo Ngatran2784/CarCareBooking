@@ -5,18 +5,18 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid ${isCustomer ? 'px-md-4 py-3' : ''}">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container py-3' : 'container-fluid'}">
         <!-- Tiêu đề trang & Tác vụ -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
-                <h3 class="fw-bold mb-1">
+                <h1 class="page-title fw-bold mb-1">
                     <i class="bi bi-receipt text-primary me-2"></i>
                     <c:choose>
                         <c:when test="${canManageInvoices}">Quản lý Hóa đơn, Thanh toán &amp; Bàn giao xe</c:when>
                         <c:otherwise>Hóa đơn dịch vụ của tôi</c:otherwise>
                     </c:choose>
-                </h3>
+                </h1>
                 <p class="text-muted small mb-0">
                     <c:choose>
                         <c:when test="${canManageInvoices}">Lập hóa đơn sau kiểm định QC, thu tiền thanh toán, in phiếu và xác nhận bàn giao xe</c:when>
@@ -53,7 +53,7 @@
         </c:if>
 
         <!-- Thẻ tổng hợp nhanh -->
-        <div class="row g-3 mb-4">
+        <div class="row g-4 mb-4">
             <div class="col-sm-6 col-xl-3">
                 <div class="stat-card">
                     <div class="d-flex justify-content-between align-items-center">
@@ -118,7 +118,7 @@
                 <c:choose>
                     <c:when test="${not empty eligibleBookings}">
                         <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0">
+                            <table class="table table-hover align-middle mb-0" data-paginate="10">
                                 <thead>
                                     <tr>
                                         <th>Mã lịch hẹn</th>
@@ -139,7 +139,7 @@
                                             </td>
                                             <td>
                                                 <div class="fw-semibold text-dark"><c:out value="${eb.customerName}" /></div>
-                                                <small class="text-muted"><c:out value="${eb.customerPhone}" /> &middot; Hạng <c:out value="${eb.membershipLevel}" /></small>
+                                                <small class="text-muted"><c:out value="${eb.customerPhone}" /> &middot; Hạng <c:out value="${membershipLabels[eb.membershipLevel]}" default="—" /></small>
                                             </td>
                                             <td>
                                                 <span class="badge badge-subtle-secondary font-monospace"><c:out value="${eb.licensePlate}" /></span>
@@ -191,10 +191,10 @@
                 <span class="fw-bold text-dark"><i class="bi bi-cash-stack me-2 text-primary"></i>Danh sách chứng từ hóa đơn</span>
                 <form method="get" action="${ctx}/invoices" class="d-flex flex-wrap gap-2">
                     <c:if test="${canManageInvoices}">
-                        <input type="text" name="keyword" value="${keyword}" class="form-control form-control-sm"
+                        <input type="text" name="keyword" value="<c:out value='${keyword}' />" class="form-control form-control-sm"
                                placeholder="Mã HĐ, mã lịch, tên khách, biển số..." style="width: 240px;">
                     </c:if>
-                    <select name="status" class="form-select form-select-sm" style="width: 170px;">
+                    <select name="status" class="form-select form-select-sm" style="min-width: 195px; width: auto;">
                         <option value="ALL" ${selectedStatus == 'ALL' ? 'selected' : ''}>Tất cả trạng thái</option>
                         <option value="UNPAID" ${selectedStatus == 'UNPAID' ? 'selected' : ''}>Chưa thanh toán</option>
                         <option value="PARTIALLY_PAID" ${selectedStatus == 'PARTIALLY_PAID' ? 'selected' : ''}>Thanh toán một phần</option>
@@ -208,7 +208,7 @@
                 </form>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0" data-paginate="10">
                     <thead>
                         <tr>
                             <th>Mã hóa đơn</th>
@@ -243,7 +243,7 @@
                                         </td>
                                         <td>
                                             <div class="fw-semibold text-dark"><c:out value="${inv.customerName}" /></div>
-                                            <small class="text-muted">Hạng <c:out value="${inv.membershipLevel}" /></small>
+                                            <small class="text-muted">Hạng <c:out value="${membershipLabels[inv.membershipLevel]}" default="—" /></small>
                                         </td>
                                         <td>
                                             <span class="badge badge-subtle-secondary font-monospace"><c:out value="${inv.licensePlate}" /></span>
@@ -292,7 +292,7 @@
                                             <a href="${ctx}/invoices?action=detail&id=${inv.invoiceId}" class="btn btn-outline-primary btn-sm" title="Xem chi tiết">
                                                 <i class="bi bi-eye"></i> Chi tiết
                                             </a>
-                                            <a href="${ctx}/invoices?action=print&id=${inv.invoiceId}" class="btn btn-outline-secondary btn-sm" title="In hóa đơn">
+                                            <a href="${ctx}/invoices?action=print&id=${inv.invoiceId}" class="btn btn-outline-secondary btn-sm" title="In hóa đơn" aria-label="In hóa đơn">
                                                 <i class="bi bi-printer"></i>
                                             </a>
                                         </td>

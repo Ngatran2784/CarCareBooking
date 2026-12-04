@@ -13,17 +13,17 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="${pageContext.request.contextPath}/assets/css/style.css?v=2.2" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=2.2" rel="stylesheet">
+    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=5" rel="stylesheet">
 </head>
-<body class="auth-page" style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%) !important; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem;">
+<body class="auth-page">
 
-<div class="card shadow-lg border-0" style="max-width: 460px; width: 100%; border-radius: 16px; overflow: hidden; background: #FFFFFF;">
+<main class="card auth-recovery-card">
     <div class="p-4 text-center border-bottom bg-light">
         <div class="d-inline-flex align-items-center justify-content-center brand-icon-wrapper mb-2" style="width: 48px; height: 48px; border-radius: 12px; background: #2563EB; color: #FFFFFF;">
             <i class="bi bi-shield-lock-fill fs-4"></i>
         </div>
         <h4 class="fw-bold mb-1 text-dark">Khôi phục mật khẩu</h4>
-        <p class="text-muted small mb-0">Hệ thống CarCareBooking sẽ tạo liên kết khôi phục an toàn</p>
+        <p class="text-muted small mb-0">Nhập email đã dùng để đăng ký tài khoản.</p>
     </div>
 
     <div class="p-4">
@@ -39,12 +39,12 @@
                 <div class="alert alert-success d-flex align-items-start py-3 px-3 mb-3 rounded-3" role="alert">
                     <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0 text-success"></i>
                     <div class="small">
-                        Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu đã được tạo. Vui lòng kiểm tra hộp thư.
+                        Yêu cầu đặt lại mật khẩu đã được xử lý.
                     </div>
                 </div>
                 <c:if test="${not empty resetLink}">
                     <div class="p-3 bg-light rounded border mb-3 small">
-                        <span class="text-muted d-block mb-1"><i class="bi bi-terminal me-1"></i>Liên kết trực tiếp:</span>
+                        <span class="text-muted d-block mb-1"><i class="bi bi-terminal me-1"></i>Liên kết đặt lại mật khẩu</span>
                         <a href="<c:out value='${resetLink}' />" class="text-break fw-semibold"><c:out value="${resetLink}" /></a>
                     </div>
                 </c:if>
@@ -59,7 +59,6 @@
                             <input type="email" class="form-control" id="email" name="email"
                                    placeholder="email@example.com" maxlength="100" required autofocus>
                         </div>
-                        <div class="form-text small">Hệ thống sẽ gửi mã xác thực tới email này.</div>
                     </div>
                     <div class="d-grid mt-4">
                         <button type="submit" class="btn btn-primary py-2 fw-semibold" style="height: 46px; background-color: #2563EB;">
@@ -76,7 +75,7 @@
             </a>
         </div>
     </div>
-</div>
+</main>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>

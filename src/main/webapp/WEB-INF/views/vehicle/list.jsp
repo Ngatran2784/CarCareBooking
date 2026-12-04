@@ -4,12 +4,12 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper workspace-page">
-    <div class="container-fluid">
-        <div class="page-eyebrow">Garage của bạn</div>
+<main id="main-content" class="content-wrapper workspace-page">
+    <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'}">
+        <div class="page-eyebrow">${isCustomerView ? 'Phương tiện cá nhân' : 'Quản lý phương tiện'}</div>
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
-                <h3 class="fw-bold mb-1">
+                <h1 class="page-title fw-bold mb-1">
                     <c:choose>
                         <c:when test="${isCustomerView}">
                             <i class="bi bi-truck-front text-primary me-2"></i>Danh sách xe của tôi
@@ -18,7 +18,7 @@
                             <i class="bi bi-car-front-fill text-primary me-2"></i>Quản lý phương tiện xe khách hàng
                         </c:otherwise>
                     </c:choose>
-                </h3>
+                </h1>
                 <p class="text-muted small mb-0">
                     <c:choose>
                         <c:when test="${isCustomerView}">
@@ -30,15 +30,18 @@
                     </c:choose>
                 </p>
             </div>
-            <div class="d-flex flex-wrap gap-2"><a href="${pageContext.request.contextPath}/bookings?action=create" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Chọn xe chăm sóc</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="${pageContext.request.contextPath}/bookings?action=create" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-calendar2-plus"></i>Đặt lịch chăm sóc
+                </a>
                 <a href="${pageContext.request.contextPath}/vehicles?action=add${filterCustomerId > 0 ? '&customerId=' : ''}${filterCustomerId > 0 ? filterCustomerId : ''}"
                    class="btn btn-primary btn-sm px-3">
-                    <i class="bi bi-plus-circle-fill me-1"></i> Thêm xe mới
+                    <i class="bi bi-plus-circle-fill"></i>Thêm xe mới
                 </a>
                 <c:choose>
                     <c:when test="${isCustomerView}">
                         <a href="${pageContext.request.contextPath}/home" class="btn btn-outline-secondary btn-sm">
-                            <i class="bi bi-arrow-left"></i> Dashboard
+                            <i class="bi bi-arrow-left"></i> Bảng điều khiển
                         </a>
                     </c:when>
                     <c:otherwise>
@@ -54,13 +57,13 @@
         <c:if test="${not empty param.msg}">
             <div class="alert alert-success alert-dismissible fade show" role="alert">
                 <i class="bi bi-check-circle-fill me-2"></i><c:out value="${param.msg}" />
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
         </c:if>
         <c:if test="${not empty param.error}">
             <div class="alert alert-danger alert-dismissible fade show" role="alert">
                 <i class="bi bi-exclamation-triangle-fill me-2"></i><c:out value="${param.error}" />
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
         </c:if>
 
@@ -85,7 +88,7 @@
                                 <i class="bi bi-search me-1"></i> Tra cứu xe
                             </button>
                             <c:if test="${not empty keyword || filterCustomerId > 0}">
-                                <a href="${pageContext.request.contextPath}/vehicles" class="btn btn-outline-secondary" title="Xóa bộ lọc">
+                                <a href="${pageContext.request.contextPath}/vehicles" class="btn btn-outline-secondary" title="Xóa bộ lọc" aria-label="Xóa bộ lọc">
                                     <i class="bi bi-x-lg"></i>
                                 </a>
                             </c:if>
@@ -117,7 +120,7 @@
                 </c:if>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table class="table table-hover align-middle mb-0" data-paginate="10">
                     <thead class="table-light">
                         <tr>
                             <th scope="col" style="width: 130px;">Biển số</th>
@@ -146,7 +149,7 @@
                                         </td>
                                         <td class="text-center">
                                             <span class="badge ${v.typeBadgeClass} px-2 py-1">
-                                                <c:out value="${v.vehicleType}" />
+                                                <c:out value="${displayLabels[v.vehicleType]}" default="—" />
                                             </span>
                                         </td>
                                         <td class="text-center">
@@ -162,16 +165,20 @@
                                             </td>
                                         </c:if>
                                         <td class="text-end">
-                                            <div class="btn-group btn-group-sm">
-                                                <a href="${pageContext.request.contextPath}/vehicles?action=edit&id=${v.vehicleId}"
-                                                   class="btn btn-outline-secondary" title="Sửa thông tin xe">
+                                            <div class="table-actions">
+                                                <a href="${pageContext.request.contextPath}/vehicles?action=edit&amp;id=${v.vehicleId}"
+                                                   class="btn btn-outline-secondary" title="Sửa thông tin xe" aria-label="Sửa thông tin xe">
                                                     <i class="bi bi-pencil"></i>
                                                 </a>
-                                                <a href="${pageContext.request.contextPath}/vehicles?action=delete&id=${v.vehicleId}"
-                                                   class="btn btn-outline-danger" title="Xóa xe"
-                                                   onclick="return confirm('Bạn có chắc chắn muốn xóa phương tiện [${v.licensePlate}]?');">
-                                                    <i class="bi bi-trash"></i>
-                                                </a>
+                                                <form method="post" action="${pageContext.request.contextPath}/vehicles" class="d-inline"
+                                                      data-confirm="Bạn có chắc chắn muốn xóa phương tiện này?" data-confirm-subject="<c:out value='${v.licensePlate}' />">
+                                                    <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
+                                                    <input type="hidden" name="action" value="delete" />
+                                                    <input type="hidden" name="id" value="${v.vehicleId}" />
+                                                    <button type="submit" class="btn btn-outline-danger btn-sm" title="Xóa xe" aria-label="Xóa xe">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </form>
                                             </div>
                                         </td>
                                     </tr>

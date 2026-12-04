@@ -197,7 +197,7 @@ public class InvoiceService {
         } catch (SQLException e) {
             DBContext.rollback(conn);
             System.err.println("[InvoiceService] Loi createInvoiceForBooking: " + e.getMessage());
-            return ServiceResult.fail("Lỗi hệ thống khi lập hóa đơn: " + e.getMessage());
+            return ServiceResult.fail("Không thể lập hóa đơn do lỗi hệ thống. Vui lòng thử lại sau.");
         } finally {
             DBContext.close(conn);
         }

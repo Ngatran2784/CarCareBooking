@@ -2,6 +2,8 @@
 
 Tài liệu này ghi nhận các sự cố kỹ thuật phát hiện trong quá trình kiểm thử, rà soát mã nguồn và chuẩn hóa cơ sở dữ liệu của hệ thống CarCareBooking, kèm theo phân tích nguyên nhân gốc rễ (Root Cause), giải pháp khắc phục và kết quả kiểm tra xác minh.
 
+Tên tệp và migration trong các mục lịch sử tương ứng với phiên bản lúc phát hiện. Dùng [hướng dẫn cơ sở dữ liệu hiện tại](../database/README.md) để cài đặt hoặc nâng cấp.
+
 ---
 
 ## Bảng Tổng hợp Danh sách Sự cố (Defect Tracking Matrix)

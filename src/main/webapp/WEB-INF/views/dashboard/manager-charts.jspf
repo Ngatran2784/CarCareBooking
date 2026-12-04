@@ -1,0 +1,47 @@
+<%@ page pageEncoding="UTF-8" %>
+<div class="row g-4 mb-4">
+    <section class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header"><h2 class="h6 mb-0">Doanh thu 7 ngày gần đây</h2></div>
+            <div class="card-body dashboard-bars">
+                <c:set var="peakRevenue" value="${1}" />
+                <c:forEach var="day" items="${dailyRevenue}">
+                    <c:if test="${day.revenue > peakRevenue}">
+                        <c:set var="peakRevenue" value="${day.revenue}" />
+                    </c:if>
+                </c:forEach>
+                <c:forEach var="day" items="${dailyRevenue}" varStatus="index">
+                    <div>
+                        <label for="daily-revenue-${index.index}">
+                            <c:out value="${day.dateLabel}" />
+                            <strong><fmt:formatNumber value="${day.revenue}" pattern="#,##0" /> đ</strong>
+                        </label>
+                        <meter id="daily-revenue-${index.index}" min="0" max="${peakRevenue}" value="${day.revenue}"></meter>
+                    </div>
+                </c:forEach>
+                <c:if test="${empty dailyRevenue}"><p class="mb-0 text-muted">Chưa có khoản thanh toán trong 7 ngày gần đây.</p></c:if>
+            </div>
+        </div>
+    </section>
+    <section class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header"><h2 class="h6 mb-0">Hiệu suất kỹ thuật viên trong 7 ngày</h2></div>
+            <div class="card-body dashboard-bars">
+                <c:set var="hasAssignments" value="${false}" />
+                <c:forEach var="person" items="${technicianPerformance}">
+                    <c:if test="${person.assignedCount > 0}">
+                        <c:set var="hasAssignments" value="${true}" />
+                        <div>
+                            <label for="tech-rate-${person.staffId}">
+                                <c:out value="${person.fullName}" />
+                                <strong>${person.completedCount}/${person.assignedCount} hoàn tất</strong>
+                            </label>
+                            <meter id="tech-rate-${person.staffId}" min="0" max="${person.assignedCount}" value="${person.completedCount}"></meter>
+                        </div>
+                    </c:if>
+                </c:forEach>
+                <c:if test="${!hasAssignments}"><p class="mb-0 text-muted">Chưa có công việc được phân công trong 7 ngày gần đây.</p></c:if>
+            </div>
+        </div>
+    </section>
+</div>

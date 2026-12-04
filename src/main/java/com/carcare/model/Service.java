@@ -12,6 +12,7 @@ public class Service implements Serializable {
     private String description;
     private BigDecimal basePrice;
     private int estimatedDurationMinutes;
+    private String bayType = "WASHING";
     private String status;
     private LocalDateTime createdAt;
 
@@ -39,6 +40,9 @@ public class Service implements Serializable {
 
     public int getEstimatedDurationMinutes() { return estimatedDurationMinutes; }
     public void setEstimatedDurationMinutes(int estimatedDurationMinutes) { this.estimatedDurationMinutes = estimatedDurationMinutes; }
+
+    public String getBayType() { return bayType != null ? bayType : "WASHING"; }
+    public void setBayType(String bayType) { this.bayType = (bayType == null || bayType.isBlank()) ? "WASHING" : bayType; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

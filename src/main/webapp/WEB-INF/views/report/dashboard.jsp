@@ -5,12 +5,12 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
+<main id="main-content" class="content-wrapper">
     <div class="container-fluid">
         <!-- Tiêu đề trang -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-graph-up-arrow text-primary me-2"></i>Báo cáo Thống kê &amp; Hiệu suất Xưởng</h3>
+                <h1 class="page-title fw-bold mb-1"><i class="bi bi-graph-up-arrow text-primary me-2"></i>Báo cáo Thống kê &amp; Hiệu suất Xưởng</h1>
                 <p class="text-muted small mb-0">Số liệu thực tế theo khoảng thời gian: doanh thu, sản lượng dịch vụ, công suất khoang và năng suất kỹ thuật viên</p>
             </div>
             <div class="d-flex gap-2">
@@ -51,7 +51,7 @@
         </div>
 
         <!-- 4 Thẻ chỉ số KPI dữ liệu thực -->
-        <div class="row g-3 mb-4">
+        <div class="row g-4 mb-4">
             <div class="col-sm-6 col-xl-3">
                 <div class="stat-card stat-success">
                     <div class="d-flex justify-content-between align-items-center">
@@ -145,7 +145,16 @@
                                 <div class="mt-3 small">
                                     <c:forEach var="m" items="${revenueByMethod}">
                                         <div class="d-flex justify-content-between py-1 border-bottom">
-                                            <span class="fw-semibold"><c:out value="${m.method}" /> (${m.txCount} GD)</span>
+                                            <span class="fw-semibold">
+                                                <c:choose>
+                                                    <c:when test="${m.method == 'CASH'}">Tiền mặt</c:when>
+                                                    <c:when test="${m.method == 'BANK_TRANSFER'}">Chuyển khoản</c:when>
+                                                    <c:when test="${m.method == 'CREDIT_CARD'}">Thẻ ngân hàng</c:when>
+                                                    <c:when test="${m.method == 'E_WALLET'}">Ví điện tử</c:when>
+                                                    <c:otherwise><c:out value="${m.method}" /></c:otherwise>
+                                                </c:choose>
+                                                (${m.txCount} GD)
+                                            </span>
                                             <span class="fw-bold text-primary">${FormatUtil.formatCurrency(m.totalAmount)}</span>
                                         </div>
                                     </c:forEach>
@@ -246,7 +255,14 @@
                                         <tr>
                                             <td>
                                                 <div class="fw-semibold small"><c:out value="${bay.bayName}" /></div>
-                                                <span class="text-muted" style="font-size: 0.72rem;"><c:out value="${bay.bayType}" /></span>
+                                                <span class="text-muted" style="font-size: 0.72rem;">
+                                                    <c:choose>
+                                                        <c:when test="${bay.bayType == 'WASHING'}">Khoang rửa xe</c:when>
+                                                        <c:when test="${bay.bayType == 'DETAILING'}">Khoang chăm sóc sơn</c:when>
+                                                        <c:when test="${bay.bayType == 'MECHANICAL'}">Cầu nâng kỹ thuật</c:when>
+                                                        <c:otherwise><c:out value="${displayLabels[bay.bayType]}" default="—" /></c:otherwise>
+                                                    </c:choose>
+                                                </span>
                                             </td>
                                             <td class="text-center">${bay.assignmentCount}</td>
                                             <td class="text-center text-success fw-semibold">${bay.completedCount}</td>
@@ -356,7 +372,14 @@
     // 2. Biểu đồ phương thức thanh toán
     const methodCanvas = document.getElementById('methodChart');
     if (methodCanvas) {
-        const methodLabels = [<c:forEach var="m" items="${revenueByMethod}" varStatus="st">'${m.method}'${!st.last ? ',' : ''}</c:forEach>];
+        const methodNameMap = {
+            'CASH': 'Tiền mặt',
+            'BANK_TRANSFER': 'Chuyển khoản',
+            'CREDIT_CARD': 'Thẻ ngân hàng',
+            'E_WALLET': 'Ví điện tử'
+        };
+        const rawMethodLabels = [<c:forEach var="m" items="${revenueByMethod}" varStatus="st">'${m.method}'${!st.last ? ',' : ''}</c:forEach>];
+        const methodLabels = rawMethodLabels.map(k => methodNameMap[k] || k);
         const methodValues = [<c:forEach var="m" items="${revenueByMethod}" varStatus="st">${m.totalAmount}${!st.last ? ',' : ''}</c:forEach>];
         new Chart(methodCanvas, {
             type: 'doughnut',

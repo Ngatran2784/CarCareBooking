@@ -5,7 +5,6 @@
 
 :root {
     --auth-navy: #0F172A;
-    --auth-navy-gradient: linear-gradient(145deg, #0B1120 0%, #0F172A 50%, #1E3A8A 100%);
     --auth-primary: #2563EB;
     --auth-primary-hover: #1D4ED8;
     --auth-text-dark: #0F172A;
@@ -35,7 +34,7 @@ html, body.auth-body {
 .auth-col-showcase {
     flex: 0 0 52%;
     max-width: 52%;
-    background: var(--auth-navy-gradient);
+    background: #111827;
     color: #FFFFFF;
     padding: 4rem 3.5rem;
     display: flex;
@@ -43,18 +42,6 @@ html, body.auth-body {
     justify-content: space-between;
     position: relative;
     overflow: hidden;
-}
-
-.auth-col-showcase::after {
-    content: "";
-    position: absolute;
-    right: -100px;
-    bottom: -100px;
-    width: 420px;
-    height: 420px;
-    background: radial-gradient(circle, rgba(37, 99, 235, 0.25) 0%, rgba(15, 23, 42, 0) 70%);
-    border-radius: 50%;
-    pointer-events: none;
 }
 
 .auth-brand-logo {
@@ -67,7 +54,7 @@ html, body.auth-body {
 .auth-logo-badge {
     width: 44px;
     height: 44px;
-    background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+    background: var(--auth-primary);
     border-radius: 10px;
     display: inline-flex;
     align-items: center;
@@ -223,13 +210,17 @@ html, body.auth-body {
     color: #94A3B8;
 }
 
+.auth-input {
+    padding-left: 2.75rem !important;
+}
+
 .auth-input-icon {
     position: absolute;
-    left: 1rem;
+    left: 0.9rem;
     top: 50%;
     transform: translateY(-50%);
     color: #94A3B8;
-    font-size: 1.1rem;
+    font-size: 1.05rem;
     pointer-events: none;
     z-index: 5;
 }
@@ -284,6 +275,11 @@ html, body.auth-body {
     text-decoration: underline;
 }
 
+.auth-register-container {
+    width: 100%;
+    max-width: 520px;
+}
+
 /* RESPONSIVE CHO TABLET & ĐIỆN THOẠI */
 @media (max-width: 991.98px) {
     .auth-split-wrapper {
@@ -310,5 +306,32 @@ html, body.auth-body {
     .auth-col-form {
         flex: 1 0 auto;
         padding: 2.5rem 1.5rem;
+    }
+}
+
+.auth-page {
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+    background: #f1f5f9;
+}
+
+.auth-recovery-card {
+    width: min(100%, 460px);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+}
+
+@media (min-width: 768px) {
+    .auth-col-form { background: #f1f5f9; }
+    .auth-form-container {
+        max-width: 490px;
+        background: #fff;
+        border: 1px solid var(--auth-border);
+        border-radius: 16px;
+        padding: clamp(24px, 3vw, 40px);
+        box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
     }
 }

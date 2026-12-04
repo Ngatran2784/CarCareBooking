@@ -475,31 +475,37 @@ public class InvoiceDAO extends DBContext {
                 }
             }
 
-            // 3. Cập nhật assignments -> COMPLETED và giải phóng khoang nếu đang OCCUPIED
-            if (assignmentId != null && assignmentId > 0) {
-                Integer bayId = null;
-                try (PreparedStatement stmt = conn.prepareStatement(
-                        "SELECT bay_id FROM assignments WHERE assignment_id = ?")) {
-                    stmt.setInt(1, assignmentId);
-                    try (ResultSet rs = stmt.executeQuery()) {
-                        if (rs.next()) {
-                            bayId = rs.getInt("bay_id");
-                        }
-                    }
-                }
-                try (PreparedStatement stmt = conn.prepareStatement(
-                        "UPDATE assignments SET status = 'COMPLETED', actual_end_time = COALESCE(actual_end_time, NOW()) " +
-                        "WHERE assignment_id = ? AND status IN ('ASSIGNED', 'IN_PROGRESS')")) {
-                    stmt.setInt(1, assignmentId);
-                    stmt.executeUpdate();
-                }
-                if (bayId != null) {
-                    try (PreparedStatement stmt = conn.prepareStatement(
-                            "UPDATE service_bays SET status = 'AVAILABLE' WHERE bay_id = ? AND status = 'OCCUPIED'")) {
-                        stmt.setInt(1, bayId);
-                        stmt.executeUpdate();
-                    }
-                }
+            // 3. Cập nhật tất cả assignments liên quan -> COMPLETED (nếu đã thực hiện) hoặc REASSIGNED (nếu chưa từng thực hiện) và giải phóng khoang
+            try (PreparedStatement stmt = conn.prepareStatement(
+                    "UPDATE assignments a " +
+                    "JOIN service_bays sb ON sb.bay_id = a.bay_id " +
+                    "SET a.status = CASE " +
+                    "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
+                    "        SELECT 1 FROM job_card_services jcs " +
+                    "        JOIN services sv ON sv.service_id = jcs.service_id " +
+                    "        WHERE jcs.job_id = ? AND jcs.status = 'COMPLETED' " +
+                    "        AND UPPER(COALESCE(sv.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
+                    "    ) THEN 'COMPLETED' ELSE 'REASSIGNED' END, " +
+                    "a.actual_end_time = CASE " +
+                    "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
+                    "        SELECT 1 FROM job_card_services jcs2 " +
+                    "        JOIN services sv2 ON sv2.service_id = jcs2.service_id " +
+                    "        WHERE jcs2.job_id = ? AND jcs2.status = 'COMPLETED' " +
+                    "        AND UPPER(COALESCE(sv2.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
+                    "    ) THEN COALESCE(a.actual_end_time, NOW()) ELSE a.actual_end_time END " +
+                    "WHERE a.booking_id = ? AND a.status IN ('ASSIGNED', 'IN_PROGRESS')")) {
+                stmt.setInt(1, jobId);
+                stmt.setInt(2, jobId);
+                stmt.setInt(3, bookingId);
+                stmt.executeUpdate();
+            }
+            try (PreparedStatement stmt = conn.prepareStatement(
+                    "UPDATE service_bays sb SET sb.status = 'AVAILABLE' " +
+                    "WHERE sb.status = 'OCCUPIED' " +
+                    "AND sb.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) " +
+                    "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = sb.bay_id AND a2.status = 'IN_PROGRESS')")) {
+                stmt.setInt(1, bookingId);
+                stmt.executeUpdate();
             }
 
             // 4. Ghi nhật ký lịch sử trạng thái booking_history
@@ -524,7 +530,7 @@ public class InvoiceDAO extends DBContext {
         } catch (SQLException e) {
             rollback(conn);
             System.err.println("[InvoiceDAO] Loi completeHandoverTransaction: " + e.getMessage());
-            return "Lỗi hệ thống khi xác nhận bàn giao xe: " + e.getMessage();
+            return "Không thể xác nhận bàn giao xe do lỗi hệ thống. Vui lòng thử lại sau.";
         } finally {
             close(conn);
         }

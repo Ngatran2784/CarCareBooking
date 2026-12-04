@@ -5,25 +5,26 @@ import com.carcare.dal.VehicleDAO;
 import com.carcare.model.Customer;
 import com.carcare.model.User;
 import com.carcare.model.Vehicle;
+import com.carcare.service.AuditLogService;
+import com.carcare.util.CsrfUtil;
+import com.carcare.util.SecurityUtil;
+import com.carcare.util.ValidationUtil;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Year;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * Controller: VehicleServlet
- * Quản lý Phương tiện xe chăm sóc khách hàng (US-03 & Đặt lịch dịch vụ)
+ * Controller quản lý phương tiện xe của khách hàng (tự quản lý xe cá nhân và quản lý cho nhân sự).
  * URL Mapping: /vehicles
  */
 @WebServlet(name = "VehicleServlet", urlPatterns = {"/vehicles"})
@@ -31,7 +32,7 @@ public class VehicleServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     public static final List<String> VEHICLE_TYPES = Arrays.asList(
-            "SEDAN", "SUV", "CUV", "MPV", "HATCHBACK", "PICKUP", "OTHER"
+            "SEDAN", "SUV", "CUV", "MPV", "HATCHBACK", "PICKUP", "TRUCK", "VAN", "OTHER"
     );
 
     // Biển số xe Việt Nam: VD 30A-123.45, 51K-99999, 29B1-23456, 43A-1234
@@ -39,17 +40,19 @@ public class VehicleServlet extends HttpServlet {
 
     private VehicleDAO vehicleDAO;
     private CustomerDAO customerDAO;
+    private AuditLogService auditLogService;
 
     @Override
     public void init() throws ServletException {
         this.vehicleDAO = new VehicleDAO();
         this.customerDAO = new CustomerDAO();
+        this.auditLogService = new AuditLogService();
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
@@ -67,7 +70,7 @@ public class VehicleServlet extends HttpServlet {
         } else if ("edit".equalsIgnoreCase(action)) {
             handleEditForm(request, response, currentUser);
         } else if ("delete".equalsIgnoreCase(action)) {
-            handleDelete(request, response, currentUser);
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Không hỗ trợ xóa phương tiện bằng GET.");
         } else {
             response.sendRedirect(request.getContextPath() + "/vehicles?action=list");
         }
@@ -76,9 +79,13 @@ public class VehicleServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
+            return;
+        }
+        if (!CsrfUtil.validateToken(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Token bảo mật không hợp lệ.");
             return;
         }
 
@@ -100,19 +107,21 @@ public class VehicleServlet extends HttpServlet {
 
     private void handleList(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
         List<Vehicle> vehicles;
 
         if (!isStaff) {
-            // Khách hàng: Chỉ xem xe của chính mình
-            Customer customer = getOrCreateCustomer(currentUser);
+            Customer customer = customerDAO.findOrCreateByUser(currentUser);
+            if (customer == null || customer.getCustomerId() <= 0) {
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Không thể tải hồ sơ khách hàng lúc này.");
+                return;
+            }
             vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
             request.setAttribute("isCustomerView", true);
             request.setAttribute("customer", customer);
             request.setAttribute("pageTitle", "Phương tiện của tôi - CarCareBooking");
         } else {
-            // Nhân viên điều hành (ADMIN, MANAGER, RECEPTIONIST): Có thể lọc theo khách hàng hoặc từ khóa
-            int filterCustomerId = parseInt(request.getParameter("customerId"), 0);
+            int filterCustomerId = ValidationUtil.parseInt(request.getParameter("customerId"), 0);
             String keyword = request.getParameter("keyword");
 
             if (filterCustomerId > 0) {
@@ -137,25 +146,28 @@ public class VehicleServlet extends HttpServlet {
 
     private void handleAddForm(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
         Vehicle vehicle = new Vehicle();
         vehicle.setVehicleType("SEDAN");
 
         if (!isStaff) {
-            Customer customer = getOrCreateCustomer(currentUser);
+            Customer customer = customerDAO.findOrCreateByUser(currentUser);
+            if (customer == null || customer.getCustomerId() <= 0) {
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Không thể tải hồ sơ khách hàng lúc này.");
+                return;
+            }
             vehicle.setCustomerId(customer.getCustomerId());
             request.setAttribute("isCustomerView", true);
             request.setAttribute("customer", customer);
             request.setAttribute("pageTitle", "Thêm xe mới - CarCareBooking");
         } else {
-            int preselectCustomerId = parseInt(request.getParameter("customerId"), 0);
+            int preselectCustomerId = ValidationUtil.parseInt(request.getParameter("customerId"), 0);
             if (preselectCustomerId > 0) {
                 vehicle.setCustomerId(preselectCustomerId);
                 Customer c = customerDAO.findById(preselectCustomerId);
                 request.setAttribute("selectedCustomer", c);
             }
-            List<Customer> customerList = customerDAO.findAll();
-            request.setAttribute("customerList", customerList);
+            request.setAttribute("customerList", customerDAO.findAll());
             request.setAttribute("isCustomerView", false);
             request.setAttribute("pageTitle", "Thêm phương tiện mới - CarCareBooking");
         }
@@ -168,17 +180,17 @@ public class VehicleServlet extends HttpServlet {
 
     private void handleEditForm(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        int vehicleId = parseInt(request.getParameter("id"), 0);
+        int vehicleId = ValidationUtil.parseInt(request.getParameter("id"), 0);
         Vehicle vehicle = vehicleDAO.findById(vehicleId);
         if (vehicle == null) {
-            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + urlEncode("Phương tiện không tồn tại."));
+            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + ValidationUtil.urlEncode("Phương tiện không tồn tại."));
             return;
         }
 
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
         if (!isStaff) {
-            Customer customer = getOrCreateCustomer(currentUser);
-            // Kiểm tra quyền sở hữu phía Server
+            Customer customer = customerDAO.findOrCreateByUser(currentUser);
+            // Chặn sửa xe không thuộc sở hữu khách hàng đang đăng nhập
             if (!vehicleDAO.isOwner(vehicleId, customer.getCustomerId())) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền chỉnh sửa phương tiện của khách hàng khác.");
                 return;
@@ -187,8 +199,7 @@ public class VehicleServlet extends HttpServlet {
             request.setAttribute("customer", customer);
             request.setAttribute("pageTitle", "Chỉnh sửa xe: " + vehicle.getLicensePlate());
         } else {
-            List<Customer> customerList = customerDAO.findAll();
-            request.setAttribute("customerList", customerList);
+            request.setAttribute("customerList", customerDAO.findAll());
             request.setAttribute("isCustomerView", false);
             request.setAttribute("pageTitle", "Chỉnh sửa phương tiện: " + vehicle.getLicensePlate());
         }
@@ -199,151 +210,175 @@ public class VehicleServlet extends HttpServlet {
         request.getRequestDispatcher("/WEB-INF/views/vehicle/form.jsp").forward(request, response);
     }
 
-    // ==========================================
-    // XỬ LÝ POST
-    // ==========================================
-
     private void handleSave(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
         int targetCustomerId;
 
         if (!isStaff) {
-            Customer customer = getOrCreateCustomer(currentUser);
+            Customer customer = customerDAO.findOrCreateByUser(currentUser);
+            if (customer == null || customer.getCustomerId() <= 0) {
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Không thể xác định hồ sơ khách hàng.");
+                return;
+            }
             targetCustomerId = customer.getCustomerId();
         } else {
-            targetCustomerId = parseInt(request.getParameter("customerId"), 0);
+            targetCustomerId = ValidationUtil.parseInt(request.getParameter("customerId"), 0);
             if (targetCustomerId <= 0) {
-                targetCustomerId = parseInt(request.getParameter("selectedCustomerId"), 0);
+                targetCustomerId = ValidationUtil.parseInt(request.getParameter("selectedCustomerId"), 0);
             }
         }
 
-        String licensePlate = request.getParameter("licensePlate");
-        String brand = request.getParameter("brand");
-        String model = request.getParameter("model");
-        String vehicleType = request.getParameter("vehicleType");
-        String color = request.getParameter("color");
-        int year = parseInt(request.getParameter("year"), 0);
-
-        licensePlate = licensePlate != null ? licensePlate.trim().toUpperCase() : "";
-        brand = brand != null ? brand.trim() : "";
-        model = model != null ? model.trim() : "";
-        vehicleType = vehicleType != null ? vehicleType.trim().toUpperCase() : "SEDAN";
-        color = color != null ? color.trim() : "";
-
         Vehicle vehicle = new Vehicle();
-        vehicle.setCustomerId(targetCustomerId);
-        vehicle.setLicensePlate(licensePlate);
-        vehicle.setBrand(brand);
-        vehicle.setModel(model);
-        vehicle.setVehicleType(vehicleType);
-        vehicle.setColor(color);
-        if (year > 0) vehicle.setYear(year);
+        String yearError = populateVehicleFromForm(request, vehicle, targetCustomerId);
 
         StringBuilder errors = validateVehicle(vehicle, null, targetCustomerId, isStaff);
+        if (yearError != null) errors.append(yearError);
         if (errors.length() > 0) {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "VEHICLE", "VEHICLE_CREATE", "VEHICLE", null,
+                    vehicle.getLicensePlate() + " (" + vehicle.getBrand() + " " + vehicle.getModel() + ")",
+                    errors.toString().trim());
             forwardWithError(request, response, currentUser, vehicle, true, errors.toString());
             return;
         }
 
         int genId = vehicleDAO.insert(vehicle);
         if (genId > 0) {
-            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&msg=" + urlEncode("Thêm phương tiện mới thành công!"));
+            auditLogService.recordSuccess(request, currentUser, "VEHICLE", "VEHICLE_CREATE", "VEHICLE",
+                    genId, vehicle.getLicensePlate() + " - " + vehicle.getBrand() + " " + vehicle.getModel(), null,
+                    AuditLogService.mapOf("customerId", targetCustomerId, "licensePlate", vehicle.getLicensePlate(),
+                            "brand", vehicle.getBrand(), "model", vehicle.getModel(),
+                            "vehicleType", vehicle.getVehicleType(), "color", vehicle.getColor(),
+                            "year", vehicle.getYear()));
+            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&msg=" + ValidationUtil.urlEncode("Thêm phương tiện mới thành công!"));
         } else {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "VEHICLE", "VEHICLE_CREATE", "VEHICLE", null, vehicle.getLicensePlate(), "Không thể lưu thông tin xe.");
             forwardWithError(request, response, currentUser, vehicle, true, "Không thể lưu thông tin xe vào cơ sở dữ liệu.");
         }
     }
 
     private void handleUpdate(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        int vehicleId = parseInt(request.getParameter("vehicleId"), 0);
+        int vehicleId = ValidationUtil.parseInt(request.getParameter("vehicleId"), 0);
+        if (vehicleId <= 0) {
+            vehicleId = ValidationUtil.parseInt(request.getParameter("id"), 0);
+        }
         Vehicle existing = vehicleDAO.findById(vehicleId);
         if (existing == null) {
-            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + urlEncode("Phương tiện không tồn tại."));
+            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + ValidationUtil.urlEncode("Phương tiện không tồn tại."));
             return;
         }
 
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
         int targetCustomerId = existing.getCustomerId();
 
         if (!isStaff) {
-            Customer customer = getOrCreateCustomer(currentUser);
-            // Kiểm tra bảo mật sở hữu xe
-            if (!vehicleDAO.isOwner(vehicleId, customer.getCustomerId())) {
+            Customer customer = customerDAO.findOrCreateByUser(currentUser);
+            if (customer == null || customer.getCustomerId() <= 0
+                    || !vehicleDAO.isOwner(vehicleId, customer.getCustomerId())) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền chỉnh sửa phương tiện này.");
                 return;
             }
             targetCustomerId = customer.getCustomerId();
         } else {
-            int formCustId = parseInt(request.getParameter("customerId"), 0);
+            int formCustId = ValidationUtil.parseInt(request.getParameter("customerId"), 0);
             if (formCustId > 0) {
                 targetCustomerId = formCustId;
             }
         }
 
-        String licensePlate = request.getParameter("licensePlate");
-        String brand = request.getParameter("brand");
-        String model = request.getParameter("model");
-        String vehicleType = request.getParameter("vehicleType");
-        String color = request.getParameter("color");
-        int year = parseInt(request.getParameter("year"), 0);
+        Map<String, Object> oldSnapshot = AuditLogService.mapOf(
+                "customerId", existing.getCustomerId(),
+                "licensePlate", existing.getLicensePlate(),
+                "brand", existing.getBrand(),
+                "model", existing.getModel(),
+                "vehicleType", existing.getVehicleType(),
+                "color", existing.getColor(),
+                "year", existing.getYear()
+        );
 
-        licensePlate = licensePlate != null ? licensePlate.trim().toUpperCase() : "";
-        brand = brand != null ? brand.trim() : "";
-        model = model != null ? model.trim() : "";
-        vehicleType = vehicleType != null ? vehicleType.trim().toUpperCase() : "SEDAN";
-        color = color != null ? color.trim() : "";
-
-        existing.setCustomerId(targetCustomerId);
-        existing.setLicensePlate(licensePlate);
-        existing.setBrand(brand);
-        existing.setModel(model);
-        existing.setVehicleType(vehicleType);
-        existing.setColor(color);
-        existing.setYear(year > 0 ? year : null);
+        String yearError = populateVehicleFromForm(request, existing, targetCustomerId);
 
         StringBuilder errors = validateVehicle(existing, vehicleId, targetCustomerId, isStaff);
+        if (yearError != null) errors.append(yearError);
         if (errors.length() > 0) {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "VEHICLE", "VEHICLE_UPDATE", "VEHICLE", vehicleId, existing.getLicensePlate(), errors.toString().trim());
             forwardWithError(request, response, currentUser, existing, false, errors.toString());
             return;
         }
 
         boolean ok = vehicleDAO.update(existing);
         if (ok) {
-            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&msg=" + urlEncode("Cập nhật thông tin xe thành công!"));
+            auditLogService.recordSuccess(request, currentUser, "VEHICLE", "VEHICLE_UPDATE", "VEHICLE",
+                    vehicleId, existing.getLicensePlate() + " - " + existing.getBrand() + " " + existing.getModel(), oldSnapshot,
+                    AuditLogService.mapOf("customerId", targetCustomerId, "licensePlate", existing.getLicensePlate(),
+                            "brand", existing.getBrand(), "model", existing.getModel(),
+                            "vehicleType", existing.getVehicleType(), "color", existing.getColor(),
+                            "year", existing.getYear()));
+            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&msg=" + ValidationUtil.urlEncode("Cập nhật thông tin xe thành công!"));
         } else {
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "VEHICLE", "VEHICLE_UPDATE", "VEHICLE", vehicleId, existing.getLicensePlate(), "Không thể cập nhật thông tin xe.");
             forwardWithError(request, response, currentUser, existing, false, "Không thể cập nhật thông tin xe.");
         }
     }
 
     private void handleDelete(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        int vehicleId = parseInt(request.getParameter("id"), 0);
+        int vehicleId = ValidationUtil.parseInt(request.getParameter("id"), 0);
         if (vehicleId <= 0) {
-            vehicleId = parseInt(request.getParameter("vehicleId"), 0);
+            vehicleId = ValidationUtil.parseInt(request.getParameter("vehicleId"), 0);
         }
 
         Vehicle vehicle = vehicleDAO.findById(vehicleId);
         if (vehicle == null) {
-            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + urlEncode("Phương tiện không tồn tại."));
+            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + ValidationUtil.urlEncode("Phương tiện không tồn tại."));
             return;
         }
 
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
         if (!isStaff) {
-            Customer customer = getOrCreateCustomer(currentUser);
-            if (!vehicleDAO.isOwner(vehicleId, customer.getCustomerId())) {
+            Customer customer = customerDAO.findOrCreateByUser(currentUser);
+            if (customer == null || customer.getCustomerId() <= 0
+                    || !vehicleDAO.isOwner(vehicleId, customer.getCustomerId())) {
                 response.sendError(HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền xóa phương tiện này.");
                 return;
             }
         }
 
+        Map<String, Object> oldSnapshot = AuditLogService.mapOf(
+                "customerId", vehicle.getCustomerId(),
+                "licensePlate", vehicle.getLicensePlate(),
+                "brand", vehicle.getBrand(),
+                "model", vehicle.getModel(),
+                "vehicleType", vehicle.getVehicleType()
+        );
+        String summary = vehicle.getLicensePlate() + " - " + vehicle.getBrand() + " " + vehicle.getModel();
         boolean ok = vehicleDAO.delete(vehicleId);
         if (ok) {
-            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&msg=" + urlEncode("Đã xóa phương tiện thành công."));
+            auditLogService.recordSuccess(request, currentUser, "VEHICLE", "VEHICLE_DELETE", "VEHICLE",
+                    vehicleId, summary, oldSnapshot, null);
+            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&msg=" + ValidationUtil.urlEncode("Đã xóa phương tiện thành công."));
         } else {
-            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + urlEncode("Không thể xóa phương tiện này do đã có lịch hẹn hoặc hồ sơ kỹ thuật liên quan."));
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "VEHICLE", "VEHICLE_DELETE", "VEHICLE", vehicleId, summary, "Không thể xóa do có lịch hẹn/hồ sơ liên quan.");
+            response.sendRedirect(request.getContextPath() + "/vehicles?action=list&error=" + ValidationUtil.urlEncode("Không thể xóa phương tiện này do đã có lịch hẹn hoặc hồ sơ kỹ thuật liên quan."));
         }
+    }
+
+    private String populateVehicleFromForm(HttpServletRequest request, Vehicle vehicle, int customerId) {
+        vehicle.setCustomerId(customerId);
+        vehicle.setLicensePlate(ValidationUtil.trim(request.getParameter("licensePlate")).toUpperCase());
+        vehicle.setBrand(ValidationUtil.trim(request.getParameter("brand")));
+        vehicle.setModel(ValidationUtil.trim(request.getParameter("model")));
+        String vehicleType = ValidationUtil.trim(request.getParameter("vehicleType")).toUpperCase();
+        vehicle.setVehicleType(vehicleType.isEmpty() ? "SEDAN" : vehicleType);
+        vehicle.setColor(ValidationUtil.trim(request.getParameter("color")));
+        vehicle.setYear(null);
+        return parseAndSetYear(request.getParameter("year"), vehicle);
     }
 
     // ==========================================
@@ -378,7 +413,7 @@ public class VehicleServlet extends HttpServlet {
         }
 
         int maxYear = Year.now().getValue() + 1;
-        if (vehicle.getYear() != null && vehicle.getYear() > 0) {
+        if (vehicle.getYear() != null) {
             if (vehicle.getYear() < 1980 || vehicle.getYear() > maxYear) {
                 errors.append("Năm sản xuất phải từ 1980 đến ").append(maxYear).append(". ");
             }
@@ -387,10 +422,23 @@ public class VehicleServlet extends HttpServlet {
         return errors;
     }
 
+    private String parseAndSetYear(String yearRaw, Vehicle vehicle) {
+        if (yearRaw == null || yearRaw.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(yearRaw.trim());
+            vehicle.setYear(parsed);
+            return null;
+        } catch (NumberFormatException e) {
+            return "Năm sản xuất phải là số nguyên hợp lệ. ";
+        }
+    }
+
     private void forwardWithError(HttpServletRequest request, HttpServletResponse response, User currentUser,
                                   Vehicle vehicle, boolean isNew, String errorMessage)
             throws ServletException, IOException {
-        boolean isStaff = isStaffUser(currentUser);
+        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
         request.setAttribute("vehicle", vehicle);
         request.setAttribute("vehicleTypes", VEHICLE_TYPES);
         request.setAttribute("isNew", isNew);
@@ -398,53 +446,12 @@ public class VehicleServlet extends HttpServlet {
         request.setAttribute("errorMessage", errorMessage);
 
         if (!isStaff) {
-            Customer customer = getOrCreateCustomer(currentUser);
-            request.setAttribute("customer", customer);
+            request.setAttribute("customer", customerDAO.findOrCreateByUser(currentUser));
         } else {
-            List<Customer> customerList = customerDAO.findAll();
-            request.setAttribute("customerList", customerList);
+            request.setAttribute("customerList", customerDAO.findAll());
         }
 
         request.setAttribute("pageTitle", isNew ? "Thêm xe mới - CarCareBooking" : "Chỉnh sửa xe - CarCareBooking");
         request.getRequestDispatcher("/WEB-INF/views/vehicle/form.jsp").forward(request, response);
-    }
-
-    private Customer getOrCreateCustomer(User user) {
-        Customer c = customerDAO.findByUserId(user.getUserId());
-        if (c == null) {
-            c = new Customer();
-            c.setUserId(user.getUserId());
-            c.setFullName(user.getFullName());
-            c.setPhone(user.getPhone());
-            c.setEmail(user.getEmail());
-            c.setMembershipLevel("STANDARD");
-            int genId = customerDAO.insert(c);
-            c = customerDAO.findById(genId);
-        }
-        return c;
-    }
-
-    private User getCurrentUser(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        return session != null ? (User) session.getAttribute("currentUser") : null;
-    }
-
-    private boolean isStaffUser(User user) {
-        if (user == null) return false;
-        return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST");
-    }
-
-    private int parseInt(String val, int defaultVal) {
-        if (val == null || val.isBlank()) return defaultVal;
-        try {
-            return Integer.parseInt(val.trim());
-        } catch (NumberFormatException e) {
-            return defaultVal;
-        }
-    }
-
-    private String urlEncode(String text) {
-        if (text == null) return "";
-        return URLEncoder.encode(text, StandardCharsets.UTF_8);
     }
 }

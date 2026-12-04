@@ -19,7 +19,7 @@ public class ServiceDAO extends DBContext {
     private static final Logger LOGGER = Logger.getLogger(ServiceDAO.class.getName());
 
     public Service findById(int serviceId) {
-        String sql = "SELECT service_id, service_name, description, base_price, estimated_duration_minutes, status, created_at "
+        String sql = "SELECT service_id, service_name, description, base_price, estimated_duration_minutes, bay_type, status, created_at "
                    + "FROM services WHERE service_id = ?";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -37,7 +37,7 @@ public class ServiceDAO extends DBContext {
 
     public List<Service> findAll() {
         List<Service> list = new ArrayList<>();
-        String sql = "SELECT service_id, service_name, description, base_price, estimated_duration_minutes, status, created_at "
+        String sql = "SELECT service_id, service_name, description, base_price, estimated_duration_minutes, bay_type, status, created_at "
                    + "FROM services ORDER BY service_id ASC";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
@@ -58,6 +58,7 @@ public class ServiceDAO extends DBContext {
         s.setDescription(rs.getString("description"));
         s.setBasePrice(rs.getBigDecimal("base_price"));
         s.setEstimatedDurationMinutes(rs.getInt("estimated_duration_minutes"));
+        s.setBayType(rs.getString("bay_type"));
         s.setStatus(rs.getString("status"));
         Timestamp ts = rs.getTimestamp("created_at");
         if (ts != null) {

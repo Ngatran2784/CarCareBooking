@@ -100,6 +100,19 @@ public class User implements Serializable {
         return "CUSTOMER";
     }
 
+    public String getPrimaryRoleLabelVi() {
+        String r = getPrimaryRoleName();
+        if (r == null) return "Khách hàng";
+        return switch (r.toUpperCase()) {
+            case "ADMIN" -> "Quản trị viên";
+            case "MANAGER" -> "Quản lý cơ sở";
+            case "RECEPTIONIST" -> "Nhân viên tiếp nhận";
+            case "TECHNICIAN" -> "Kỹ thuật viên";
+            case "CUSTOMER" -> "Khách hàng";
+            default -> r;
+        };
+    }
+
     @Override
     public String toString() {
         return "User{" + "userId=" + userId + ", username='" + username + "', fullName='" + fullName + "', status='" + status + "'}";

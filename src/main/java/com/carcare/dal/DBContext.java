@@ -28,7 +28,7 @@ public class DBContext {
 
     private static String dbDriver = "com.mysql.cj.jdbc.Driver";
     private static String dbHost = "127.0.0.1";
-    private static String dbPort = "3307"; // Mặc định cổng 3306
+    private static String dbPort = "3306"; // Mặc định cổng 3306
     private static String dbName = "carcare_db";
     private static String dbUsername = "root";
     private static String dbPassword = "";

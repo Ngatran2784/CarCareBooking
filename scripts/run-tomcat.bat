@@ -1,46 +1,42 @@
 @echo off
-REM ============================================================
-REM  Build CarCareBooking, deploy len Tomcat 10.1 va chay.
-REM  Yeu cau: JDK 17, MySQL dang chay (da nap database\schema.sql + seed.sql).
-REM  Bien moi truong tuy chon: TOMCAT_HOME, MAVEN_HOME, JAVA_HOME
-REM  Truy cap: http://localhost:8080/carcare/   (Ctrl+C de dung)
-REM ============================================================
 setlocal
-set "ROOT=%~dp0.."
-if not defined TOMCAT_HOME (
-    if exist "C:\apache-tomcat-10.1.61\bin\catalina.bat" (
-        set "TOMCAT_HOME=C:\apache-tomcat-10.1.61"
-    ) else (
-        set "TOMCAT_HOME=%USERPROFILE%\tools\apache-tomcat-10.1.61"
-    )
-)
-if not defined MAVEN_HOME if exist "%USERPROFILE%\tools\apache-maven-3.9.9" set "MAVEN_HOME=%USERPROFILE%\tools\apache-maven-3.9.9"
-if defined MAVEN_HOME set "PATH=%MAVEN_HOME%\bin;%PATH%"
-if not defined JAVA_HOME (
-    for /d %%D in ("C:\Program Files\Eclipse Adoptium\jdk-17*") do set "JAVA_HOME=%%~D"
-)
-
+REM Dat TOMCAT_HOME toi thu muc Apache Tomcat 10.1 va them Maven vao PATH.
+REM JDK 17, MySQL/MariaDB 3306 va database carcare_db da duoc khoi tao.
+if not defined TOMCAT_HOME set "TOMCAT_HOME=%CATALINA_HOME%"
 if not exist "%TOMCAT_HOME%\bin\catalina.bat" (
-    echo [LOI] Khong tim thay Tomcat tai "%TOMCAT_HOME%". Dat bien TOMCAT_HOME.
+    echo [LOI] Dat TOMCAT_HOME toi thu muc Apache Tomcat 10.1.
     exit /b 1
 )
-
 set "CATALINA_HOME=%TOMCAT_HOME%"
+if not defined CATALINA_BASE set "CATALINA_BASE=%TOMCAT_HOME%"
+if not defined CARCARE_HTTP_PORT set "CARCARE_HTTP_PORT=8080"
+if not exist "%CATALINA_BASE%\webapps\" (
+    echo [LOI] Khong tim thay thu muc webapps trong CATALINA_BASE.
+    exit /b 1
+)
+powershell -NoProfile -Command "$port = 0; if (-not [int]::TryParse($env:CARCARE_HTTP_PORT, [ref]$port) -or $port -lt 1 -or $port -gt 65535) { exit 2 }; if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { exit 1 }"
+if errorlevel 1 (
+    echo [LOI] Cong HTTP khong hop le hoac dang duoc su dung.
+    exit /b 1
+)
+if not defined DB_HOST set "DB_HOST=127.0.0.1"
+if not defined DB_PORT set "DB_PORT=3306"
+if not defined DB_NAME set "DB_NAME=carcare_db"
+set "CATALINA_OPTS=%CATALINA_OPTS% -Dfile.encoding=UTF-8"
 
-echo [1/3] Build WAR bang Maven...
-pushd "%ROOT%"
+echo [1/2] Dong goi WAR...
+pushd "%~dp0.."
 call mvn -q -B package -DskipTests
 if errorlevel 1 (
     popd
-    echo [LOI] Build that bai.
+    exit /b 1
+)
+copy /y "target\carcare.war" "%CATALINA_BASE%\webapps\carcare.war" >nul
+if errorlevel 1 (
+    popd
     exit /b 1
 )
 popd
 
-echo [2/3] Deploy len Tomcat...
-if exist "%TOMCAT_HOME%\webapps\carcare" rmdir /s /q "%TOMCAT_HOME%\webapps\carcare"
-copy /y "%ROOT%\target\carcare.war" "%TOMCAT_HOME%\webapps\carcare.war" >nul
-
-echo [3/3] Khoi dong Tomcat - mo http://localhost:8080/carcare/
-call "%TOMCAT_HOME%\bin\catalina.bat" run
-endlocal
+echo [2/2] CarCareBooking - http://localhost:%CARCARE_HTTP_PORT%/carcare/
+call "%CATALINA_HOME%\bin\catalina.bat" run

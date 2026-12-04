@@ -8,16 +8,16 @@
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<main class="content-wrapper">
-    <div class="container-fluid px-md-4 py-4">
+<main id="main-content" class="content-wrapper">
+    <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid px-md-4'} py-3">
 
         <!-- TIÊU ĐỀ -->
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
             <div>
-                <h3 class="fw-bold mb-1">
+                <h1 class="page-title fw-bold mb-1">
                     <i class="bi bi-calendar2-check text-primary me-2"></i>
                     Đặt lịch chăm sóc xe
-                </h3>
+                </h1>
                 <p class="text-muted mb-0">
                     Lựa chọn phương tiện, dịch vụ và thời gian phù hợp.
                 </p>
@@ -169,14 +169,15 @@
 
                                     <c:forEach var="v" items="${userVehicles}">
                                         <option value="${v.vehicleId}"
-                                                data-customer-id="${v.customerId}">
+                                                data-customer-id="${v.customerId}"
+                                                ${param.vehicleId == v.vehicleId ? 'selected' : ''}>
 
                                             <c:out value="${v.licensePlate}" />
                                             -
                                             <c:out value="${v.brand}" />
                                             <c:out value="${v.model}" />
                                             (
-                                            <c:out value="${v.vehicleType}" />
+                                            <c:out value="${displayLabels[v.vehicleType]}" default="—" />
                                             )
 
                                         </option>
@@ -235,7 +236,8 @@
                                                     name="serviceIds"
                                                     value="${s.serviceId}"
                                                     data-price="${s.basePrice}"
-                                                    data-duration="${s.estimatedDurationMinutes}">
+                                                    data-duration="${s.estimatedDurationMinutes}"
+                                                    ${param.serviceId == s.serviceId ? 'checked' : ''}>
 
                                                 <div class="flex-grow-1">
 
@@ -571,6 +573,15 @@ document.addEventListener("DOMContentLoaded", function () {
     function updateSummary() {
 
         const selectedServices = getSelectedServices();
+        let totalPrice = 0;
+        let totalDuration = 0;
+        for (const service of selectedServices) {
+            totalPrice += Number(service.dataset.price || 0);
+            totalDuration += Number(service.dataset.duration || 0);
+        }
+        document.getElementById("selectedServiceCount").textContent = selectedServices.length;
+        document.getElementById("estimatedDuration").textContent = totalDuration + " phút";
+        document.getElementById("estimatedTotal").textContent = totalPrice.toLocaleString("vi-VN") + " VNĐ";
 
         if (selectedServices.length === 0) {
             summaryServices.textContent = "Chưa chọn dịch vụ";
@@ -768,20 +779,20 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (!vehicleSelect.value) {
             event.preventDefault();
-            alert("Vui lòng chọn phương tiện.");
+            window.CarCareFeedback(event.currentTarget, "Vui lòng chọn phương tiện.");
             vehicleSelect.focus();
             return;
         }
 
         if (getSelectedServices().length === 0) {
             event.preventDefault();
-            alert("Vui lòng chọn ít nhất một dịch vụ.");
+            window.CarCareFeedback(event.currentTarget, "Vui lòng chọn ít nhất một dịch vụ.");
             return;
         }
 
         if (!dateInput.value || !timeSelect.value) {
             event.preventDefault();
-            alert("Vui lòng chọn ngày và giờ hẹn hợp lệ.");
+            window.CarCareFeedback(event.currentTarget, "Vui lòng chọn ngày và giờ hẹn hợp lệ.");
             return;
         }
     });
@@ -789,8 +800,5 @@ document.addEventListener("DOMContentLoaded", function () {
     updateSummary();
 });
 </script>
-
-<!-- JAVASCRIPT TÍNH TỔNG TIỀN VÀ THỜI LƯỢNG -->
-<script src="${pageContext.request.contextPath}/assets/js/booking.js"></script>
 
 <%@ include file="../layout/footer.jspf" %>

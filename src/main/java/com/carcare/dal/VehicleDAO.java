@@ -206,26 +206,27 @@ public class VehicleDAO extends DBContext {
      */
     public boolean update(Vehicle vehicle) {
         if (vehicle == null || vehicle.getVehicleId() <= 0) return false;
-        String sql = "UPDATE vehicles SET license_plate = ?, brand = ?, model = ?, year = ?, color = ?, vehicle_type = ? "
+        String sql = "UPDATE vehicles SET customer_id = ?, license_plate = ?, brand = ?, model = ?, year = ?, color = ?, vehicle_type = ? "
                    + "WHERE vehicle_id = ?";
         Connection conn = null;
         PreparedStatement stmt = null;
         try {
             conn = getConnection();
             stmt = conn.prepareStatement(sql);
-            stmt.setString(1, vehicle.getLicensePlate() != null ? vehicle.getLicensePlate().trim().toUpperCase() : "");
-            stmt.setString(2, vehicle.getBrand());
-            stmt.setString(3, vehicle.getModel());
+            stmt.setInt(1, vehicle.getCustomerId());
+            stmt.setString(2, vehicle.getLicensePlate() != null ? vehicle.getLicensePlate().trim().toUpperCase() : "");
+            stmt.setString(3, vehicle.getBrand());
+            stmt.setString(4, vehicle.getModel());
 
             if (vehicle.getYear() != null && vehicle.getYear() > 0) {
-                stmt.setInt(4, vehicle.getYear());
+                stmt.setInt(5, vehicle.getYear());
             } else {
-                stmt.setNull(4, java.sql.Types.INTEGER);
+                stmt.setNull(5, java.sql.Types.INTEGER);
             }
 
-            stmt.setString(5, vehicle.getColor());
-            stmt.setString(6, vehicle.getVehicleType() != null ? vehicle.getVehicleType().toUpperCase() : "SEDAN");
-            stmt.setInt(7, vehicle.getVehicleId());
+            stmt.setString(6, vehicle.getColor());
+            stmt.setString(7, vehicle.getVehicleType() != null ? vehicle.getVehicleType().toUpperCase() : "SEDAN");
+            stmt.setInt(8, vehicle.getVehicleId());
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi cap nhat xe: " + e.getMessage());

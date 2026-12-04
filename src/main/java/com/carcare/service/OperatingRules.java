@@ -14,6 +14,10 @@ public final class OperatingRules {
         if (interval < 5 || interval > 120 || interval > minutes)
             throw new IllegalArgumentException("Bước khung giờ phải từ 5 đến 120 phút và không vượt thời gian mở cửa.");
     }
+    public static void advanceDays(int days) {
+        if (days < 0 || days > 365)
+            throw new IllegalArgumentException("Số ngày đặt trước tối đa phải từ 0 đến 365 ngày.");
+    }
     public static void shift(LocalTime start, LocalTime end, LocalTime opening, LocalTime closing, boolean closed) {
         if (closed) throw new IllegalArgumentException("Ngày đã chọn là ngày nghỉ của xưởng.");
         if (start == null || end == null || !start.isBefore(end))

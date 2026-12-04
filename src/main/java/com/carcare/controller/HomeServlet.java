@@ -1,6 +1,8 @@
 package com.carcare.controller;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 import com.carcare.dal.DBContext;
 import com.carcare.dal.ReportDAO;
@@ -42,19 +44,28 @@ public class HomeServlet extends HttpServlet {
         String dashboardRole = resolveDashboardRole(user);
         request.setAttribute("dashboardRole", dashboardRole);
 
-        // Chỉ truy vấn số liệu phù hợp với vai trò, khách hàng không được xem số liệu toàn xưởng
+        // Truy vấn bộ số liệu riêng biệt cho từng vai trò
         switch (dashboardRole) {
             case "ADMIN":
+                request.setAttribute("stats", reportDAO.getAdminDashboardStatistics());
+                break;
             case "MANAGER":
+                LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+                LocalDate weekStart = today.minusDays(6);
+                request.setAttribute("dailyRevenue", reportDAO.getRevenueByDate(weekStart, today));
+                request.setAttribute("technicianPerformance", reportDAO.getTechnicianProductivity(weekStart, today));
+                var bays = reportDAO.getServiceBaysOverview();
+                request.setAttribute("stats", reportDAO.getManagerDashboardStatistics(bays));
+                request.setAttribute("bays", bays);
+                break;
             case "RECEPTIONIST":
-                request.setAttribute("stats", reportDAO.getDashboardStatistics());
-                request.setAttribute("bays", reportDAO.getServiceBaysOverview());
+                request.setAttribute("stats", reportDAO.getReceptionistDashboardStatistics());
                 break;
             case "TECHNICIAN":
                 request.setAttribute("stats", reportDAO.getTechnicianStatistics(user.getUserId()));
                 break;
             default:
-                request.setAttribute("stats", reportDAO.getCustomerStatistics(user.getUserId()));
+                request.setAttribute("stats", reportDAO.getCustomerStatistics(user == null ? 0 : user.getUserId()));
                 break;
         }
 

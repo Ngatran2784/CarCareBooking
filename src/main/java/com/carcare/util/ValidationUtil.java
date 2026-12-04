@@ -1,14 +1,58 @@
 package com.carcare.util;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.regex.Pattern;
 
 /**
- * Tiện ích kiểm tra tính hợp lệ dữ liệu
+ * Tiện ích kiểm tra và chuẩn hóa dữ liệu đầu vào dùng chung.
  */
 public class ValidationUtil {
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$");
     private static final Pattern PHONE_PATTERN = Pattern.compile("^0[0-9]{9,10}$");
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z0-9_.]{4,30}$");
+
+    public static String trim(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    public static int parseInt(String raw, int fallback) {
+        if (raw == null || raw.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    public static int parsePositiveInt(String raw, int fallback) {
+        int val = parseInt(raw, fallback);
+        return val > 0 ? val : fallback;
+    }
+
+    public static long parsePositiveLong(String raw, long fallback) {
+        if (raw == null || raw.isBlank()) return fallback;
+        try {
+            long val = Long.parseLong(raw.trim());
+            return val > 0 ? val : fallback;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    public static LocalDate parseDate(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static String urlEncode(String text) {
+        return text == null ? "" : URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
 
     public static boolean isValidEmail(String email) {
         return email != null && email.length() <= 100 && EMAIL_PATTERN.matcher(email).matches();
@@ -16,10 +60,6 @@ public class ValidationUtil {
 
     public static boolean isValidPhone(String phone) {
         return phone != null && PHONE_PATTERN.matcher(phone).matches();
-    }
-
-    public static boolean isNotEmpty(String value) {
-        return value != null && !value.trim().isEmpty();
     }
 
     /** Tên đăng nhập: 4-30 ký tự gồm chữ, số, dấu gạch dưới hoặc dấu chấm. */

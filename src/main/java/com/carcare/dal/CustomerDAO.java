@@ -235,26 +235,76 @@ public class CustomerDAO extends DBContext {
     }
 
     /**
-     * Cập nhật thông tin hồ sơ của chính khách hàng (không đổi hạng thành viên)
+     * Cập nhật thông tin hồ sơ của chính khách hàng và đồng bộ bảng users liên kết.
      */
     public boolean updateProfile(int customerId, String fullName, String phone, String email, String address) {
-        String sql = "UPDATE customers SET full_name = ?, phone = ?, email = ?, address = ? WHERE customer_id = ?";
         Connection conn = null;
-        PreparedStatement stmt = null;
         try {
             conn = getConnection();
-            stmt = conn.prepareStatement(sql);
-            stmt.setString(1, fullName);
-            stmt.setString(2, phone);
-            stmt.setString(3, email);
-            stmt.setString(4, address);
-            stmt.setInt(5, customerId);
-            return stmt.executeUpdate() > 0;
+            conn.setAutoCommit(false);
+
+            Integer linkedUserId = null;
+            try (PreparedStatement ps = conn.prepareStatement("SELECT user_id FROM customers WHERE customer_id = ? FOR UPDATE")) {
+                ps.setInt(1, customerId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        int uid = rs.getInt("user_id");
+                        if (!rs.wasNull()) linkedUserId = uid;
+                    } else {
+                        conn.rollback();
+                        return false;
+                    }
+                }
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE customers SET full_name = ?, phone = ?, email = ?, address = ? WHERE customer_id = ?")) {
+                ps.setString(1, fullName);
+                ps.setString(2, phone);
+                ps.setString(3, email);
+                ps.setString(4, address);
+                ps.setInt(5, customerId);
+                ps.executeUpdate();
+            }
+
+            if (linkedUserId != null) {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE users SET full_name = ?, phone = ?, email = ?, updated_at = NOW() WHERE user_id = ?")) {
+                    ps.setString(1, fullName);
+                    ps.setString(2, phone);
+                    ps.setString(3, email);
+                    ps.setInt(4, linkedUserId);
+                    ps.executeUpdate();
+                }
+            }
+
+            conn.commit();
+            return true;
         } catch (SQLException e) {
+            rollback(conn);
             System.err.println("[CustomerDAO] Loi updateProfile: " + e.getMessage());
             return false;
         } finally {
-            close(conn, stmt, null);
+            close(conn);
+        }
+    }
+
+    /**
+     * Kiểm tra trùng email trong bảng customers (và users nếu khác tài khoản liên kết).
+     */
+    public boolean existsByEmail(String email, Integer excludeCustomerId) {
+        if (email == null || email.trim().isEmpty()) return false;
+        String sql = "SELECT 1 FROM customers WHERE LOWER(email) = LOWER(?)"
+                + (excludeCustomerId != null ? " AND customer_id <> ?" : "") + " LIMIT 1";
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, email.trim());
+            if (excludeCustomerId != null) ps.setInt(2, excludeCustomerId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            return false;
         }
     }
 
@@ -262,7 +312,8 @@ public class CustomerDAO extends DBContext {
      * Xóa khách hàng
      */
     public boolean delete(int customerId) {
-        String sql = "DELETE FROM customers WHERE customer_id = ?";
+        String sql = "DELETE FROM customers WHERE customer_id = ?"
+                + " AND NOT EXISTS (SELECT 1 FROM vehicles WHERE vehicles.customer_id = customers.customer_id)";
         Connection conn = null;
         PreparedStatement stmt = null;
         try {
@@ -339,5 +390,20 @@ public class CustomerDAO extends DBContext {
         } catch (SQLException ignored) {}
 
         return c;
+    }
+
+    /** Lấy hồ sơ khách hàng theo tài khoản, tự động khởi tạo ở hạng STANDARD nếu chưa tồn tại. */
+    public Customer findOrCreateByUser(com.carcare.model.User user) {
+        if (user == null) return null;
+        Customer existing = findByUserId(user.getUserId());
+        if (existing != null) return existing;
+        Customer created = new Customer();
+        created.setUserId(user.getUserId());
+        created.setFullName(user.getFullName());
+        created.setPhone(user.getPhone());
+        created.setEmail(user.getEmail());
+        created.setMembershipLevel("STANDARD");
+        int genId = insert(created);
+        return genId > 0 ? findById(genId) : null;
     }
 }

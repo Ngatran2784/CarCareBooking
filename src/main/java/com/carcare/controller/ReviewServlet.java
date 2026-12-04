@@ -5,15 +5,17 @@ import com.carcare.model.Review;
 import com.carcare.model.User;
 import com.carcare.model.enums.BookingStatus;
 import com.carcare.model.enums.InvoiceStatus;
+import com.carcare.service.AuditLogService;
 import com.carcare.util.BusinessRuleValidator;
 import com.carcare.util.CsrfUtil;
+import com.carcare.util.SecurityUtil;
+import com.carcare.util.ValidationUtil;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -28,16 +30,18 @@ public class ReviewServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     private ReviewDAO reviewDAO;
+    private AuditLogService auditLogService;
 
     @Override
     public void init() throws ServletException {
         this.reviewDAO = new ReviewDAO();
+        this.auditLogService = new AuditLogService();
     }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
@@ -58,7 +62,7 @@ public class ReviewServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = getCurrentUser(request);
+        User currentUser = SecurityUtil.getCurrentUser(request);
         if (currentUser == null) {
             response.sendRedirect(request.getContextPath() + "/auth?action=login");
             return;
@@ -71,17 +75,17 @@ public class ReviewServlet extends HttpServlet {
         }
 
         if (!CsrfUtil.validateToken(request)) {
-            setFlash(request, "errorMessage", "Mã bảo mật CSRF không hợp lệ. Vui lòng thử lại.");
+            SecurityUtil.setFlash(request, "errorMessage", "Mã bảo mật CSRF không hợp lệ. Vui lòng thử lại.");
             response.sendRedirect(request.getContextPath() + "/reviews");
             return;
         }
 
-        int bookingId = parseInt(request.getParameter("bookingId"), 0);
-        int rating = parseInt(request.getParameter("rating"), 0);
+        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
+        int rating = ValidationUtil.parseInt(request.getParameter("rating"), 0);
         String comment = request.getParameter("comment");
 
         if (rating < 1 || rating > 5) {
-            setFlash(request, "errorMessage", "Vui lòng chọn số sao đánh giá hợp lệ từ 1 đến 5.");
+            SecurityUtil.setFlash(request, "errorMessage", "Vui lòng chọn số sao đánh giá hợp lệ từ 1 đến 5.");
             response.sendRedirect(request.getContextPath() + "/reviews?action=create&bookingId=" + bookingId);
             return;
         }
@@ -89,7 +93,7 @@ public class ReviewServlet extends HttpServlet {
         if (comment != null) {
             comment = comment.trim();
             if (comment.length() > 1000) {
-                setFlash(request, "errorMessage", "Nội dung nhận xét không được vượt quá 1.000 ký tự.");
+                SecurityUtil.setFlash(request, "errorMessage", "Nội dung nhận xét không được vượt quá 1.000 ký tự.");
                 response.sendRedirect(request.getContextPath() + "/reviews?action=create&bookingId=" + bookingId);
                 return;
             }
@@ -97,7 +101,7 @@ public class ReviewServlet extends HttpServlet {
 
         Map<String, Object> ctx = reviewDAO.getBookingReviewContext(bookingId);
         if (ctx == null) {
-            setFlash(request, "errorMessage", "Không tìm thấy lịch hẹn cần đánh giá.");
+            SecurityUtil.setFlash(request, "errorMessage", "Không tìm thấy lịch hẹn cần đánh giá.");
             response.sendRedirect(request.getContextPath() + "/reviews");
             return;
         }
@@ -115,9 +119,9 @@ public class ReviewServlet extends HttpServlet {
 
         if (!BusinessRuleValidator.canSubmitReview(bookingStatus, invoiceStatus, alreadyReviewed)) {
             if (alreadyReviewed) {
-                setFlash(request, "errorMessage", "Lịch hẹn này đã được đánh giá trước đó. Mỗi lịch hẹn chỉ được đánh giá một lần.");
+                SecurityUtil.setFlash(request, "errorMessage", "Lịch hẹn này đã được đánh giá trước đó. Mỗi lịch hẹn chỉ được đánh giá một lần.");
             } else {
-                setFlash(request, "errorMessage", "Chỉ được đánh giá sau khi lịch hẹn đã hoàn tất bàn giao xe và hóa đơn đã thanh toán đầy đủ.");
+                SecurityUtil.setFlash(request, "errorMessage", "Chỉ được đánh giá sau khi lịch hẹn đã hoàn tất bàn giao xe và hóa đơn đã thanh toán đầy đủ.");
             }
             response.sendRedirect(request.getContextPath() + "/reviews");
             return;
@@ -130,22 +134,28 @@ public class ReviewServlet extends HttpServlet {
         review.setComment(comment != null ? comment : "");
 
         if (reviewDAO.insert(review)) {
-            setFlash(request, "successMessage", "Cảm ơn quý khách đã gửi đánh giá " + rating + " sao cho dịch vụ!");
+            auditLogService.recordSuccess(request, currentUser, "REVIEW", "REVIEW_CREATE", "BOOKING",
+                    bookingId, "Đánh giá Booking #" + bookingId + " (" + rating + " sao)", null,
+                    AuditLogService.mapOf("bookingId", bookingId, "rating", rating, "comment", review.getComment()));
+            SecurityUtil.setFlash(request, "successMessage", "Cảm ơn quý khách đã gửi đánh giá " + rating + " sao cho dịch vụ!");
         } else {
-            setFlash(request, "errorMessage", "Không thể lưu đánh giá. Lịch hẹn có thể đã được đánh giá trước đó.");
+            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
+                    "REVIEW", "REVIEW_CREATE", "BOOKING", bookingId, "Đánh giá Booking #" + bookingId,
+                    "Không thể lưu đánh giá.");
+            SecurityUtil.setFlash(request, "errorMessage", "Không thể lưu đánh giá. Lịch hẹn có thể đã được đánh giá trước đó.");
         }
         response.sendRedirect(request.getContextPath() + "/reviews");
     }
 
     private void handleList(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        consumeFlash(request);
+        SecurityUtil.consumeFlash(request, "successMessage", "errorMessage");
 
         String keyword = request.getParameter("keyword");
         String ratingParam = request.getParameter("rating");
         Integer ratingFilter = null;
         if (ratingParam != null && !ratingParam.isBlank() && !"ALL".equalsIgnoreCase(ratingParam)) {
-            int r = parseInt(ratingParam, 0);
+            int r = ValidationUtil.parseInt(ratingParam, 0);
             if (r >= 1 && r <= 5) ratingFilter = r;
         }
 
@@ -171,7 +181,7 @@ public class ReviewServlet extends HttpServlet {
 
     private void handleCreateForm(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws ServletException, IOException {
-        consumeFlash(request);
+        SecurityUtil.consumeFlash(request, "successMessage", "errorMessage");
 
         if (!currentUser.hasRole("CUSTOMER")) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -179,10 +189,10 @@ public class ReviewServlet extends HttpServlet {
             return;
         }
 
-        int bookingId = parseInt(request.getParameter("bookingId"), 0);
+        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
         Map<String, Object> ctx = reviewDAO.getBookingReviewContext(bookingId);
         if (ctx == null) {
-            setFlash(request, "errorMessage", "Không tìm thấy lịch hẹn cần đánh giá.");
+            SecurityUtil.setFlash(request, "errorMessage", "Không tìm thấy lịch hẹn cần đánh giá.");
             response.sendRedirect(request.getContextPath() + "/reviews");
             return;
         }
@@ -200,9 +210,9 @@ public class ReviewServlet extends HttpServlet {
 
         if (!BusinessRuleValidator.canSubmitReview(bookingStatus, invoiceStatus, alreadyReviewed)) {
             if (alreadyReviewed) {
-                setFlash(request, "errorMessage", "Lịch hẹn này đã được đánh giá. Mỗi lịch hẹn chỉ đánh giá một lần.");
+                SecurityUtil.setFlash(request, "errorMessage", "Lịch hẹn này đã được đánh giá. Mỗi lịch hẹn chỉ đánh giá một lần.");
             } else {
-                setFlash(request, "errorMessage", "Chưa đủ điều kiện đánh giá: lịch hẹn phải hoàn tất và hóa đơn đã thanh toán.");
+                SecurityUtil.setFlash(request, "errorMessage", "Chưa đủ điều kiện đánh giá: lịch hẹn phải hoàn tất và hóa đơn đã thanh toán.");
             }
             response.sendRedirect(request.getContextPath() + "/reviews");
             return;
@@ -213,34 +223,7 @@ public class ReviewServlet extends HttpServlet {
     }
 
     private boolean isStaff(User user) {
-        return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST") || user.hasRole("TECHNICIAN");
-    }
-
-    private User getCurrentUser(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        return session != null ? (User) session.getAttribute("currentUser") : null;
-    }
-
-    private void setFlash(HttpServletRequest request, String key, String message) {
-        HttpSession session = request.getSession(true);
-        session.setAttribute(key, message);
-    }
-
-    private void consumeFlash(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) return;
-        for (String key : new String[]{"successMessage", "errorMessage"}) {
-            Object val = session.getAttribute(key);
-            if (val != null) {
-                request.setAttribute(key, val);
-                session.removeAttribute(key);
-            }
-        }
-    }
-
-    private int parseInt(String val, int fallback) {
-        if (val == null || val.isBlank()) return fallback;
-        try { return Integer.parseInt(val.trim()); } catch (NumberFormatException e) { return fallback; }
+        return SecurityUtil.isFrontDesk(user) || user.hasRole("TECHNICIAN");
     }
 
     private BookingStatus parseBookingStatus(String s) {

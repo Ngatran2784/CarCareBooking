@@ -1,5 +1,6 @@
 package com.carcare.filter;
 
+import com.carcare.dal.UserDAO;
 import com.carcare.model.User;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -7,7 +8,6 @@ import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
-import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -15,10 +15,11 @@ import java.io.IOException;
 
 /**
  * AuthFilter: Bộ lọc kiểm tra xác thực danh tính và phân quyền vai trò người dùng (RBAC).
- * Đảm bảo chỉ người dùng đã đăng nhập và có vai trò phù hợp mới được truy cập các tài nguyên nghiệp vụ.
+ * Được khai báo thứ tự chạy ngay sau EncodingFilter trong WEB-INF/web.xml.
  */
-@WebFilter(filterName = "AuthFilter", urlPatterns = {"/*"})
 public class AuthFilter implements Filter {
+
+    private final UserDAO userDAO = new UserDAO();
 
     @Override
     public void init(FilterConfig filterConfig) throws ServletException {}
@@ -51,8 +52,8 @@ public class AuthFilter implements Filter {
         User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
 
         if (currentUser == null) {
-            // Chưa đăng nhập -> Lưu URL đang truy cập (nếu hợp lệ) và chuyển hướng về trang đăng nhập
-            if (!"/".equals(path) && !"/index.jsp".equals(path)) {
+            // Chưa đăng nhập -> Lưu URL đang truy cập (chống open redirect) và chuyển hướng về trang đăng nhập
+            if (!"/".equals(path) && !"/index.jsp".equals(path) && path.startsWith("/") && !path.startsWith("//")) {
                 if (session == null) {
                     session = req.getSession(true);
                 }
@@ -62,8 +63,8 @@ public class AuthFilter implements Filter {
             return;
         }
 
-        // Kiểm tra xem tài khoản có bị khóa trong khi phiên còn hoạt động không
-        if (currentUser.isLocked()) {
+        // Kiểm tra trực tiếp từ CSDL xem tài khoản có bị khóa/ngừng hoạt động trong lúc phiên còn sống không
+        if (currentUser.isLocked() || userDAO.isLockedOrInactive(currentUser.getUserId())) {
             session.invalidate();
             res.sendRedirect(contextPath + "/auth?action=login&error=locked");
             return;
@@ -112,8 +113,21 @@ public class AuthFilter implements Filter {
      * Kiểm tra quyền truy cập của người dùng đối với từng cụm URL nghiệp vụ và hành động (Action-level RBAC).
      */
     private boolean hasPermission(User user, HttpServletRequest req, String path) {
-        // Cụm quản trị và báo cáo hệ thống: Chỉ ADMIN và MANAGER
-        if (path.startsWith("/users") || path.startsWith("/reports") || path.startsWith("/staff") || path.startsWith("/bays")
+        // Cụm quản trị tài khoản (/users):
+        // Hồ sơ cá nhân & đổi mật khẩu (profile / updateSelfProfile / changePassword): mọi người dùng đã đăng nhập
+        // Quản trị danh sách, tạo, sửa, khóa, phân quyền: CHỈ ADMIN
+        if (path.startsWith("/users")) {
+            String action = req.getParameter("action");
+            if ("profile".equalsIgnoreCase(action)
+                    || "updateSelfProfile".equalsIgnoreCase(action)
+                    || "changePassword".equalsIgnoreCase(action)) {
+                return true;
+            }
+            return user.hasRole("ADMIN");
+        }
+
+        // Cụm vận hành, cấu hình và báo cáo hệ thống: Chỉ ADMIN và MANAGER
+        if (path.startsWith("/reports") || path.startsWith("/staff") || path.startsWith("/bays")
                 || path.startsWith("/shifts") || path.startsWith("/settings")) {
             return user.hasRole("ADMIN") || user.hasRole("MANAGER");
         }
@@ -129,6 +143,12 @@ public class AuthFilter implements Filter {
                 return true;
             }
             return user.hasRole("ADMIN") || user.hasRole("MANAGER");
+        }
+
+        // Cụm đặt lịch & lịch sử đặt lịch: ADMIN, MANAGER, RECEPTIONIST, CUSTOMER (không cho TECHNICIAN)
+        if (path.startsWith("/bookings") || path.startsWith("/booking-history")) {
+            return user.hasRole("ADMIN") || user.hasRole("MANAGER")
+                    || user.hasRole("RECEPTIONIST") || user.hasRole("CUSTOMER");
         }
 
         // Cụm quản lý khách hàng và phương tiện: CUSTOMER (truy cập hồ sơ/xe của mình) hoặc nhân viên điều hành (ADMIN, MANAGER, RECEPTIONIST)
@@ -147,8 +167,17 @@ public class AuthFilter implements Filter {
             return user.hasRole("ADMIN") || user.hasRole("MANAGER") || user.hasRole("RECEPTIONIST") || user.hasRole("CUSTOMER");
         }
 
+        // Ảnh hiện trạng xe: nhân sự xưởng và khách hàng xem ảnh xe của chính mình (kiểm tra sở hữu trong WorkOrderService)
+        if (path.startsWith("/inspections")) {
+            if ("GET".equalsIgnoreCase(req.getMethod()) && "photo".equalsIgnoreCase(req.getParameter("action")) && user.hasRole("CUSTOMER")) {
+                return true;
+            }
+            return user.hasRole("ADMIN") || user.hasRole("MANAGER")
+                    || user.hasRole("RECEPTIONIST") || user.hasRole("TECHNICIAN");
+        }
+
         // Cụm công việc kỹ thuật xưởng: ADMIN, MANAGER, RECEPTIONIST, TECHNICIAN
-        if (path.startsWith("/jobs") || path.startsWith("/inspections") || path.startsWith("/quality-checks")) {
+        if (path.startsWith("/jobs") || path.startsWith("/quality-checks")) {
             return user.hasRole("ADMIN") || user.hasRole("MANAGER")
                     || user.hasRole("RECEPTIONIST") || user.hasRole("TECHNICIAN");
         }
@@ -159,8 +188,12 @@ public class AuthFilter implements Filter {
                     || user.hasRole("RECEPTIONIST") || user.hasRole("TECHNICIAN") || user.hasRole("CUSTOMER");
         }
 
-        // Các trang chung (Dashboard /home, Đặt lịch /bookings, Lịch sử /booking-history, Đánh giá /reviews, Thông báo /notifications):
-        // Mọi người dùng đã đăng nhập hợp lệ đều được phép truy cập
+        // Nhật ký hoạt động hệ thống: CHỈ ADMIN
+        if (path.startsWith("/audit-logs")) {
+            return user.hasRole("ADMIN");
+        }
+
+        // Các trang chung (/home, /reviews, /notifications)
         return true;
     }
 
