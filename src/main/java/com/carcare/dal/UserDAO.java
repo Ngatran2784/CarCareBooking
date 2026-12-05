@@ -809,7 +809,7 @@ public class UserDAO extends DBContext {
             System.err.println("[UserDAO] Loi dang ky khach hang: " + e.getMessage());
             return REGISTER_ERROR;
         } finally {
-            close(conn, null, null);
+            close(conn);
         }
     }
 

@@ -1,8 +1,9 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ page import="java.time.Year" %>
     </div><!-- Kết thúc container layout d-flex -->
     <footer class="app-footer bg-white border-top py-3 text-center text-muted small">
         <div class="container-fluid">
-            <span>CarCareBooking &copy; <%= java.time.Year.now().getValue() %></span>
+            <span>CarCareBooking &copy; ${Year.now().value}</span>
         </div>
     </footer>
     <div class="modal fade action-confirm" id="actionConfirm" tabindex="-1"

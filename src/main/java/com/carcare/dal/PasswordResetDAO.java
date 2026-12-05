@@ -56,7 +56,7 @@ public class PasswordResetDAO extends DBContext {
             System.err.println("[PasswordResetDAO] Loi tao token: " + e.getMessage());
             return null;
         } finally {
-            close(conn, null, null);
+            close(conn);
         }
     }
 
@@ -132,7 +132,7 @@ public class PasswordResetDAO extends DBContext {
             System.err.println("[PasswordResetDAO] Loi dat lai mat khau: " + e.getMessage());
             return false;
         } finally {
-            close(conn, null, null);
+            close(conn);
         }
     }
 

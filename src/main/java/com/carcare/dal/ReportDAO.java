@@ -38,12 +38,12 @@ public class ReportDAO extends DBContext {
             if (conn == null) {
                 return stats;
             }
-            stats.put("totalBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings"));
-            stats.put("todayBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings WHERE CAST(booking_time AS date) = CAST(CURRENT_TIMESTAMP AS date)"));
-            stats.put("inProgressVehicles", countQuery(conn, "SELECT COUNT(*) FROM bookings WHERE status = 'IN_PROGRESS'"));
-            stats.put("activeJobs", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('IN_SERVICE', 'INSPECTING')"));
-            stats.put("occupiedBays", countQuery(conn, "SELECT COUNT(*) FROM service_bays WHERE status = 'OCCUPIED'"));
-            stats.put("totalBays", countQuery(conn, "SELECT COUNT(*) FROM service_bays"));
+            stats.put("totalBookings", countInt(conn, "SELECT COUNT(*) FROM bookings"));
+            stats.put("todayBookings", countInt(conn, "SELECT COUNT(*) FROM bookings WHERE CAST(booking_time AS date) = CAST(CURRENT_TIMESTAMP AS date)"));
+            stats.put("inProgressVehicles", countInt(conn, "SELECT COUNT(*) FROM bookings WHERE status = 'IN_PROGRESS'"));
+            stats.put("activeJobs", countInt(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('IN_SERVICE', 'INSPECTING')"));
+            stats.put("occupiedBays", countInt(conn, "SELECT COUNT(*) FROM service_bays WHERE status = 'OCCUPIED'"));
+            stats.put("totalBays", countInt(conn, "SELECT COUNT(*) FROM service_bays"));
         } catch (SQLException e) {
             System.err.println("[ReportDAO] Loi truy van thong ke Dashboard: " + e.getMessage());
         }
@@ -101,13 +101,13 @@ public class ReportDAO extends DBContext {
 
         try (Connection conn = getConnection()) {
             if (conn == null) return stats;
-            stats.put("totalUsers", countQuery(conn, "SELECT COUNT(*) FROM users"));
-            stats.put("activeUsers", countQuery(conn, "SELECT COUNT(*) FROM users WHERE status = 'ACTIVE'"));
-            stats.put("lockedUsers", countQuery(conn, "SELECT COUNT(*) FROM users WHERE status = 'LOCKED'"));
-            stats.put("inactiveUsers", countQuery(conn, "SELECT COUNT(*) FROM users WHERE status = 'INACTIVE'"));
-            stats.put("totalServices", countQuery(conn, "SELECT COUNT(*) FROM services WHERE status = 'ACTIVE'"));
-            stats.put("totalBays", countQuery(conn, "SELECT COUNT(*) FROM service_bays"));
-            stats.put("totalBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings"));
+            stats.put("totalUsers", countInt(conn, "SELECT COUNT(*) FROM users"));
+            stats.put("activeUsers", countInt(conn, "SELECT COUNT(*) FROM users WHERE status = 'ACTIVE'"));
+            stats.put("lockedUsers", countInt(conn, "SELECT COUNT(*) FROM users WHERE status = 'LOCKED'"));
+            stats.put("inactiveUsers", countInt(conn, "SELECT COUNT(*) FROM users WHERE status = 'INACTIVE'"));
+            stats.put("totalServices", countInt(conn, "SELECT COUNT(*) FROM services WHERE status = 'ACTIVE'"));
+            stats.put("totalBays", countInt(conn, "SELECT COUNT(*) FROM service_bays"));
+            stats.put("totalBookings", countInt(conn, "SELECT COUNT(*) FROM bookings"));
 
             try (PreparedStatement ps = conn.prepareStatement(
                     "SELECT COALESCE(SUM(amount), 0) FROM payments WHERE YEAR(paid_at)=YEAR(CAST(CURRENT_TIMESTAMP AS date)) AND MONTH(paid_at)=MONTH(CAST(CURRENT_TIMESTAMP AS date))");
@@ -128,7 +128,7 @@ public class ReportDAO extends DBContext {
             }
             stats.put("roleDistribution", roleDist);
 
-            stats.put("auditEventCount", countQuery(conn, "SELECT COUNT(*) FROM audit_logs"));
+            stats.put("auditEventCount", countInt(conn, "SELECT COUNT(*) FROM audit_logs"));
             List<Map<String, Object>> activities = new ArrayList<>();
             String actSql = "SELECT a.created_at AS event_time, "
                     + "COALESCE(NULLIF(a.target_summary, ''), CONCAT(COALESCE(a.entity_type, a.module_name), CASE WHEN a.entity_id IS NULL THEN '' ELSE CONCAT(' #', a.entity_id) END)) AS target, "
@@ -179,12 +179,12 @@ public class ReportDAO extends DBContext {
             stats.put("maintenanceBays", (int) maint);
             stats.put("totalBays", bays.size());
 
-            stats.put("staffWorkingToday", countQuery(conn,
+            stats.put("staffWorkingToday", countInt(conn,
                     "SELECT COUNT(DISTINCT staff_id) FROM work_shifts WHERE shift_date = CAST(CURRENT_TIMESTAMP AS date) AND status IN ('SCHEDULED','ATTENDED')"));
-            stats.put("jobsCreated", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('CREATED','INSPECTING')"));
-            stats.put("jobsInService", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status = 'IN_SERVICE'"));
-            stats.put("jobsQcPending", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status = 'QC_PENDING'"));
-            stats.put("jobsQcPassed", countQuery(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('QC_PASSED','DONE')"));
+            stats.put("jobsCreated", countInt(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('CREATED','INSPECTING')"));
+            stats.put("jobsInService", countInt(conn, "SELECT COUNT(*) FROM job_cards WHERE status = 'IN_SERVICE'"));
+            stats.put("jobsQcPending", countInt(conn, "SELECT COUNT(*) FROM job_cards WHERE status = 'QC_PENDING'"));
+            stats.put("jobsQcPassed", countInt(conn, "SELECT COUNT(*) FROM job_cards WHERE status IN ('QC_PASSED','DONE')"));
 
             try (PreparedStatement ps = conn.prepareStatement("SELECT COALESCE(SUM(amount),0) FROM payments WHERE CAST(paid_at AS date)=CAST(CURRENT_TIMESTAMP AS date)");
                  ResultSet rs = ps.executeQuery()) {
@@ -214,11 +214,11 @@ public class ReportDAO extends DBContext {
 
         try (Connection conn = getConnection()) {
             if (conn == null) return stats;
-            stats.put("pendingBookings", countQuery(conn, "SELECT COUNT(*) FROM bookings WHERE status = 'PENDING'"));
-            stats.put("totalCustomers", countQuery(conn, "SELECT COUNT(*) FROM customers"));
-            stats.put("waitingCheckIn", countQuery(conn, "SELECT COUNT(*) FROM bookings WHERE status = 'CONFIRMED'"));
-            stats.put("unpaidInvoices", countQuery(conn, "SELECT COUNT(*) FROM invoices WHERE status IN ('UNPAID','PARTIALLY_PAID')"));
-            stats.put("waitingHandover", countQuery(conn,
+            stats.put("pendingBookings", countInt(conn, "SELECT COUNT(*) FROM bookings WHERE status = 'PENDING'"));
+            stats.put("totalCustomers", countInt(conn, "SELECT COUNT(*) FROM customers"));
+            stats.put("waitingCheckIn", countInt(conn, "SELECT COUNT(*) FROM bookings WHERE status = 'CONFIRMED'"));
+            stats.put("unpaidInvoices", countInt(conn, "SELECT COUNT(*) FROM invoices WHERE status IN ('UNPAID','PARTIALLY_PAID')"));
+            stats.put("waitingHandover", countInt(conn,
                     "SELECT COUNT(*) FROM invoices i JOIN bookings b ON b.booking_id = i.booking_id WHERE i.status = 'PAID' AND b.status <> 'COMPLETED'"));
 
             List<Map<String, Object>> rows = new ArrayList<>();
@@ -285,12 +285,12 @@ public class ReportDAO extends DBContext {
             } catch (SQLException ignored) {
                 // Keep the booking counts at zero and load the remaining dashboard data.
             }
-            stats.put("myVehicles", countByUser(conn, "SELECT COUNT(*) FROM vehicles v JOIN customers c ON c.customer_id = v.customer_id WHERE c.user_id = ?", userId));
-            stats.put("myPendingAdditional", countByUser(conn,
+            stats.put("myVehicles", countInt(conn, "SELECT COUNT(*) FROM vehicles v JOIN customers c ON c.customer_id = v.customer_id WHERE c.user_id = ?", userId));
+            stats.put("myPendingAdditional", countInt(conn,
                     "SELECT COUNT(*) FROM additional_service_requests r JOIN job_cards j ON j.job_id = r.job_id "
                     + "JOIN bookings b ON b.booking_id = j.booking_id JOIN customers c ON c.customer_id = b.customer_id "
                     + "WHERE c.user_id = ? AND r.customer_approved = 'PENDING'", userId));
-            stats.put("myUnpaidInvoices", countByUser(conn,
+            stats.put("myUnpaidInvoices", countInt(conn,
                     "SELECT COUNT(*) FROM invoices i JOIN bookings b ON b.booking_id = i.booking_id JOIN customers c ON c.customer_id = b.customer_id "
                     + "WHERE c.user_id = ? AND i.status IN ('UNPAID','PARTIALLY_PAID')", userId));
 
@@ -384,10 +384,10 @@ public class ReportDAO extends DBContext {
         String base = "SELECT COUNT(*) FROM assignments a JOIN staff s ON s.staff_id = a.technician_id WHERE s.user_id = ? ";
         try (Connection conn = getConnection()) {
             if (conn == null) return stats;
-            stats.put("myAssigned", countByUser(conn, base + "AND a.status = 'ASSIGNED'", userId));
-            stats.put("myInProgress", countByUser(conn, base + "AND a.status = 'IN_PROGRESS'", userId));
-            stats.put("myCompletedToday", countByUser(conn, base + "AND a.status = 'COMPLETED' AND CAST(a.actual_end_time AS date) = CAST(CURRENT_TIMESTAMP AS date)", userId));
-            stats.put("myReworkCount", countByUser(conn,
+            stats.put("myAssigned", countInt(conn, base + "AND a.status = 'ASSIGNED'", userId));
+            stats.put("myInProgress", countInt(conn, base + "AND a.status = 'IN_PROGRESS'", userId));
+            stats.put("myCompletedToday", countInt(conn, base + "AND a.status = 'COMPLETED' AND CAST(a.actual_end_time AS date) = CAST(CURRENT_TIMESTAMP AS date)", userId));
+            stats.put("myReworkCount", countInt(conn,
                     "SELECT COUNT(DISTINCT j.job_id) FROM job_cards j JOIN assignments a ON a.assignment_id = j.assignment_id "
                     + "JOIN staff s ON s.staff_id = a.technician_id "
                     + "WHERE s.user_id = ? AND j.status = 'IN_SERVICE' "
@@ -773,14 +773,6 @@ public class ReportDAO extends DBContext {
             System.err.println("[ReportDAO] Loi getSatisfactionSummary: " + e.getMessage());
         }
         return summary;
-    }
-
-    private int countByUser(Connection conn, String sql, int userId) {
-        return countInt(conn, sql, userId);
-    }
-
-    private int countQuery(Connection conn, String sql) {
-        return countInt(conn, sql);
     }
 
     /** Thực thi câu lệnh SELECT COUNT(*) có tham số tùy chọn, trả về 0 nếu bảng rỗng. */
