@@ -4,12 +4,12 @@
 
 ## Chạy bằng SSMS và Eclipse
 
-Yêu cầu SQL Server 2022, SSMS, Eclipse IDE for Enterprise Java and Web Developers (m2e/WTP), JDK 17, Maven và Tomcat 10.1. Ứng dụng dùng Jakarta Servlet 6.0.
+Yêu cầu SQL Server 2022, SSMS, Eclipse IDE for Enterprise Java and Web Developers (m2e/WTP), JDK 17, Maven và Tomcat 10.1. Ứng dụng dùng Jakarta Servlet 6.0. Trên Windows, kiểm tra bằng `java -version` và `mvn -v`. Maven cần dùng JDK 17 và có thể tải phụ thuộc ở lần build đầu. Clone repository rồi chọn nhánh hoặc phiên bản cần chạy trước khi import bằng Eclipse.
 
 ### 1. Chuẩn bị cơ sở dữ liệu trong SSMS
 
-1. Nếu dùng named instance, kiểm tra TCP/IP và cổng trong **SQL Server Configuration Manager**. Mở SSMS và kết nối đến `127.0.0.1,1433` bằng **Windows Authentication**. Nếu SSMS báo lỗi chứng chỉ khi kết nối cục bộ, bật **Trust server certificate** trong hộp thoại kết nối.
-2. Nếu `carcare_db` đã có schema và dữ liệu, dùng bản hiện hữu. Khi cài mới, mở [01_schema.sql](database/sqlserver/01_schema.sql) trong SSMS và nhấn **F5**, sau đó làm tương tự với [02_seed_data.sql](database/sqlserver/02_seed_data.sql). Hai tệp dùng UTF-8 và có các batch `GO`.
+1. Trong **SQL Server Configuration Manager**, bật TCP/IP cho instance dùng với dự án và kiểm tra cổng 1433. Nếu thay đổi cấu hình TCP/IP, khởi động lại dịch vụ SQL Server của instance đó. Mở SSMS bằng tài khoản Windows có quyền tạo CSDL nếu cài mới và kết nối đến `127.0.0.1,1433` bằng **Windows Authentication**. Nếu SSMS báo lỗi chứng chỉ khi kết nối cục bộ, bật **Trust server certificate** trong hộp thoại kết nối.
+2. Nếu `carcare_db` đã có schema và dữ liệu, dùng bản hiện hữu. Khi cài mới, mở [01_schema.sql](database/sqlserver/01_schema.sql) trong SSMS và nhấn **F5**, sau đó làm tương tự với [02_seed_data.sql](database/sqlserver/02_seed_data.sql). Hai tệp dùng UTF-8 và có các batch `GO`. Nếu dùng `sqlcmd` thay cho SSMS, thêm `-b -f 65001` để dừng khi có lỗi và đọc đúng tiếng Việt.
 3. Trong **Object Explorer**, refresh **Databases → carcare_db → Tables**. Có thể kiểm tra dữ liệu bằng truy vấn sau.
 
    ```sql
@@ -84,7 +84,7 @@ Chỉ sử dụng các tài khoản seed sau trên CSDL phát triển hoặc dem
 | `src/main/webapp/WEB-INF/views` và `assets` | JSP, thành phần giao diện dùng chung, CSS, JavaScript, hình ảnh |
 | `database`, `docs`, `scripts`, `src/test/java` | Schema và seed, tài liệu, công cụ chạy, kiểm thử |
 
-Bắt đầu từ form hoặc liên kết trong JSP, tìm đường dẫn tương ứng trong Servlet. Request đi qua các Filter. Servlet gọi Service hoặc DAO tùy chức năng, DAO truy cập CSDL qua JDBC và Servlet đưa kết quả về JSP hoặc chuyển hướng.
+Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra phiên đăng nhập, quyền truy cập. Servlet đọc tham số và gọi DAO hoặc Service. DAO lấy kết nối từ DBContext, dùng PreparedStatement để truyền tham số và đóng tài nguyên JDBC sau khi dùng. Servlet đặt dữ liệu bằng request.setAttribute() và forward đến JSP cho lần hiển thị đó. Sau thao tác ghi thành công, sendRedirect() đưa trình duyệt tới URL đích. JSP dùng EL và JSTL để hiển thị, còn HttpSession lưu thông tin đăng nhập giữa các request.
 
 | Chặng nghiệp vụ | Mã nguồn nên đọc |
 |---|---|

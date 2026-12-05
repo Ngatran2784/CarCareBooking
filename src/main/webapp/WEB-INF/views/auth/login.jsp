@@ -1,4 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ page import="java.time.Year" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <!DOCTYPE html>
 <html lang="vi">
@@ -34,7 +35,7 @@
 
         <!-- Nội dung giới thiệu & Đồ họa xe -->
         <div class="auth-showcase-content">
-            <h1 class="auth-showcase-title text-white">Giải pháp Chăm sóc & Quản lý Xưởng Xe Toàn diện</h1>
+            <h1 class="auth-showcase-title text-white">Giải pháp Chăm sóc &amp; Quản lý Xưởng Xe Toàn diện</h1>
             <p class="auth-showcase-desc text-white-50">
                 Hệ thống chuẩn hóa toàn diện quy trình tiếp nhận xe, điều phối khoang thông minh và mang lại trải nghiệm đặt lịch nhanh chóng cho mọi khách hàng.
             </p>
@@ -45,7 +46,7 @@
                         <i class="bi bi-calendar2-check-fill"></i>
                     </div>
                     <div>
-                        <div class="auth-feature-text-title text-white">Đặt lịch & Nhắc hẹn tự động</div>
+                        <div class="auth-feature-text-title text-white">Đặt lịch &amp; Nhắc hẹn tự động</div>
                         <div class="auth-feature-text-sub text-white-50">Tiết kiệm thời gian chờ đợi cho khách hàng</div>
                     </div>
                 </div>
@@ -55,7 +56,7 @@
                         <i class="bi bi-diagram-3-fill"></i>
                     </div>
                     <div>
-                        <div class="auth-feature-text-title text-white">Điều phối khoang & Kỹ thuật viên</div>
+                        <div class="auth-feature-text-title text-white">Điều phối khoang &amp; Kỹ thuật viên</div>
                         <div class="auth-feature-text-sub text-white-50">Theo dõi công suất và điều phối khoang dịch vụ</div>
                     </div>
                 </div>
@@ -65,7 +66,7 @@
                         <i class="bi bi-shield-check"></i>
                     </div>
                     <div>
-                        <div class="auth-feature-text-title text-white">Minh bạch dịch vụ & Thanh toán</div>
+                        <div class="auth-feature-text-title text-white">Minh bạch dịch vụ &amp; Thanh toán</div>
                         <div class="auth-feature-text-sub text-white-50">Theo dõi tiến độ, chi phí và báo cáo tức thì</div>
                     </div>
                 </div>
@@ -74,7 +75,7 @@
 
         <!-- Chân trang thương hiệu -->
         <div class="auth-showcase-footer text-white-50">
-            &copy; <%= java.time.Year.now().getValue() %> CarCareBooking Enterprise Platform.
+            &copy; ${Year.now().value} CarCareBooking Enterprise Platform.
         </div>
     </div>
 

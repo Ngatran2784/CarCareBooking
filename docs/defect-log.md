@@ -41,7 +41,7 @@ Tên tệp và migration trong các mục lịch sử tương ứng với phiên
   - Nhật ký log máy chủ báo lỗi: `Table 'carcare_db.password_reset_tokens' doesn't exist`.
   - Các bài kiểm thử `tokenIsSingleUse` và `tokenExpiresAndSuperseded` bị FAIL.
 - **Nguyên nhân gốc rễ (Root Cause):**
-  - Chức năng quên mật khẩu được bổ sung câu lệnh CREATE TABLE vào `database/schema.sql`, nhưng CSDL `carcare_db` trên một số môi trường chạy thử nghiệm được khởi tạo từ trước đó chưa được cập nhật cấu trúc mới.
+  - Chức năng quên mật khẩu được bổ sung câu lệnh CREATE TABLE vào `database/01_schema.sql`, nhưng CSDL `carcare_db` trên một số môi trường chạy thử nghiệm được khởi tạo từ trước đó chưa được cập nhật cấu trúc mới.
 - **Biện pháp khắc phục (Fix):**
   1. Tạo migration `database/migrations/001_add_password_reset_tokens.sql` lấy chính xác DDL chuẩn từ `schema.sql` (có khóa ngoại FK `users(user_id)` ON DELETE CASCADE và index `idx_prt_user`).
   2. Thực thi migration trên CSDL `carcare_db`.
@@ -58,7 +58,7 @@ Tên tệp và migration trong các mục lịch sử tương ứng với phiên
   - Assert thất bại: `Mọi tài khoản nhân viên phải có hồ sơ employees ==> expected: <0> but was: <1>`.
   - Truy vấn CSDL cho thấy `user_id = 1` (`admin`, vai trò `ADMIN`) có `employee_id = NULL`.
 - **Nguyên nhân gốc rễ (Root Cause):**
-  - File `database/seed.sql` có chỉ định chèn hồ sơ nhân viên `EMP-ADM01` cho admin, nhưng CSDL MySQL đang chạy trước đó chưa được nạp bản ghi này.
+  - File `database/02_seed_data.sql` có chỉ định chèn hồ sơ nhân viên `EMP-ADM01` cho admin, nhưng CSDL MySQL đang chạy trước đó chưa được nạp bản ghi này.
 - **Biện pháp khắc phục (Fix):**
   1. Tạo migration `database/migrations/002_add_admin_employee_profile.sql` chèn bản ghi `employees` cho `user_id = 1` với mã `EMP-ADM01`, chức vụ `Quản trị hệ thống` và cơ chế `ON DUPLICATE KEY UPDATE` an toàn.
   2. Thực thi migration trên `carcare_db`.

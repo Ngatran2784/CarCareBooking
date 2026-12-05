@@ -11,16 +11,16 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * Data Access Object: ServiceDAO
- * Quản lý danh mục dịch vụ chăm sóc xe
- */
 public class ServiceDAO extends DBContext {
+    private static final String SELECT_SERVICES = """
+            SELECT service_id, service_name, description, base_price,
+                   estimated_duration_minutes, bay_type, status, created_at
+            FROM services""";
+
     private static final Logger LOGGER = Logger.getLogger(ServiceDAO.class.getName());
 
     public Service findById(int serviceId) {
-        String sql = "SELECT service_id, service_name, description, base_price, estimated_duration_minutes, bay_type, status, created_at "
-                   + "FROM services WHERE service_id = ?";
+        String sql = SELECT_SERVICES + " WHERE service_id = ?";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, serviceId);
@@ -37,8 +37,7 @@ public class ServiceDAO extends DBContext {
 
     public List<Service> findAll() {
         List<Service> list = new ArrayList<>();
-        String sql = "SELECT service_id, service_name, description, base_price, estimated_duration_minutes, bay_type, status, created_at "
-                   + "FROM services ORDER BY service_id ASC";
+        String sql = SELECT_SERVICES + " ORDER BY service_id ASC";
         try (Connection conn = getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -65,17 +64,5 @@ public class ServiceDAO extends DBContext {
             s.setCreatedAt(ts.toLocalDateTime());
         }
         return s;
-    }
-
-    public boolean insert(Service item) {
-        return false;
-    }
-
-    public boolean update(Service item) {
-        return false;
-    }
-
-    public boolean delete(int serviceId) {
-        return false;
     }
 }

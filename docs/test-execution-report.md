@@ -1,5 +1,7 @@
 # Báo cáo Thực thi Kiểm thử Nền tảng Hệ thống: CarCareBooking
 
+Báo cáo lưu kết quả của phiên bản MySQL/MariaDB trước khi chuyển sang SQL Server. Xem [README](../README.md) để chạy bộ kiểm thử trên nhánh hiện tại.
+
 **Mã tài liệu:** `TER-FOUNDATION-01`<br>
 **Ngày thực hiện:** `2026-11-29`<br>
 **Môi trường kiểm thử:**

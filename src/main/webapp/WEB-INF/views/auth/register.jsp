@@ -1,4 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ page import="java.time.Year" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <!DOCTYPE html>
 <html lang="vi">
@@ -74,7 +75,7 @@
 
         <!-- Chân trang -->
         <div class="auth-showcase-footer text-white-50">
-            &copy; <%= java.time.Year.now().getValue() %> CarCareBooking Enterprise Platform.
+            &copy; ${Year.now().value} CarCareBooking Enterprise Platform.
         </div>
     </div>
 

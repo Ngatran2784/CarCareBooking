@@ -2,7 +2,6 @@ package com.carcare.filter;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
-import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
@@ -18,27 +17,17 @@ import java.io.IOException;
 public class EncodingFilter implements Filter {
 
     @Override
-    public void init(FilterConfig filterConfig) throws ServletException {}
-
-    @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
         request.setCharacterEncoding("UTF-8");
         boolean isStatic = false;
         if (request instanceof HttpServletRequest req) {
-            String uri = req.getRequestURI();
-            String ctx = req.getContextPath();
-            String path = uri.substring(ctx.length());
-            if (path.startsWith("/assets/")) {
-                isStatic = true;
-            }
+            String path = req.getRequestURI().substring(req.getContextPath().length());
+            isStatic = path.startsWith("/assets/");
         }
         if (!isStatic) {
             response.setCharacterEncoding("UTF-8");
         }
         chain.doFilter(request, response);
     }
-
-    @Override
-    public void destroy() {}
 }

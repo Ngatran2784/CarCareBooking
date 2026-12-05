@@ -408,7 +408,7 @@ public class InvoiceDAO extends DBContext {
 
             String lockSql =
                     "SELECT i.invoice_id, i.booking_id, i.status AS invoice_status, " +
-                    "       b.status AS booking_status, jc.job_id, jc.status AS job_status, jc.assignment_id " +
+                    "       b.status AS booking_status, jc.job_id, jc.status AS job_status " +
                     "FROM invoices i WITH (UPDLOCK, HOLDLOCK) " +
                     "JOIN bookings b WITH (UPDLOCK, HOLDLOCK) ON b.booking_id = i.booking_id " +
                     "LEFT JOIN job_cards jc ON jc.booking_id = b.booking_id " +
@@ -419,7 +419,6 @@ public class InvoiceDAO extends DBContext {
             String bookingStatusStr;
             int jobId;
             String jobStatusStr;
-            Integer assignmentId;
 
             try (PreparedStatement stmt = conn.prepareStatement(lockSql)) {
                 stmt.setInt(1, invoiceId);
@@ -433,7 +432,6 @@ public class InvoiceDAO extends DBContext {
                     bookingStatusStr = rs.getString("booking_status");
                     jobId = rs.getObject("job_id") != null ? rs.getInt("job_id") : 0;
                     jobStatusStr = rs.getString("job_status");
-                    assignmentId = rs.getObject("assignment_id") != null ? rs.getInt("assignment_id") : null;
                 }
             }
 
