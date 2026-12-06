@@ -91,7 +91,7 @@ Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra 
 | Đăng nhập và phân quyền | `AuthServlet`, `AuthFilter`, `UserDAO` |
 | Chọn xe, dịch vụ, giờ và tạo lịch | `VehicleServlet`, `BookingServlet`, `BookingServiceManager`, `BookingDAO` |
 | Ca làm việc, khoang và điều phối thủ công hoặc tự động | `ShiftServlet`, `OperationsDAO`, `OperatingRules`, `DispatchServlet`, `DispatchService.autoAssignBooking`, `DispatchDAO` |
-| Check-in, thi công, phát sinh và QC | `WorkOrderController`, `WorkOrderService`, `JobDAO` |
+| Check-in, thi công, phát sinh và QC | `WorkOrderServlet`, `WorkOrderService`, `JobDAO` |
 | Hóa đơn, thanh toán và bàn giao | `InvoiceServlet`, `InvoiceService`, `InvoiceDAO`, `PaymentServlet`, `PaymentDAO`, `WorkOrderService` |
 
 ## Kiểm thử
