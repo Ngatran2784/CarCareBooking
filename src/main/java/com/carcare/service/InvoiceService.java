@@ -251,14 +251,6 @@ public class InvoiceService {
         return ServiceResult.ok("Đã xác nhận bàn giao xe và hoàn tất lịch hẹn thành công.", updated);
     }
 
-    /**
-     * Giữ tương thích phương thức cũ.
-     */
-    public boolean generateInvoice(Invoice invoice) {
-        if (invoice == null) return false;
-        return invoiceDAO.insert(invoice);
-    }
-
     public static String getPaymentMethodLabel(PaymentMethod method) {
         if (method == null) return "";
         switch (method) {

@@ -211,10 +211,7 @@ public class DBContext {
         return error.getErrorCode() == 2601 || error.getErrorCode() == 2627;
     }
 
-    // Getters phục vụ kiểm thử và giám sát
-    public static String getDbUrl() { return dbUrl; }
     public static String getDbPort() { return dbPort; }
     public static String getDbHost() { return dbHost; }
     public static String getDbName() { return dbName; }
-    public static String getDbUsername() { return dbUsername; }
 }

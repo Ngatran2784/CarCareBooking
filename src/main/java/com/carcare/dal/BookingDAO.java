@@ -809,14 +809,6 @@ public class BookingDAO extends DBContext {
     }
 
     /**
-     * Tạo lịch hẹn mới (có khóa khoang UPDLOCK, HOLDLOCK chống vượt sức chứa đồng thời).
-     * Giá dịch vụ được lấy trực tiếp từ database, không sử dụng giá gửi lên từ trình duyệt.
-     */
-    public boolean insert(Booking item) {
-        return insertWithError(item) == null;
-    }
-
-    /**
      * Tạo lịch hẹn mới kèm kiểm tra sức chứa, bảo trì khoang và chống tranh chấp đồng thời.
      * Trả về null nếu thành công, ngược lại trả thông báo lỗi cụ thể.
      */
@@ -1073,14 +1065,6 @@ public class BookingDAO extends DBContext {
     }
 
     /**
-     * Cập nhật lịch hẹn.
-     * Sẽ triển khai khi hoàn thiện chức năng quản lý trạng thái.
-     */
-    public boolean update(Booking item) {
-        return false;
-    }
-
-    /**
      * Lấy giá trị cấu hình theo tên.
      */
     public String getSettingValue(String settingKey)
@@ -1191,11 +1175,4 @@ public class BookingDAO extends DBContext {
         return (int) totalDuration;
     }
 
-    /**
-     * Không xóa lịch hẹn trực tiếp.
-     * Hủy lịch cần cập nhật trạng thái và ghi lịch sử.
-     */
-    public boolean delete(int bookingId) {
-        return false;
-    }
 }

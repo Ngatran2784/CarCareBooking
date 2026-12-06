@@ -33,22 +33,6 @@ public class PaymentDAO extends DBContext {
             "JOIN customers c ON c.customer_id = b.customer_id " +
             "JOIN vehicles v ON v.vehicle_id = b.vehicle_id ";
 
-    public Payment findById(int paymentId) {
-        String sql = BASE_SELECT_SQL + "WHERE p.payment_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, paymentId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    return mapPayment(rs);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi findById: " + e.getMessage());
-        }
-        return null;
-    }
-
     public List<Payment> findByInvoiceId(int invoiceId) {
         List<Payment> list = new ArrayList<>();
         String sql = BASE_SELECT_SQL + "WHERE p.invoice_id = ? ORDER BY p.paid_at DESC, p.payment_id DESC";
@@ -64,10 +48,6 @@ public class PaymentDAO extends DBContext {
             System.err.println("[PaymentDAO] Loi findByInvoiceId: " + e.getMessage());
         }
         return list;
-    }
-
-    public List<Payment> findAll() {
-        return findFiltered(null, null, null, null);
     }
 
     public List<Payment> findFiltered(String keyword, String method, LocalDate fromDate, LocalDate toDate) {
@@ -237,58 +217,6 @@ public class PaymentDAO extends DBContext {
             return "Không thể ghi nhận thanh toán do lỗi hệ thống. Vui lòng thử lại sau.";
         } finally {
             close(conn);
-        }
-    }
-
-    public boolean insert(Payment item) {
-        if (item == null) return false;
-        String sql = "INSERT INTO payments (invoice_id, payment_method, amount, transaction_reference) VALUES (?, ?, ?, ?)";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            stmt.setInt(1, item.getInvoiceId());
-            stmt.setString(2, item.getPaymentMethod());
-            stmt.setBigDecimal(3, item.getAmount());
-            stmt.setString(4, item.getTransactionReference());
-            int affected = stmt.executeUpdate();
-            if (affected > 0) {
-                try (ResultSet keys = stmt.getGeneratedKeys()) {
-                    if (keys.next()) {
-                        item.setPaymentId(keys.getInt(1));
-                    }
-                }
-                return true;
-            }
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi insert: " + e.getMessage());
-        }
-        return false;
-    }
-
-    public boolean update(Payment item) {
-        if (item == null || item.getPaymentId() <= 0) return false;
-        String sql = "UPDATE payments SET payment_method = ?, amount = ?, transaction_reference = ? WHERE payment_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, item.getPaymentMethod());
-            stmt.setBigDecimal(2, item.getAmount());
-            stmt.setString(3, item.getTransactionReference());
-            stmt.setInt(4, item.getPaymentId());
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi update: " + e.getMessage());
-            return false;
-        }
-    }
-
-    public boolean delete(int paymentId) {
-        String sql = "DELETE FROM payments WHERE payment_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, paymentId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi delete: " + e.getMessage());
-            return false;
         }
     }
 

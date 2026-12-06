@@ -1,9 +1,9 @@
 # Tài liệu Thiết kế Cơ sở dữ liệu: CarCareBooking
 
 ## 1. Giới thiệu tổng quan
-Cơ sở dữ liệu `carcare_db` của hệ thống **CarCareBooking** gồm **32 bảng** chuẩn hóa theo 3NF (bộ mã `utf8mb4_unicode_ci`), hỗ trợ trọn vẹn quy trình đặt lịch đa công đoạn, tiếp nhận phương tiện, điều phối khoang và kỹ thuật viên, thẻ công việc xưởng, kiểm định chất lượng (QC), hóa đơn – thanh toán, phản hồi khách hàng, thông báo và nhật ký hoạt động hệ thống.
+Cơ sở dữ liệu `carcare_db` của hệ thống **CarCareBooking** gồm **32 bảng** chuẩn hóa theo 3NF (SQL Server 2022, kiểu chuỗi `NVARCHAR` hỗ trợ Unicode), hỗ trợ trọn vẹn quy trình đặt lịch đa công đoạn, tiếp nhận phương tiện, điều phối khoang và kỹ thuật viên, thẻ công việc xưởng, kiểm định chất lượng (QC), hóa đơn – thanh toán, phản hồi khách hàng, thông báo và nhật ký hoạt động hệ thống.
 
-Toàn bộ cấu trúc DDL được hợp nhất tại [01_schema.sql](../database/01_schema.sql) và dữ liệu mẫu chuẩn hóa tại [02_seed_data.sql](../database/02_seed_data.sql).
+Toàn bộ cấu trúc DDL được hợp nhất tại [01_schema.sql](../database/sqlserver/01_schema.sql) và dữ liệu mẫu chuẩn hóa tại [02_seed_data.sql](../database/sqlserver/02_seed_data.sql).
 
 ## 2. Phân nhóm Thực thể - Quan hệ (7 nhóm · 32 bảng)
 1. **Phân quyền, Tài khoản & Xác thực**: `roles`, `users`, `user_roles`, `password_reset_tokens`

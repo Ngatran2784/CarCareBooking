@@ -3,9 +3,7 @@ package com.carcare.util;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
@@ -15,8 +13,6 @@ import java.util.Locale;
 public final class FormatUtil {
 
     public static final DateTimeFormatter DATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-    public static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    public static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
     private FormatUtil() {}
 
@@ -40,19 +36,4 @@ public final class FormatUtil {
         return dateTime.format(DATE_TIME_FORMATTER);
     }
 
-    /**
-     * Định dạng LocalDate thành "dd/MM/yyyy"
-     */
-    public static String formatDate(LocalDate date) {
-        if (date == null) return "";
-        return date.format(DATE_FORMATTER);
-    }
-
-    /**
-     * Định dạng LocalTime thành "HH:mm"
-     */
-    public static String formatTime(LocalTime time) {
-        if (time == null) return "";
-        return time.format(TIME_FORMATTER);
-    }
 }

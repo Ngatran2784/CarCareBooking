@@ -81,10 +81,6 @@ public class InvoiceDAO extends DBContext {
         return null;
     }
 
-    public List<Invoice> findAll() {
-        return findAll(null, null);
-    }
-
     public List<Invoice> findAll(String keyword, String status) {
         List<Invoice> list = new ArrayList<>();
         StringBuilder sql = new StringBuilder(BASE_SELECT_SQL);
@@ -545,36 +541,6 @@ public class InvoiceDAO extends DBContext {
             return false;
         } finally {
             close(conn);
-        }
-    }
-
-    public boolean update(Invoice item) {
-        if (item == null || item.getInvoiceId() <= 0) return false;
-        String sql = "UPDATE invoices SET subtotal = ?, discount_amount = ?, tax_amount = ?, total_amount = ?, status = ? WHERE invoice_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setBigDecimal(1, item.getSubtotal());
-            stmt.setBigDecimal(2, item.getDiscountAmount());
-            stmt.setBigDecimal(3, item.getTaxAmount());
-            stmt.setBigDecimal(4, item.getTotalAmount());
-            stmt.setString(5, item.getStatus());
-            stmt.setInt(6, item.getInvoiceId());
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[InvoiceDAO] Loi update: " + e.getMessage());
-            return false;
-        }
-    }
-
-    public boolean delete(int invoiceId) {
-        String sql = "DELETE FROM invoices WHERE invoice_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, invoiceId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[InvoiceDAO] Loi delete: " + e.getMessage());
-            return false;
         }
     }
 

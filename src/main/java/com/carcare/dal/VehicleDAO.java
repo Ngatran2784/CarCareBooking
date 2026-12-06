@@ -47,31 +47,6 @@ public class VehicleDAO extends DBContext {
     }
 
     /**
-     * Tìm phương tiện theo biển số xe
-     */
-    public Vehicle findByLicensePlate(String licensePlate) {
-        if (licensePlate == null || licensePlate.isBlank()) return null;
-        String sql = SELECT_BASE + "WHERE UPPER(REPLACE(v.license_plate, ' ', '')) = UPPER(REPLACE(?, ' ', ''))";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
-            stmt.setString(1, licensePlate.trim());
-            rs = stmt.executeQuery();
-            if (rs.next()) {
-                return mapResultSetToVehicle(rs);
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi tim theo licensePlate (" + licensePlate + "): " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
-        }
-        return null;
-    }
-
-    /**
      * Lấy danh sách phương tiện của một khách hàng cụ thể (dùng cho Customer view và màn hình chọn xe đặt lịch)
      */
     public List<Vehicle> findByCustomerId(int customerId) {
@@ -306,30 +281,6 @@ public class VehicleDAO extends DBContext {
         } finally {
             close(conn, stmt, rs);
         }
-    }
-
-    /**
-     * Đếm số lượng xe của một khách hàng
-     */
-    public int countByCustomerId(int customerId) {
-        String sql = "SELECT COUNT(*) FROM vehicles WHERE customer_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
-            stmt.setInt(1, customerId);
-            rs = stmt.executeQuery();
-            if (rs.next()) {
-                return rs.getInt(1);
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi countByCustomerId: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
-        }
-        return 0;
     }
 
     /**

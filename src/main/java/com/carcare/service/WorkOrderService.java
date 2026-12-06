@@ -59,10 +59,6 @@ public class WorkOrderService {
             +"LEFT JOIN assignments a ON a.assignment_id=(SELECT al.assignment_id FROM assignments al WHERE al.booking_id=j.booking_id AND al.status<>'REASSIGNED' ORDER BY CASE WHEN al.status='IN_PROGRESS' THEN 0 WHEN al.status='ASSIGNED' THEN 1 ELSE 2 END, al.start_time ASC, al.assignment_id ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) "
             +"LEFT JOIN service_bays ba ON ba.bay_id=a.bay_id LEFT JOIN staff s ON s.staff_id=a.technician_id LEFT JOIN users u ON u.user_id=s.user_id ";
 
-    public List<Map<String,Object>> jobs(User user) throws SQLException {
-        return jobsByRoute(user, "/jobs", null);
-    }
-
     public List<Map<String,Object>> jobsByRoute(User user, String routePath, String statusFilter) throws SQLException {
         try(Connection c=DBContext.getConnection()) {
             boolean isFront = frontDesk(user);
@@ -219,9 +215,6 @@ public class WorkOrderService {
             execute(c,"INSERT INTO booking_history(booking_id,previous_status,new_status,changed_by,comment) VALUES (?,'CONFIRMED','CHECKED_IN',?,'Tiếp nhận xe và lập biên bản kiểm tra')",booking,user.getUserId());
             return job;
         });
-    }
-    public void addPhotos(int job,List<String> paths,User user) throws SQLException {
-        addPhotos(job, paths, "BEFORE", null, user);
     }
     public void addPhotos(int job,List<String> paths,String photoStage,String photoCaption,User user) throws SQLException {
         require(!paths.isEmpty(),"Vui lòng chọn ảnh.");

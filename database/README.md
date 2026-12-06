@@ -1,67 +1,33 @@
-# SQL Server 2022
+# Cơ sở dữ liệu SQL Server 2022
 
-Mở `sqlserver/01_schema.sql` và `sqlserver/02_seed_data.sql` theo thứ tự trong SSMS. Seed dành cho CSDL mới và nạp dữ liệu demo với các ngày tương đối theo ngày chạy. Hai script cũng dùng được với `sqlcmd -b -f 65001`. Đổi tên CSDL ở cả hai script khi tạo bản kiểm thử. Hướng dẫn chạy ứng dụng nằm trong [README dự án](../README.md).
-
-Các tệp trong thư mục gốc `database` và `database/migrations` bên dưới phục vụ lưu trữ và tra cứu phiên bản MySQL/MariaDB. CSDL SQL Server demo được cài mới. Nếu cần chuyển dữ liệu nghiệp vụ hiện hữu, cần dùng bản sao CSDL MySQL làm nguồn và đối soát dữ liệu sau khi nhập.
-
-## Tài liệu MySQL/MariaDB
-
-Thư mục `database/` được tổ chức tinh gọn cho cả người cài đặt mới lẫn nâng cấp cơ sở dữ liệu cũ đang vận hành trên MySQL 8.x / MariaDB (cổng mặc định `3306`, bộ mã `utf8mb4_unicode_ci`).
-
----
-
-## 1. Cấu trúc thư mục
+Dự án dùng SQL Server 2022 (cổng `1433`) và quản trị bằng SSMS.
 
 ```text
 database/
-├── 01_schema.sql                       # Tạo CSDL carcare_db và toàn bộ 32 bảng, khóa ngoại, index, ràng buộc (chỉ DDL)
-├── 02_seed_data.sql                    # Dữ liệu khởi tạo và dữ liệu mẫu đầy đủ cho 5 tác nhân (chạy lại an toàn)
-├── README.md                           # Tài liệu hướng dẫn cấu trúc và thực thi SQL
-└── migrations/                         # Các bản nâng cấp dành riêng cho CSDL cũ đã tồn tại
-    ├── 001_upgrade_legacy_schema.sql   # Đồng bộ các bảng/cột/index thiếu từ các phiên bản trước
-    ├── 002_add_audit_logs.sql           # Bổ sung bảng audit_logs phục vụ Nhật ký hoạt động
-    └── 003_normalize_sample_codes.sql  # Chuẩn hóa mã dữ liệu mẫu đã nạp ở phiên bản cũ
+├── README.md
+└── sqlserver/
+    ├── 01_schema.sql      # Tạo CSDL carcare_db, 32 bảng, khóa ngoại, index, ràng buộc
+    └── 02_seed_data.sql   # Dữ liệu mẫu cho 5 vai trò (chỉ nạp vào CSDL mới)
 ```
 
----
+## Cài đặt mới
 
-## 2. Hướng dẫn Cài đặt mới (Khuyến nghị)
+1. Mở SSMS, kết nối `127.0.0.1,1433` bằng **Windows Authentication** (bật **Trust server certificate** nếu SSMS báo lỗi chứng chỉ cục bộ).
+2. Mở và chạy lần lượt `sqlserver/01_schema.sql`, sau đó `sqlserver/02_seed_data.sql`.
+3. Có thể chạy bằng dòng lệnh:
 
-Người cài đặt mới **không cần** chạy các tệp trong `migrations/` — toàn bộ cấu trúc mới nhất đã được tổng hợp đầy đủ trong `01_schema.sql`.
-
-1. Khởi động MySQL / MariaDB trên cổng `3306`.
-2. Thực thi lần lượt 2 tệp sau (thêm `-p` nếu tài khoản `root` có mật khẩu):
-   ```bash
-   mysql -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 < database/01_schema.sql
-   mysql -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 < database/02_seed_data.sql
+   ```powershell
+   sqlcmd -S 127.0.0.1,1433 -E -C -b -f 65001 -i database\sqlserver\01_schema.sql
+   sqlcmd -S 127.0.0.1,1433 -E -C -b -f 65001 -i database\sqlserver\02_seed_data.sql
    ```
-3. Đặt biến môi trường JDBC cho Tomcat theo README dự án. Mặc định dùng cổng `3306` và CSDL `carcare_db`.
-4. Khởi chạy ứng dụng bằng `scripts/run-tomcat.bat` hoặc triển khai `target/carcare.war` lên Tomcat 10.1.
 
-> `02_seed_data.sql` bổ sung dữ liệu trong một giao dịch, giữ nguyên bản ghi đã có. Mã lịch `CCB-LH-…` và nhật ký có nhãn `[Dữ liệu mẫu]` nhận diện đợt nạp. Chạy lại tệp không tạo thêm đợt mẫu hoặc dịch ngày của các bản ghi đã tạo.
+`02_seed_data.sql` chỉ nạp vào CSDL mới (script dừng nếu bảng `users` hoặc `bookings` đã có dữ liệu). Ngày của dữ liệu mẫu được tính tương đối theo ngày chạy script.
 
-Nếu đã nạp dữ liệu mẫu phiên bản cũ, chạy `migrations/003_normalize_sample_codes.sql` sau khi sao lưu để chuẩn hóa mã khách, lịch hẹn và giao dịch. Mã hóa đơn hiện được sinh từ ID hóa đơn. Bản ghi nhật ký giữ giá trị lịch sử đã ghi nhận.
+## Tạo CSDL kiểm thử riêng
 
----
+Để kiểm thử mà không ảnh hưởng dữ liệu đang dùng, sao chép hai script, thay mọi chỗ `carcare_db` bằng tên khác (ví dụ `carcare_test`) rồi chạy như trên. Trỏ ứng dụng hoặc JUnit tới CSDL đó bằng biến môi trường `DB_URL` (xem README dự án).
 
-## 3. Hướng dẫn Nâng cấp Cơ sở dữ liệu Đã Tồn Tại
-
-Nếu máy bạn đã có sẵn CSDL `carcare_db` từ phiên bản trước và muốn giữ nguyên toàn bộ dữ liệu cũ:
-
-1. Sao lưu dự phòng trước khi nâng cấp (tệp backup không lưu lên Git):
-   ```bash
-   mysqldump -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 carcare_db > backup_before_upgrade.sql
-   ```
-2. Chạy lần lượt 2 bản migration nâng cấp:
-   ```bash
-   mysql -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 < database/migrations/001_upgrade_legacy_schema.sql
-   mysql -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 < database/migrations/002_add_audit_logs.sql
-   ```
-   Cả hai tệp đều an toàn **idempotent** (`CREATE TABLE IF NOT EXISTS`, kiểm tra `information_schema` trước khi thêm cột/index, dùng `INSERT IGNORE` cho cấu hình mặc định).
-
----
-
-## 4. Tài khoản mẫu mặc định (`02_seed_data.sql`)
+## Tài khoản mẫu
 
 | Vai trò | Tên đăng nhập | Mật khẩu phát triển | Trạng thái |
 |---|---|---|---|

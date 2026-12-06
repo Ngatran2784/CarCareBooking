@@ -233,40 +233,6 @@ public class UserDAO extends DBContext {
         }
     }
 
-    /**
-     * Lấy danh sách toàn bộ người dùng hệ thống.
-     */
-    public List<User> findAll() {
-        List<User> list = new ArrayList<>();
-        String sql = "SELECT u.user_id, u.username, u.password_hash, u.full_name, u.email, u.phone, "
-                   + "       u.role_id, u.status, u.created_at, u.updated_at, "
-                   + "       r.role_name, r.description AS role_desc "
-                   + "FROM users u "
-                   + "LEFT JOIN roles r ON u.role_id = r.role_id "
-                   + "ORDER BY u.user_id ASC";
-
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
-            rs = stmt.executeQuery();
-
-            while (rs.next()) {
-                User user = mapResultSetToUser(rs);
-                list.add(user);
-            }
-        } catch (SQLException e) {
-            System.err.println("[UserDAO] Loi lay danh sach user: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
-        }
-
-        return list;
-    }
-
     /** Kiểm tra trạng thái khóa/ngừng hoạt động trực tiếp từ CSDL cho AuthFilter. */
     public boolean isLockedOrInactive(int userId) {
         String sql = "SELECT status FROM users WHERE user_id = ?";

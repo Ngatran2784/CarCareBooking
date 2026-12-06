@@ -124,7 +124,7 @@ public class AuthFilter implements Filter {
 
         // Cụm vận hành, cấu hình và báo cáo hệ thống: Chỉ ADMIN và MANAGER
         if (path.startsWith("/reports") || path.startsWith("/staff") || path.startsWith("/bays")
-                || path.startsWith("/shifts") || path.startsWith("/settings")) {
+                || path.startsWith("/settings")) {
             return user.hasRole("ADMIN") || user.hasRole("MANAGER");
         }
 

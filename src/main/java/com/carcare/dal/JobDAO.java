@@ -1,6 +1,4 @@
 package com.carcare.dal;
-
-import com.carcare.model.JobCard;
 import java.sql.*;
 import java.util.*;
 
@@ -45,27 +43,4 @@ public class JobDAO extends DBContext {
         for(int i=0;i<args.length;i++) p.setObject(i+1,args[i]);
     }
     public static int number(Map<String,Object> row,String key) { return ((Number)row.get(key)).intValue(); }
-    public JobCard findById(int id) {
-        try(Connection c=getConnection()) { return map(one(c,"SELECT * FROM job_cards WHERE job_id=?",id)); }
-        catch(SQLException e) { throw new IllegalStateException("Không thể đọc thẻ công việc",e); }
-        catch(IllegalArgumentException e) { return null; }
-    }
-    public List<JobCard> findAll() {
-        try(Connection c=getConnection()) {
-            List<JobCard> result=new ArrayList<>();
-            for(Map<String,Object> row:rows(c,"SELECT * FROM job_cards ORDER BY job_id DESC")) result.add(map(row));
-            return result;
-        } catch(SQLException e) { throw new IllegalStateException("Không thể đọc thẻ công việc",e); }
-    }
-    private JobCard map(Map<String,Object> row) {
-        JobCard j=new JobCard(); j.setJobId(number(row,"job_id")); j.setBookingId(number(row,"booking_id"));
-        j.setAssignmentId((Integer)row.get("assignment_id")); j.setStatus((String)row.get("status")); j.setNotes((String)row.get("notes"));
-        if(row.get("start_time") instanceof Timestamp t) j.setStartTime(t.toLocalDateTime());
-        if(row.get("completed_time") instanceof Timestamp t) j.setCompletedTime(t.toLocalDateTime());
-        return j;
-    }
-    // Creation and state changes must go through WorkOrderService to preserve invariants.
-    public boolean insert(JobCard item) { throw new UnsupportedOperationException("Use check-in workflow"); }
-    public boolean update(JobCard item) { throw new UnsupportedOperationException("Use work-order actions"); }
-    public boolean delete(int id) { throw new UnsupportedOperationException("Work orders are audit records"); }
 }

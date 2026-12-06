@@ -171,10 +171,6 @@ public class AuditLogService {
         return auditLogDAO.findDistinctModules(excludeSecurityModules);
     }
 
-    public List<AuditLog> getRecent(int limit) {
-        return auditLogDAO.findRecent(limit);
-    }
-
     /**
      * Xuất nhật ký hoạt động ra CSV có UTF-8 BOM và bảo vệ CSV Formula Injection.
      */
