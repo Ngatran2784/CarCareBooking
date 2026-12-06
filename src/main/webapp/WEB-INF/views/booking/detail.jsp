@@ -38,7 +38,10 @@
                             </div>
                             <div class="col-sm-6"><div class="text-muted small">Khách hàng</div><strong><c:out value="${booking.customer.fullName}" /></strong></div>
                             <div class="col-sm-6"><div class="text-muted small">Điện thoại</div><strong><c:out value="${booking.customer.phone}" /></strong></div>
-                            <div class="col-12"><div class="text-muted small">Phương tiện</div><strong><c:out value="${booking.vehicle.brand}" /> <c:out value="${booking.vehicle.model}" /> — <c:out value="${booking.vehicle.licensePlate}" /></strong></div>
+                            <div class="col-12">
+                                <div class="text-muted small">Phương tiện</div>
+                                <strong><c:out value="${booking.vehicle.brand}" /> <c:out value="${booking.vehicle.model}" /> — <c:out value="${booking.vehicle.licensePlate}" /></strong>
+                            </div>
                             <c:if test="${not empty booking.notes}"><div class="col-12"><div class="text-muted small">Ghi chú</div><c:out value="${booking.notes}" /></div></c:if>
                         </div>
                         <h5 class="fw-bold mb-3">Dịch vụ đã đăng ký</h5>
@@ -46,10 +49,24 @@
                             <thead><tr><th>Dịch vụ</th><th class="text-center">Thời lượng</th><th class="text-end">Giá đã chốt</th></tr></thead>
                             <tbody>
                                 <c:forEach var="item" items="${booking.services}">
-                                    <tr><td><c:out value="${item.service.serviceName}" /></td><td class="text-center"><c:out value="${item.service.estimatedDurationMinutes}" /> phút</td><td class="text-end"><fmt:formatNumber value="${item.price}" pattern="#,##0.##" /> VNĐ</td></tr>
+                                    <tr>
+                                        <td>
+                                            <c:out value="${item.service.serviceName}" />
+                                        </td>
+                                        <td class="text-center">
+                                            <c:out value="${item.service.estimatedDurationMinutes}" /> phút</td>
+                                        <td class="text-end">
+                                            <fmt:formatNumber value="${item.price}" pattern="#,##0.##" /> VNĐ</td>
+                                    </tr>
                                 </c:forEach>
                             </tbody>
-                            <tfoot><tr><th colspan="2">Tổng tiền</th><th class="text-end"><c:set var="total" value="0" /><c:forEach var="item" items="${booking.services}"><c:set var="total" value="${total + item.price}" /></c:forEach><fmt:formatNumber value="${total}" pattern="#,##0.##" /> VNĐ</th></tr></tfoot>
+                            <tfoot>
+                                <tr>
+                                    <th colspan="2">Tổng tiền</th>
+                                    <th class="text-end">
+                                        <c:set var="total" value="0" /><c:forEach var="item" items="${booking.services}"><c:set var="total" value="${total + item.price}" /></c:forEach><fmt:formatNumber value="${total}" pattern="#,##0.##" /> VNĐ</th>
+                                </tr>
+                            </tfoot>
                         </table></div>
                     </div>
                 </section>
@@ -60,7 +77,24 @@
                         <c:choose><c:when test="${not empty bookingHistory}">
                             <div class="table-responsive"><table class="table table-sm align-middle mb-0">
                                 <thead><tr><th>Thời điểm</th><th>Người cập nhật</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
-                                <tbody><c:forEach var="entry" items="${bookingHistory}"><tr><td><c:out value="${entry.formattedChangeTime}" /></td><td><c:out value="${entry.changedByName}" /></td><td><c:out value="${entry.previousStatusLabel}" /> → <c:out value="${entry.newStatusLabel}" /></td><td><c:out value="${entry.comment}" /></td></tr></c:forEach></tbody>
+                                <tbody>
+                                    <c:forEach var="entry" items="${bookingHistory}">
+                                    <tr>
+                                        <td>
+                                            <c:out value="${entry.formattedChangeTime}" />
+                                        </td>
+                                        <td>
+                                            <c:out value="${entry.changedByName}" />
+                                        </td>
+                                        <td>
+                                            <c:out value="${entry.previousStatusLabel}" /> → <c:out value="${entry.newStatusLabel}" />
+                                        </td>
+                                        <td>
+                                            <c:out value="${entry.comment}" />
+                                        </td>
+                                    </tr>
+                                    </c:forEach>
+                                </tbody>
                             </table></div>
                         </c:when><c:otherwise><p class="text-muted mb-0">Chưa có lịch sử trạng thái.</p></c:otherwise></c:choose>
                     </div>
@@ -70,8 +104,12 @@
                 <section class="card border-0 shadow-sm mb-4"><div class="card-body p-4">
                     <h5 class="fw-bold mb-3">Thao tác</h5>
                     <c:if test="${not isCustomer and booking.status == 'PENDING'}">
-                        <form method="post" action="${pageContext.request.contextPath}/bookings" class="mb-2"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="confirm" /><button class="btn btn-success w-100">Xác nhận lịch</button></form>
-                        <form method="post" action="${pageContext.request.contextPath}/bookings" class="mb-2"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="reject" /><button class="btn btn-outline-danger w-100">Từ chối lịch</button></form>
+                        <form method="post" action="${pageContext.request.contextPath}/bookings" class="mb-2">
+                            <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="confirm" /><button class="btn btn-success w-100">Xác nhận lịch</button>
+                        </form>
+                        <form method="post" action="${pageContext.request.contextPath}/bookings" class="mb-2">
+                            <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="reject" /><button class="btn btn-outline-danger w-100">Từ chối lịch</button>
+                        </form>
                     </c:if>
                     <c:if test="${not isCustomer and (booking.status == 'CONFIRMED' or booking.status == 'CHECKED_IN')}">
                         <a href="${pageContext.request.contextPath}/dispatch?bookingId=${booking.bookingId}" class="btn btn-primary w-100 mb-2"><i class="bi bi-diagram-3 me-1"></i>Điều phối khoang &amp; KTV</a>
@@ -80,7 +118,9 @@
                         </c:if>
                     </c:if>
                     <c:if test="${isCustomer and (booking.status == 'PENDING' or booking.status == 'CONFIRMED')}">
-                        <form method="post" action="${pageContext.request.contextPath}/bookings" class="mb-2"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="cancel" /><button class="btn btn-outline-danger w-100">Hủy lịch hẹn</button></form>
+                        <form method="post" action="${pageContext.request.contextPath}/bookings" class="mb-2">
+                            <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" /><input type="hidden" name="bookingId" value="${booking.bookingId}" /><input type="hidden" name="action" value="cancel" /><button class="btn btn-outline-danger w-100">Hủy lịch hẹn</button>
+                        </form>
                     </c:if>
                     <c:if test="${booking.status != 'PENDING' and booking.status != 'CONFIRMED' and (isCustomer or booking.status != 'CHECKED_IN')}"><p class="text-muted mb-0">Không có thao tác khả dụng với trạng thái hiện tại.</p></c:if>
                 </div></section>
