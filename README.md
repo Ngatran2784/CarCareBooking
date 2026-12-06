@@ -84,13 +84,13 @@ Chỉ sử dụng các tài khoản seed sau trên CSDL phát triển hoặc dem
 | `src/main/webapp/WEB-INF/views` và `assets` | JSP, thành phần giao diện dùng chung, CSS, JavaScript, hình ảnh |
 | `database`, `docs`, `scripts`, `src/test/java` | Schema và seed, tài liệu, công cụ chạy, kiểm thử |
 
-Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra phiên đăng nhập, quyền truy cập. Servlet đọc tham số và gọi DAO hoặc Service. DAO lấy kết nối từ DBContext, dùng PreparedStatement để truyền tham số và đóng tài nguyên JDBC sau khi dùng. Servlet đặt dữ liệu bằng request.setAttribute() và forward đến JSP cho lần hiển thị đó. Sau thao tác ghi thành công, sendRedirect() đưa trình duyệt tới URL đích. JSP dùng EL và JSTL để hiển thị, còn HttpSession lưu thông tin đăng nhập giữa các request.
+Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra phiên đăng nhập, quyền truy cập. Servlet đọc tham số và gọi DAO hoặc Service. DAO lấy kết nối từ DBContext, dùng PreparedStatement để truyền tham số và đóng tài nguyên JDBC bằng try-with-resources; thao tác nhiều bước chạy trong transaction (commit khi thành công, rollback khi lỗi). Servlet đặt dữ liệu bằng request.setAttribute() và forward đến JSP cho lần hiển thị đó. Sau thao tác ghi thành công, sendRedirect() đưa trình duyệt tới URL đích. JSP dùng EL và JSTL để hiển thị, còn HttpSession lưu thông tin đăng nhập giữa các request.
 
 | Chặng nghiệp vụ | Mã nguồn nên đọc |
 |---|---|
 | Đăng nhập và phân quyền | `AuthServlet`, `AuthFilter`, `UserDAO` |
 | Chọn xe, dịch vụ, giờ và tạo lịch | `VehicleServlet`, `BookingServlet`, `BookingServiceManager`, `BookingDAO` |
-| Ca làm việc, khoang và điều phối thủ công hoặc tự động | `ShiftServlet`, `OperationsDAO`, `OperatingRules`, `DispatchServlet`, `DispatchService.autoAssignBooking`, `DispatchDAO` |
+| Ca làm việc, khoang và điều phối thủ công hoặc tự động | `OperationsServlet`, `OperationsDAO`, `OperatingRules`, `CatalogServlet`, `CatalogDAO`, `DispatchServlet`, `DispatchService.autoAssignBooking`, `DispatchDAO` |
 | Check-in, thi công, phát sinh và QC | `WorkOrderServlet`, `WorkOrderService`, `JobDAO` |
 | Hóa đơn, thanh toán và bàn giao | `InvoiceServlet`, `InvoiceService`, `InvoiceDAO`, `PaymentServlet`, `PaymentDAO`, `WorkOrderService` |
 
