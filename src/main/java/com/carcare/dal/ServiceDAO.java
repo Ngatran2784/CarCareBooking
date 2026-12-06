@@ -19,22 +19,6 @@ public class ServiceDAO extends DBContext {
 
     private static final Logger LOGGER = Logger.getLogger(ServiceDAO.class.getName());
 
-    public Service findById(int serviceId) {
-        String sql = SELECT_SERVICES + " WHERE service_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, serviceId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[ServiceDAO] findById error: " + e.getMessage(), e);
-        }
-        return null;
-    }
-
     public List<Service> findAll() {
         List<Service> list = new ArrayList<>();
         String sql = SELECT_SERVICES + " ORDER BY service_id ASC";

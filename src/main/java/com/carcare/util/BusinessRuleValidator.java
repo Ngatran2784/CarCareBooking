@@ -83,10 +83,4 @@ public final class BusinessRuleValidator {
         return bookingStatus == BookingStatus.COMPLETED && invoiceStatus == InvoiceStatus.PAID;
     }
 
-    /**
-     * Quy tắc 8: Cho phép hủy lịch hẹn trực tuyến khi lịch hẹn còn ở trạng thái Chờ tiếp nhận (PENDING) hoặc Đã xác nhận (CONFIRMED).
-     */
-    public static boolean canCancelBooking(BookingStatus bookingStatus) {
-        return bookingStatus == BookingStatus.PENDING || bookingStatus == BookingStatus.CONFIRMED;
-    }
 }

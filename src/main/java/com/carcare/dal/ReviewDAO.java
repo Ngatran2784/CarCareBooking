@@ -32,38 +32,6 @@ public class ReviewDAO extends DBContext {
             "JOIN customers c ON c.customer_id = r.customer_id " +
             "JOIN vehicles v ON v.vehicle_id = b.vehicle_id ";
 
-    public Review findById(int reviewId) {
-        String sql = BASE_SELECT_SQL + "WHERE r.review_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, reviewId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    return mapReview(rs);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[ReviewDAO] Loi findById: " + e.getMessage());
-        }
-        return null;
-    }
-
-    public Review findByBookingId(int bookingId) {
-        String sql = BASE_SELECT_SQL + "WHERE r.booking_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, bookingId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    return mapReview(rs);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[ReviewDAO] Loi findByBookingId: " + e.getMessage());
-        }
-        return null;
-    }
-
     public boolean existsByBookingId(int bookingId) {
         String sql = "SELECT TOP (1) 1 FROM reviews WHERE booking_id = ?";
         try (Connection conn = getConnection();
@@ -76,10 +44,6 @@ public class ReviewDAO extends DBContext {
             System.err.println("[ReviewDAO] Loi existsByBookingId: " + e.getMessage());
         }
         return false;
-    }
-
-    public List<Review> findAll() {
-        return findFiltered(null, null);
     }
 
     public List<Review> findFiltered(Integer rating, String keyword) {
@@ -288,33 +252,6 @@ public class ReviewDAO extends DBContext {
             }
         } catch (SQLException e) {
             System.err.println("[ReviewDAO] Loi insert: " + e.getMessage());
-        }
-        return false;
-    }
-
-    public boolean update(Review item) {
-        if (item == null || item.getReviewId() <= 0) return false;
-        String sql = "UPDATE reviews SET rating = ?, comment = ? WHERE review_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, item.getRating());
-            stmt.setString(2, item.getComment());
-            stmt.setInt(3, item.getReviewId());
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[ReviewDAO] Loi update: " + e.getMessage());
-        }
-        return false;
-    }
-
-    public boolean delete(int reviewId) {
-        String sql = "DELETE FROM reviews WHERE review_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, reviewId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[ReviewDAO] Loi delete: " + e.getMessage());
         }
         return false;
     }

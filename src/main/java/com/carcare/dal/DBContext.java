@@ -3,9 +3,14 @@ package com.carcare.dal;
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -181,40 +186,35 @@ public class DBContext {
     }
 
     /**
-     * Đóng tài nguyên JDBC an toàn
+     * Chạy câu SELECT có tham số (?) và trả về mỗi dòng dưới dạng Map: nhãn cột -> giá trị.
+     * Dùng cho các màn hình hiển thị bảng mà không cần lớp Model riêng.
      */
-    public static void close(Connection conn) {
-        if (conn != null) {
-            try { conn.close(); } catch (SQLException ignored) {}
+    protected static List<Map<String, Object>> queryForList(Connection conn, String sql, Object... args) throws SQLException {
+        List<Map<String, Object>> result = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                ResultSetMetaData meta = rs.getMetaData();
+                int columnCount = meta.getColumnCount();
+                while (rs.next()) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    for (int i = 1; i <= columnCount; i++) {
+                        row.put(meta.getColumnLabel(i), rs.getObject(i));
+                    }
+                    result.add(row);
+                }
+            }
         }
-    }
-
-    public static void close(Statement stmt) {
-        if (stmt != null) {
-            try { stmt.close(); } catch (SQLException ignored) {}
-        }
-    }
-
-    public static void close(ResultSet rs) {
-        if (rs != null) {
-            try { rs.close(); } catch (SQLException ignored) {}
-        }
-    }
-
-    public static void close(Connection conn, Statement stmt, ResultSet rs) {
-        close(rs);
-        close(stmt);
-        close(conn);
+        return result;
     }
 
     static boolean isDuplicateKey(SQLException error) {
         return error.getErrorCode() == 2601 || error.getErrorCode() == 2627;
     }
 
-    // Getters phục vụ kiểm thử và giám sát
-    public static String getDbUrl() { return dbUrl; }
     public static String getDbPort() { return dbPort; }
     public static String getDbHost() { return dbHost; }
     public static String getDbName() { return dbName; }
-    public static String getDbUsername() { return dbUsername; }
 }

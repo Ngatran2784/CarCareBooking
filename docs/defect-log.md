@@ -41,7 +41,7 @@ Tên tệp và migration trong các mục lịch sử tương ứng với phiên
   - Nhật ký log máy chủ báo lỗi: `Table 'carcare_db.password_reset_tokens' doesn't exist`.
   - Các bài kiểm thử `tokenIsSingleUse` và `tokenExpiresAndSuperseded` bị FAIL.
 - **Nguyên nhân gốc rễ (Root Cause):**
-  - Chức năng quên mật khẩu được bổ sung câu lệnh CREATE TABLE vào `database/01_schema.sql`, nhưng CSDL `carcare_db` trên một số môi trường chạy thử nghiệm được khởi tạo từ trước đó chưa được cập nhật cấu trúc mới.
+  - Chức năng quên mật khẩu được bổ sung câu lệnh CREATE TABLE vào `database/sqlserver/01_schema.sql`, nhưng CSDL `carcare_db` trên một số môi trường chạy thử nghiệm được khởi tạo từ trước đó chưa được cập nhật cấu trúc mới.
 - **Biện pháp khắc phục (Fix):**
   1. Tạo migration `database/migrations/001_add_password_reset_tokens.sql` lấy chính xác DDL chuẩn từ `schema.sql` (có khóa ngoại FK `users(user_id)` ON DELETE CASCADE và index `idx_prt_user`).
   2. Thực thi migration trên CSDL `carcare_db`.

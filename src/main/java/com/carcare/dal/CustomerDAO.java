@@ -23,21 +23,16 @@ public class CustomerDAO extends DBContext {
     public Customer findById(int customerId) {
         String sql = "SELECT c.*, (SELECT COUNT(*) FROM vehicles v WHERE v.customer_id = c.customer_id) AS vehicle_count "
                    + "FROM customers c WHERE c.customer_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, customerId);
-            rs = stmt.executeQuery();
-            if (rs.next()) {
-                return mapResultSetToCustomer(rs);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return mapResultSetToCustomer(rs);
+                }
             }
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi tim theo customerId (" + customerId + "): " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return null;
     }
@@ -48,21 +43,16 @@ public class CustomerDAO extends DBContext {
     public Customer findByUserId(int userId) {
         String sql = "SELECT c.*, (SELECT COUNT(*) FROM vehicles v WHERE v.customer_id = c.customer_id) AS vehicle_count "
                    + "FROM customers c WHERE c.user_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, userId);
-            rs = stmt.executeQuery();
-            if (rs.next()) {
-                return mapResultSetToCustomer(rs);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return mapResultSetToCustomer(rs);
+                }
             }
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi tim theo userId (" + userId + "): " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return null;
     }
@@ -74,21 +64,16 @@ public class CustomerDAO extends DBContext {
         if (phone == null || phone.isBlank()) return null;
         String sql = "SELECT c.*, (SELECT COUNT(*) FROM vehicles v WHERE v.customer_id = c.customer_id) AS vehicle_count "
                    + "FROM customers c WHERE c.phone = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, phone.trim());
-            rs = stmt.executeQuery();
-            if (rs.next()) {
-                return mapResultSetToCustomer(rs);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return mapResultSetToCustomer(rs);
+                }
             }
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi tim theo phone (" + phone + "): " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return null;
     }
@@ -100,20 +85,15 @@ public class CustomerDAO extends DBContext {
         List<Customer> list = new ArrayList<>();
         String sql = "SELECT c.*, (SELECT COUNT(*) FROM vehicles v WHERE v.customer_id = c.customer_id) AS vehicle_count "
                    + "FROM customers c ORDER BY c.customer_id DESC";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
-            rs = stmt.executeQuery();
-            while (rs.next()) {
-                list.add(mapResultSetToCustomer(rs));
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToCustomer(rs));
+                }
             }
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi lay tat ca khach hang: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return list;
     }
@@ -130,25 +110,20 @@ public class CustomerDAO extends DBContext {
                    + "FROM customers c "
                    + "WHERE c.full_name LIKE ? OR c.phone LIKE ? OR c.email LIKE ? OR c.customer_code LIKE ? "
                    + "ORDER BY c.customer_id DESC";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             String term = "%" + keyword.trim() + "%";
             stmt.setString(1, term);
             stmt.setString(2, term);
             stmt.setString(3, term);
             stmt.setString(4, term);
-            rs = stmt.executeQuery();
-            while (rs.next()) {
-                list.add(mapResultSetToCustomer(rs));
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToCustomer(rs));
+                }
             }
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi tim kiem khach hang: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return list;
     }
@@ -161,12 +136,8 @@ public class CustomerDAO extends DBContext {
         if (item == null) return -1;
         String sql = "INSERT INTO customers (user_id, customer_code, full_name, phone, email, address, membership_level) "
                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             if (item.getUserId() != null && item.getUserId() > 0) {
                 stmt.setInt(1, item.getUserId());
             } else {
@@ -181,28 +152,27 @@ public class CustomerDAO extends DBContext {
 
             int rows = stmt.executeUpdate();
             if (rows > 0) {
-                rs = stmt.getGeneratedKeys();
-                if (rs.next()) {
-                    int genId = rs.getInt(1);
-                    item.setCustomerId(genId);
-                    // Nếu chưa có customer_code, tự sinh mã CUST-XXXX
-                    if (item.getCustomerCode() == null || item.getCustomerCode().isBlank()) {
-                        String generatedCode = String.format("CUST-%04d", genId);
-                        item.setCustomerCode(generatedCode);
-                        try (PreparedStatement updateCode = conn.prepareStatement(
-                                "UPDATE customers SET customer_code = ? WHERE customer_id = ?")) {
-                            updateCode.setString(1, generatedCode);
-                            updateCode.setInt(2, genId);
-                            updateCode.executeUpdate();
+                try (ResultSet rs = stmt.getGeneratedKeys()) {
+                    if (rs.next()) {
+                        int genId = rs.getInt(1);
+                        item.setCustomerId(genId);
+                        // Nếu chưa có customer_code, tự sinh mã CUST-XXXX
+                        if (item.getCustomerCode() == null || item.getCustomerCode().isBlank()) {
+                            String generatedCode = String.format("CUST-%04d", genId);
+                            item.setCustomerCode(generatedCode);
+                            try (PreparedStatement updateCode = conn.prepareStatement(
+                                    "UPDATE customers SET customer_code = ? WHERE customer_id = ?")) {
+                                updateCode.setString(1, generatedCode);
+                                updateCode.setInt(2, genId);
+                                updateCode.executeUpdate();
+                            }
                         }
+                        return genId;
                     }
-                    return genId;
                 }
             }
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi them khach hang: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return -1;
     }
@@ -214,11 +184,8 @@ public class CustomerDAO extends DBContext {
         if (item == null || item.getCustomerId() <= 0) return false;
         String sql = "UPDATE customers SET full_name = ?, phone = ?, email = ?, address = ?, membership_level = ? "
                    + "WHERE customer_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, item.getFullName());
             stmt.setString(2, item.getPhone());
             stmt.setString(3, item.getEmail());
@@ -229,8 +196,6 @@ public class CustomerDAO extends DBContext {
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi cap nhat khach hang: " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, null);
         }
     }
 
@@ -238,54 +203,53 @@ public class CustomerDAO extends DBContext {
      * Cập nhật thông tin hồ sơ của chính khách hàng và đồng bộ bảng users liên kết.
      */
     public boolean updateProfile(int customerId, String fullName, String phone, String email, String address) {
-        Connection conn = null;
-        try {
-            conn = getConnection();
+        try (Connection conn = getConnection()) {
             conn.setAutoCommit(false);
-
-            Integer linkedUserId = null;
-            try (PreparedStatement ps = conn.prepareStatement("SELECT user_id FROM customers WITH (UPDLOCK, HOLDLOCK) WHERE customer_id = ?")) {
-                ps.setInt(1, customerId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        int uid = rs.getInt("user_id");
-                        if (!rs.wasNull()) linkedUserId = uid;
-                    } else {
-                        conn.rollback();
-                        return false;
+            try {
+                Integer linkedUserId = null;
+                try (PreparedStatement ps = conn.prepareStatement("SELECT user_id FROM customers WITH (UPDLOCK, HOLDLOCK) WHERE customer_id = ?")) {
+                    ps.setInt(1, customerId);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        if (rs.next()) {
+                            int uid = rs.getInt("user_id");
+                            if (!rs.wasNull()) linkedUserId = uid;
+                        } else {
+                            conn.rollback();
+                            return false;
+                        }
                     }
                 }
-            }
 
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE customers SET full_name = ?, phone = ?, email = ?, address = ? WHERE customer_id = ?")) {
-                ps.setString(1, fullName);
-                ps.setString(2, phone);
-                ps.setString(3, email);
-                ps.setString(4, address);
-                ps.setInt(5, customerId);
-                ps.executeUpdate();
-            }
-
-            if (linkedUserId != null) {
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE users SET full_name = ?, phone = ?, email = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?")) {
+                        "UPDATE customers SET full_name = ?, phone = ?, email = ?, address = ? WHERE customer_id = ?")) {
                     ps.setString(1, fullName);
                     ps.setString(2, phone);
                     ps.setString(3, email);
-                    ps.setInt(4, linkedUserId);
+                    ps.setString(4, address);
+                    ps.setInt(5, customerId);
                     ps.executeUpdate();
                 }
-            }
 
-            conn.commit();
-            return true;
+                if (linkedUserId != null) {
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "UPDATE users SET full_name = ?, phone = ?, email = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?")) {
+                        ps.setString(1, fullName);
+                        ps.setString(2, phone);
+                        ps.setString(3, email);
+                        ps.setInt(4, linkedUserId);
+                        ps.executeUpdate();
+                    }
+                }
+
+                conn.commit();
+                return true;
+            } catch (SQLException e) {
+                rollback(conn);
+                throw e;
+            }
         } catch (SQLException e) {
-            rollback(conn);
             System.err.println("[CustomerDAO] Loi updateProfile: " + e.getMessage());
             return false;
-        } finally {
-            close(conn);
         }
     }
 
@@ -314,18 +278,13 @@ public class CustomerDAO extends DBContext {
     public boolean delete(int customerId) {
         String sql = "DELETE FROM customers WHERE customer_id = ?"
                 + " AND NOT EXISTS (SELECT 1 FROM vehicles WHERE vehicles.customer_id = customers.customer_id)";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, customerId);
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi xoa khach hang: " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, null);
         }
     }
 
@@ -336,23 +295,18 @@ public class CustomerDAO extends DBContext {
         if (phone == null || phone.isBlank()) return false;
         String sql = "SELECT 1 FROM customers WHERE phone = ?"
                    + (excludeCustomerId != null ? " AND customer_id <> ?" : "");
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, phone.trim());
             if (excludeCustomerId != null) {
                 stmt.setInt(2, excludeCustomerId);
             }
-            rs = stmt.executeQuery();
-            return rs.next();
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
         } catch (SQLException e) {
             System.err.println("[CustomerDAO] Loi existsByPhone: " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, rs);
         }
     }
 

@@ -21,11 +21,4 @@ public enum BookingStatus {
         return displayName;
     }
 
-    public static boolean isValid(String status) {
-        if (status == null) return false;
-        for (BookingStatus s : values()) {
-            if (s.name().equalsIgnoreCase(status)) return true;
-        }
-        return false;
-    }
 }

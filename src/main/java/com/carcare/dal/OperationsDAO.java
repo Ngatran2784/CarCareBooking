@@ -12,18 +12,7 @@ import java.util.*;
 public class OperationsDAO extends DBContext {
     private final AuditLogService auditLogService = new AuditLogService();
     private List<Map<String,Object>> rows(Connection c, String sql, Object... args) throws SQLException {
-        try (PreparedStatement p=c.prepareStatement(sql)) {
-            for(int i=0;i<args.length;i++) p.setObject(i+1,args[i]);
-            try(ResultSet r=p.executeQuery()) {
-                List<Map<String,Object>> result=new ArrayList<>();
-                while(r.next()) {
-                    Map<String,Object> row=new LinkedHashMap<>();
-                    for(int i=1;i<=r.getMetaData().getColumnCount();i++) row.put(r.getMetaData().getColumnLabel(i),r.getObject(i));
-                    result.add(row);
-                }
-                return result;
-            }
-        }
+        return queryForList(c, sql, args);
     }
     public List<Map<String,Object>> list(String type) throws SQLException {
         String sql=switch(type) {

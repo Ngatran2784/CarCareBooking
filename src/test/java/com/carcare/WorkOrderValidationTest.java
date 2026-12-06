@@ -1,6 +1,6 @@
 package com.carcare;
 
-import com.carcare.controller.WorkOrderController;
+import com.carcare.controller.WorkOrderServlet;
 import com.carcare.service.WorkOrderRules;
 import java.io.ByteArrayOutputStream;
 import java.awt.image.BufferedImage;
@@ -29,16 +29,16 @@ class WorkOrderValidationTest {
         BufferedImage image=new BufferedImage(8,8,BufferedImage.TYPE_INT_RGB);
         for(String format:new String[]{"png","jpg"}) {
             ByteArrayOutputStream out=new ByteArrayOutputStream(); ImageIO.write(image,format,out);
-            assertEquals(format,WorkOrderController.validateImage(out.toByteArray(),format.equals("png")?"image/png":"image/jpeg"));
+            assertEquals(format,WorkOrderServlet.validateImage(out.toByteArray(),format.equals("png")?"image/png":"image/jpeg"));
         }
     }
     @Test void rejectsForgedImageAndMismatchedMime() throws Exception {
-        assertThrows(IllegalArgumentException.class,()->WorkOrderController.validateImage("<script>alert(1)</script>".getBytes(),"image/png"));
+        assertThrows(IllegalArgumentException.class,()->WorkOrderServlet.validateImage("<script>alert(1)</script>".getBytes(),"image/png"));
         ByteArrayOutputStream out=new ByteArrayOutputStream();ImageIO.write(new BufferedImage(8,8,BufferedImage.TYPE_INT_RGB),"png",out);
-        assertThrows(IllegalArgumentException.class,()->WorkOrderController.validateImage(out.toByteArray(),"image/jpeg"));
+        assertThrows(IllegalArgumentException.class,()->WorkOrderServlet.validateImage(out.toByteArray(),"image/jpeg"));
     }
     @Test void rejectsOversizedAndEmptyPhoto() {
-        assertThrows(IllegalArgumentException.class,()->WorkOrderController.validateImage(new byte[5242881],"image/jpeg"));
-        assertThrows(IllegalArgumentException.class,()->WorkOrderController.validateImage(new byte[0],"image/jpeg"));
+        assertThrows(IllegalArgumentException.class,()->WorkOrderServlet.validateImage(new byte[5242881],"image/jpeg"));
+        assertThrows(IllegalArgumentException.class,()->WorkOrderServlet.validateImage(new byte[0],"image/jpeg"));
     }
 }

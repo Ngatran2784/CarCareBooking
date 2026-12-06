@@ -43,8 +43,7 @@ tmp/
 out/
 
 # Visual Studio Code
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 
 # Environment and sensitive files
 db.properties
@@ -82,8 +81,11 @@ __pycache__/
 /cpd.xml
 /spotbugsXml.xml
 /checkstyle-result.xml
-/BAO_CAO_RA_SOAT_HE_THONG.md
-/BAO_CAO_TOI_UU_CODE.md
+/BAO_CAO_*.md
+
+# Tai lieu noi bo va bai thuc hanh cua giang vien (khong dua len GitHub)
+/CacBaiThucHanh/
+*.pdf
 
 # OS generated files
 Thumbs.db

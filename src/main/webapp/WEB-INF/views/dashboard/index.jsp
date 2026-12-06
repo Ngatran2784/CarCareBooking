@@ -133,10 +133,38 @@
 
                 <!-- Lối tắt quản trị -->
                 <div class="row g-4">
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/users?action=create"><i class="bi bi-person-plus-fill fs-3 text-primary"></i><div><div class="fw-bold">Tạo tài khoản mới</div><div class="small text-muted">Cấp tài khoản &amp; gán vai trò</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/settings"><i class="bi bi-gear-fill fs-3 text-success"></i><div><div class="fw-bold">Cấu hình vận hành</div><div class="small text-muted">Giờ mở cửa, ngày nghỉ, đệm</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/audit-logs"><i class="bi bi-journal-text fs-3 text-warning"></i><div><div class="fw-bold">Nhật ký hoạt động</div><div class="small text-muted">Tra cứu thay đổi hệ thống</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/dispatch"><i class="bi bi-diagram-3-fill fs-3 text-info"></i><div><div class="fw-bold">Giám sát điều phối</div><div class="small text-muted">Theo dõi khoang &amp; tiến độ xưởng</div></div></a></div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/users?action=create"><i class="bi bi-person-plus-fill fs-3 text-primary"></i>
+                        <div>
+                            <div class="fw-bold">Tạo tài khoản mới</div>
+                            <div class="small text-muted">Cấp tài khoản &amp; gán vai trò</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/settings"><i class="bi bi-gear-fill fs-3 text-success"></i>
+                        <div>
+                            <div class="fw-bold">Cấu hình vận hành</div>
+                            <div class="small text-muted">Giờ mở cửa, ngày nghỉ, đệm</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/audit-logs"><i class="bi bi-journal-text fs-3 text-warning"></i>
+                        <div>
+                            <div class="fw-bold">Nhật ký hoạt động</div>
+                            <div class="small text-muted">Tra cứu thay đổi hệ thống</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/dispatch"><i class="bi bi-diagram-3-fill fs-3 text-info"></i>
+                        <div>
+                            <div class="fw-bold">Giám sát điều phối</div>
+                            <div class="small text-muted">Theo dõi khoang &amp; tiến độ xưởng</div>
+                        </div>
+                        </a>
+                    </div>
                 </div>
             </c:when>
 
@@ -244,7 +272,9 @@
                             <div class="card-body vstack gap-3">
                                 <div class="d-flex justify-content-between border-bottom pb-2"><span>Chờ bắt đầu / Kiểm tra đầu vào</span><span class="badge bg-secondary-subtle text-secondary fs-6"><c:out value="${stats.jobsCreated}" /></span></div>
                                 <div class="d-flex justify-content-between border-bottom pb-2"><span>Đang thi công tại khoang</span><span class="badge bg-primary-subtle text-primary fs-6"><c:out value="${stats.jobsInService}" /></span></div>
-                                <div class="d-flex justify-content-between border-bottom pb-2"><span>Chờ kiểm định chất lượng (QC)</span><span class="badge bg-warning-subtle text-warning-emphasis fs-6"><c:out value="${stats.jobsQcPending}" /></span></div>
+                                <div class="d-flex justify-content-between border-bottom pb-2">
+                                    <span>Chờ kiểm định chất lượng (QC)</span><span class="badge bg-warning-subtle text-warning-emphasis fs-6"><c:out value="${stats.jobsQcPending}" /></span>
+                                </div>
                                 <div class="d-flex justify-content-between"><span>Đã đạt QC / Hoàn tất</span><span class="badge bg-success-subtle text-success fs-6"><c:out value="${stats.jobsQcPassed}" /></span></div>
                             </div>
                         </div>
@@ -253,10 +283,38 @@
 
                 <!-- Lối tắt nghiệp vụ Quản lý cơ sở (KHÔNG có Tài khoản / Phân quyền) -->
                 <div class="row g-4">
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/services"><i class="bi bi-card-checklist fs-3 text-primary"></i><div><div class="fw-bold">Dịch vụ &amp; Bảng giá</div><div class="small text-muted">Cập nhật giá &amp; lịch sử giá</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/staff"><i class="bi bi-calendar-week fs-3 text-success"></i><div><div class="fw-bold">Nhân sự &amp; Phân ca</div><div class="small text-muted">Kỹ năng KTV &amp; lịch trực</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/dispatch"><i class="bi bi-diagram-3 fs-3 text-info"></i><div><div class="fw-bold">Điều phối khoang</div><div class="small text-muted">Phân công &amp; chuyển đổi KTV</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/reports"><i class="bi bi-graph-up-arrow fs-3 text-warning"></i><div><div class="fw-bold">Báo cáo hiệu suất</div><div class="small text-muted">Doanh thu, khoang &amp; đánh giá</div></div></a></div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/services"><i class="bi bi-card-checklist fs-3 text-primary"></i>
+                        <div>
+                            <div class="fw-bold">Dịch vụ &amp; Bảng giá</div>
+                            <div class="small text-muted">Cập nhật giá &amp; lịch sử giá</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/staff"><i class="bi bi-calendar-week fs-3 text-success"></i>
+                        <div>
+                            <div class="fw-bold">Nhân sự &amp; Phân ca</div>
+                            <div class="small text-muted">Kỹ năng KTV &amp; lịch trực</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/dispatch"><i class="bi bi-diagram-3 fs-3 text-info"></i>
+                        <div>
+                            <div class="fw-bold">Điều phối khoang</div>
+                            <div class="small text-muted">Phân công &amp; chuyển đổi KTV</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/reports"><i class="bi bi-graph-up-arrow fs-3 text-warning"></i>
+                        <div>
+                            <div class="fw-bold">Báo cáo hiệu suất</div>
+                            <div class="small text-muted">Doanh thu, khoang &amp; đánh giá</div>
+                        </div>
+                        </a>
+                    </div>
                 </div>
             </c:when>
 
@@ -348,10 +406,38 @@
 
                 <!-- Lối tắt Lễ tân -->
                 <div class="row g-4">
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/customers"><i class="bi bi-person-vcard fs-3 text-primary"></i><div><div class="fw-bold">Hồ sơ khách hàng</div><div class="small text-muted">Tra cứu &amp; thêm khách mới</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/checkin"><i class="bi bi-box-arrow-in-down-right fs-3 text-info"></i><div><div class="fw-bold">Tiếp nhận xe</div><div class="small text-muted">Biên bản ODO &amp; ảnh hiện trạng</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/dispatch"><i class="bi bi-diagram-3 fs-3 text-warning"></i><div><div class="fw-bold">Điều phối khoang</div><div class="small text-muted">Gán khoang &amp; kỹ thuật viên</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/invoices"><i class="bi bi-receipt fs-3 text-success"></i><div><div class="fw-bold">Hóa đơn &amp; Bàn giao</div><div class="small text-muted">Thu tiền, in HĐ &amp; giao xe</div></div></a></div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/customers"><i class="bi bi-person-vcard fs-3 text-primary"></i>
+                        <div>
+                            <div class="fw-bold">Hồ sơ khách hàng</div>
+                            <div class="small text-muted">Tra cứu &amp; thêm khách mới</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/checkin"><i class="bi bi-box-arrow-in-down-right fs-3 text-info"></i>
+                        <div>
+                            <div class="fw-bold">Tiếp nhận xe</div>
+                            <div class="small text-muted">Biên bản ODO &amp; ảnh hiện trạng</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/dispatch"><i class="bi bi-diagram-3 fs-3 text-warning"></i>
+                        <div>
+                            <div class="fw-bold">Điều phối khoang</div>
+                            <div class="small text-muted">Gán khoang &amp; kỹ thuật viên</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/invoices"><i class="bi bi-receipt fs-3 text-success"></i>
+                        <div>
+                            <div class="fw-bold">Hóa đơn &amp; Bàn giao</div>
+                            <div class="small text-muted">Thu tiền, in HĐ &amp; giao xe</div>
+                        </div>
+                        </a>
+                    </div>
                 </div>
             </c:when>
 
@@ -480,10 +566,38 @@
 
                 <!-- 4 Thao tác nhanh Kỹ thuật viên (responsive grid, không tràn viền) -->
                 <div class="row g-4">
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/jobs"><i class="bi bi-file-earmark-medical fs-3 text-primary"></i><div><div class="fw-bold">Thẻ công việc</div><div class="small text-muted">Cập nhật tiến độ hạng mục</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/inspections"><i class="bi bi-camera fs-3 text-info"></i><div><div class="fw-bold">Biên bản &amp; Ảnh xe</div><div class="small text-muted">Bổ sung ảnh hiện trạng</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/additional-services"><i class="bi bi-plus-circle fs-3 text-warning"></i><div><div class="fw-bold">Đề xuất phát sinh</div><div class="small text-muted">Gửi báo giá khách duyệt</div></div></a></div>
-                    <div class="col-sm-6 col-xl-3"><a class="role-quick-card" href="${ctx}/quality-checks"><i class="bi bi-patch-check fs-3 text-success"></i><div><div class="fw-bold">Kiểm định QC</div><div class="small text-muted">Theo dõi kết quả nghiệm thu</div></div></a></div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/jobs"><i class="bi bi-file-earmark-medical fs-3 text-primary"></i>
+                        <div>
+                            <div class="fw-bold">Thẻ công việc</div>
+                            <div class="small text-muted">Cập nhật tiến độ hạng mục</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/inspections"><i class="bi bi-camera fs-3 text-info"></i>
+                        <div>
+                            <div class="fw-bold">Biên bản &amp; Ảnh xe</div>
+                            <div class="small text-muted">Bổ sung ảnh hiện trạng</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/additional-services"><i class="bi bi-plus-circle fs-3 text-warning"></i>
+                        <div>
+                            <div class="fw-bold">Đề xuất phát sinh</div>
+                            <div class="small text-muted">Gửi báo giá khách duyệt</div>
+                        </div>
+                        </a>
+                    </div>
+                    <div class="col-sm-6 col-xl-3">
+                        <a class="role-quick-card" href="${ctx}/quality-checks"><i class="bi bi-patch-check fs-3 text-success"></i>
+                        <div>
+                            <div class="fw-bold">Kiểm định QC</div>
+                            <div class="small text-muted">Theo dõi kết quả nghiệm thu</div>
+                        </div>
+                        </a>
+                    </div>
                 </div>
             </c:when>
 

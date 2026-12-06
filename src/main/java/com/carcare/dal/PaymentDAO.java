@@ -33,22 +33,6 @@ public class PaymentDAO extends DBContext {
             "JOIN customers c ON c.customer_id = b.customer_id " +
             "JOIN vehicles v ON v.vehicle_id = b.vehicle_id ";
 
-    public Payment findById(int paymentId) {
-        String sql = BASE_SELECT_SQL + "WHERE p.payment_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, paymentId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    return mapPayment(rs);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi findById: " + e.getMessage());
-        }
-        return null;
-    }
-
     public List<Payment> findByInvoiceId(int invoiceId) {
         List<Payment> list = new ArrayList<>();
         String sql = BASE_SELECT_SQL + "WHERE p.invoice_id = ? ORDER BY p.paid_at DESC, p.payment_id DESC";
@@ -64,10 +48,6 @@ public class PaymentDAO extends DBContext {
             System.err.println("[PaymentDAO] Loi findByInvoiceId: " + e.getMessage());
         }
         return list;
-    }
-
-    public List<Payment> findAll() {
-        return findFiltered(null, null, null, null);
     }
 
     public List<Payment> findFiltered(String keyword, String method, LocalDate fromDate, LocalDate toDate) {
@@ -131,164 +111,111 @@ public class PaymentDAO extends DBContext {
 
         String normalizedRef = (transactionRef != null && !transactionRef.isBlank()) ? transactionRef.trim() : null;
 
-        Connection conn = null;
-        try {
-            conn = beginTransaction();
-
-            // 1. Khóa dòng hóa đơn để đảm bảo tính tuần tự khi có nhiều request thanh toán đồng thời
-            String lockSql = "SELECT total_amount, status FROM invoices WITH (UPDLOCK, HOLDLOCK) WHERE invoice_id = ?";
-            BigDecimal totalAmount;
-            String currentStatusStr;
-            try (PreparedStatement stmt = conn.prepareStatement(lockSql)) {
-                stmt.setInt(1, invoiceId);
-                try (ResultSet rs = stmt.executeQuery()) {
-                    if (!rs.next()) {
-                        rollback(conn);
-                        return "Không tìm thấy hóa đơn cần thanh toán.";
-                    }
-                    totalAmount = rs.getBigDecimal("total_amount");
-                    currentStatusStr = rs.getString("status");
-                }
-            }
-
-            InvoiceStatus currentStatus;
+        try (Connection conn = beginTransaction()) {
             try {
-                currentStatus = InvoiceStatus.valueOf(currentStatusStr);
-            } catch (Exception e) {
-                rollback(conn);
-                return "Trạng thái hóa đơn không hợp lệ.";
-            }
-
-            // 2. Kiểm tra trùng mã tham chiếu giao dịch (nếu có)
-            if (normalizedRef != null) {
-                try (PreparedStatement stmt = conn.prepareStatement(
-                        "SELECT COUNT(*) FROM payments WHERE transaction_reference = ?")) {
-                    stmt.setString(1, normalizedRef);
+                // 1. Khóa dòng hóa đơn để đảm bảo tính tuần tự khi có nhiều request thanh toán đồng thời
+                String lockSql = "SELECT total_amount, status FROM invoices WITH (UPDLOCK, HOLDLOCK) WHERE invoice_id = ?";
+                BigDecimal totalAmount;
+                String currentStatusStr;
+                try (PreparedStatement stmt = conn.prepareStatement(lockSql)) {
+                    stmt.setInt(1, invoiceId);
                     try (ResultSet rs = stmt.executeQuery()) {
-                        if (rs.next() && rs.getInt(1) > 0) {
+                        if (!rs.next()) {
                             rollback(conn);
-                            return "Mã tham chiếu giao dịch '" + normalizedRef + "' đã tồn tại. Từ chối ghi nhận trùng.";
+                            return "Không tìm thấy hóa đơn cần thanh toán.";
+                        }
+                        totalAmount = rs.getBigDecimal("total_amount");
+                        currentStatusStr = rs.getString("status");
+                    }
+                }
+
+                InvoiceStatus currentStatus;
+                try {
+                    currentStatus = InvoiceStatus.valueOf(currentStatusStr);
+                } catch (Exception e) {
+                    rollback(conn);
+                    return "Trạng thái hóa đơn không hợp lệ.";
+                }
+
+                // 2. Kiểm tra trùng mã tham chiếu giao dịch (nếu có)
+                if (normalizedRef != null) {
+                    try (PreparedStatement stmt = conn.prepareStatement(
+                            "SELECT COUNT(*) FROM payments WHERE transaction_reference = ?")) {
+                        stmt.setString(1, normalizedRef);
+                        try (ResultSet rs = stmt.executeQuery()) {
+                            if (rs.next() && rs.getInt(1) > 0) {
+                                rollback(conn);
+                                return "Mã tham chiếu giao dịch '" + normalizedRef + "' đã tồn tại. Từ chối ghi nhận trùng.";
+                            }
                         }
                     }
                 }
-            }
 
-            // 3. Tính tổng tiền đã thu thực tế bên trong Transaction sau khi đã lock
-            BigDecimal alreadyPaid = BigDecimal.ZERO;
-            try (PreparedStatement stmt = conn.prepareStatement(
-                    "SELECT COALESCE(SUM(amount), 0.00) FROM payments WHERE invoice_id = ?")) {
-                stmt.setInt(1, invoiceId);
-                try (ResultSet rs = stmt.executeQuery()) {
-                    if (rs.next()) {
-                        BigDecimal sum = rs.getBigDecimal(1);
-                        if (sum != null) alreadyPaid = sum;
+                // 3. Tính tổng tiền đã thu thực tế bên trong Transaction sau khi đã lock
+                BigDecimal alreadyPaid = BigDecimal.ZERO;
+                try (PreparedStatement stmt = conn.prepareStatement(
+                        "SELECT COALESCE(SUM(amount), 0.00) FROM payments WHERE invoice_id = ?")) {
+                    stmt.setInt(1, invoiceId);
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        if (rs.next()) {
+                            BigDecimal sum = rs.getBigDecimal(1);
+                            if (sum != null) alreadyPaid = sum;
+                        }
                     }
                 }
-            }
 
-            // 4. Kiểm tra quy tắc nghiệp vụ: không vượt số dư, không trả trên hóa đơn đã PAID/CANCELLED
-            if (!BusinessRuleValidator.canRecordPayment(currentStatus, totalAmount, alreadyPaid, amount)) {
+                // 4. Kiểm tra quy tắc nghiệp vụ: không vượt số dư, không trả trên hóa đơn đã PAID/CANCELLED
+                if (!BusinessRuleValidator.canRecordPayment(currentStatus, totalAmount, alreadyPaid, amount)) {
+                    rollback(conn);
+                    if (currentStatus == InvoiceStatus.PAID) {
+                        return "Hóa đơn đã được thanh toán đủ trước đó. Không thể ghi nhận thêm.";
+                    }
+                    if (currentStatus == InvoiceStatus.CANCELLED) {
+                        return "Hóa đơn đã bị hủy. Không thể ghi nhận thanh toán.";
+                    }
+                    BigDecimal remaining = totalAmount.subtract(alreadyPaid);
+                    return "Số tiền thanh toán vượt quá số dư còn lại (" + remaining.toPlainString() + " VNĐ).";
+                }
+
+                // 5. Ghi nhận bản ghi thanh toán mới
+                String insertSql = "INSERT INTO payments (invoice_id, payment_method, amount, transaction_reference) VALUES (?, ?, ?, ?)";
+                try (PreparedStatement stmt = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS)) {
+                    stmt.setInt(1, invoiceId);
+                    stmt.setString(2, method.name());
+                    stmt.setBigDecimal(3, amount);
+                    if (normalizedRef != null) {
+                        stmt.setString(4, normalizedRef);
+                    } else {
+                        stmt.setNull(4, java.sql.Types.VARCHAR);
+                    }
+                    stmt.executeUpdate();
+                }
+
+                // 6. Cập nhật trạng thái hóa đơn mới (PAID hoặc PARTIALLY_PAID)
+                BigDecimal newPaid = alreadyPaid.add(amount);
+                InvoiceStatus nextStatus = (newPaid.compareTo(totalAmount) >= 0)
+                        ? InvoiceStatus.PAID
+                        : InvoiceStatus.PARTIALLY_PAID;
+
+                try (PreparedStatement stmt = conn.prepareStatement(
+                        "UPDATE invoices SET status = ? WHERE invoice_id = ?")) {
+                    stmt.setString(1, nextStatus.name());
+                    stmt.setInt(2, invoiceId);
+                    stmt.executeUpdate();
+                }
+
+                commit(conn);
+                return null;
+            } catch (SQLException e) {
                 rollback(conn);
-                if (currentStatus == InvoiceStatus.PAID) {
-                    return "Hóa đơn đã được thanh toán đủ trước đó. Không thể ghi nhận thêm.";
-                }
-                if (currentStatus == InvoiceStatus.CANCELLED) {
-                    return "Hóa đơn đã bị hủy. Không thể ghi nhận thanh toán.";
-                }
-                BigDecimal remaining = totalAmount.subtract(alreadyPaid);
-                return "Số tiền thanh toán vượt quá số dư còn lại (" + remaining.toPlainString() + " VNĐ).";
+                throw e;
             }
-
-            // 5. Ghi nhận bản ghi thanh toán mới
-            String insertSql = "INSERT INTO payments (invoice_id, payment_method, amount, transaction_reference) VALUES (?, ?, ?, ?)";
-            try (PreparedStatement stmt = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS)) {
-                stmt.setInt(1, invoiceId);
-                stmt.setString(2, method.name());
-                stmt.setBigDecimal(3, amount);
-                if (normalizedRef != null) {
-                    stmt.setString(4, normalizedRef);
-                } else {
-                    stmt.setNull(4, java.sql.Types.VARCHAR);
-                }
-                stmt.executeUpdate();
-            }
-
-            // 6. Cập nhật trạng thái hóa đơn mới (PAID hoặc PARTIALLY_PAID)
-            BigDecimal newPaid = alreadyPaid.add(amount);
-            InvoiceStatus nextStatus = (newPaid.compareTo(totalAmount) >= 0)
-                    ? InvoiceStatus.PAID
-                    : InvoiceStatus.PARTIALLY_PAID;
-
-            try (PreparedStatement stmt = conn.prepareStatement(
-                    "UPDATE invoices SET status = ? WHERE invoice_id = ?")) {
-                stmt.setString(1, nextStatus.name());
-                stmt.setInt(2, invoiceId);
-                stmt.executeUpdate();
-            }
-
-            commit(conn);
-            return null;
         } catch (SQLException e) {
-            rollback(conn);
             System.err.println("[PaymentDAO] Loi recordPaymentTransaction: " + e.getMessage());
             if (isDuplicateKey(e)) {
                 return "Mã tham chiếu giao dịch đã tồn tại trong hệ thống (chống ghi nhận trùng).";
             }
             return "Không thể ghi nhận thanh toán do lỗi hệ thống. Vui lòng thử lại sau.";
-        } finally {
-            close(conn);
-        }
-    }
-
-    public boolean insert(Payment item) {
-        if (item == null) return false;
-        String sql = "INSERT INTO payments (invoice_id, payment_method, amount, transaction_reference) VALUES (?, ?, ?, ?)";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            stmt.setInt(1, item.getInvoiceId());
-            stmt.setString(2, item.getPaymentMethod());
-            stmt.setBigDecimal(3, item.getAmount());
-            stmt.setString(4, item.getTransactionReference());
-            int affected = stmt.executeUpdate();
-            if (affected > 0) {
-                try (ResultSet keys = stmt.getGeneratedKeys()) {
-                    if (keys.next()) {
-                        item.setPaymentId(keys.getInt(1));
-                    }
-                }
-                return true;
-            }
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi insert: " + e.getMessage());
-        }
-        return false;
-    }
-
-    public boolean update(Payment item) {
-        if (item == null || item.getPaymentId() <= 0) return false;
-        String sql = "UPDATE payments SET payment_method = ?, amount = ?, transaction_reference = ? WHERE payment_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, item.getPaymentMethod());
-            stmt.setBigDecimal(2, item.getAmount());
-            stmt.setString(3, item.getTransactionReference());
-            stmt.setInt(4, item.getPaymentId());
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi update: " + e.getMessage());
-            return false;
-        }
-    }
-
-    public boolean delete(int paymentId) {
-        String sql = "DELETE FROM payments WHERE payment_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, paymentId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[PaymentDAO] Loi delete: " + e.getMessage());
-            return false;
         }
     }
 

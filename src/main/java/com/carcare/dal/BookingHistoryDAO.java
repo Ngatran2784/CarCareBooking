@@ -37,34 +37,6 @@ public class BookingHistoryDAO extends DBContext {
         return history;
     }
 
-    public BookingHistory findById(int historyId) {
-        if (historyId <= 0) return null;
-        String sql = historySelect() + " WHERE bh.history_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, historyId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) return mapRow(rs);
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[BookingHistoryDAO] findById error", e);
-        }
-        return null;
-    }
-
-    public List<BookingHistory> findAll() {
-        List<BookingHistory> history = new ArrayList<>();
-        String sql = historySelect() + " ORDER BY bh.change_time DESC, bh.history_id DESC";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) history.add(mapRow(rs));
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[BookingHistoryDAO] findAll error", e);
-        }
-        return history;
-    }
-
     private String historySelect() {
         return "SELECT bh.history_id, bh.booking_id, bh.previous_status, bh.new_status, "
                 + "bh.changed_by, u.full_name AS changed_by_name, bh.change_time, bh.comment "
@@ -86,16 +58,4 @@ public class BookingHistoryDAO extends DBContext {
         return item;
     }
 
-    /** History entries are created inside BookingDAO booking/status transactions. */
-    public boolean insert(BookingHistory item) {
-        return false;
-    }
-
-    public boolean update(BookingHistory item) {
-        return false;
-    }
-
-    public boolean delete(int historyId) {
-        return false;
-    }
 }

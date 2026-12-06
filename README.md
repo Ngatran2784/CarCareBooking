@@ -4,7 +4,17 @@
 
 ## Chạy bằng SSMS và Eclipse
 
-Yêu cầu SQL Server 2022, SSMS, Eclipse IDE for Enterprise Java and Web Developers (m2e/WTP), JDK 17, Maven và Tomcat 10.1. Ứng dụng dùng Jakarta Servlet 6.0. Trên Windows, kiểm tra bằng `java -version` và `mvn -v`. Maven cần dùng JDK 17 và có thể tải phụ thuộc ở lần build đầu. Clone repository rồi chọn nhánh hoặc phiên bản cần chạy trước khi import bằng Eclipse.
+Yêu cầu SQL Server 2022, SSMS, Eclipse IDE for Enterprise Java and Web Developers (m2e/WTP), JDK 17, Maven và Tomcat 10.1. Ứng dụng dùng Jakarta Servlet 6.0. Trên Windows, kiểm tra bằng `java -version` và `mvn -v`. Maven cần dùng JDK 17 và có thể tải phụ thuộc ở lần build đầu.
+
+Lấy mã nguồn (nhánh `main` là phiên bản chính thức):
+
+```powershell
+git clone <địa chỉ repository trên GitHub> CarCareBooking
+cd CarCareBooking
+mvn -B clean package -DskipTests
+```
+
+Nếu đã clone trước đó, cập nhật bằng `git checkout main` rồi `git pull`, sau đó trong Eclipse chọn **Project → Clean** và **Servers → Clean...** để xóa lớp cũ đã bị gộp hoặc xóa.
 
 ### 1. Chuẩn bị cơ sở dữ liệu trong SSMS
 
@@ -43,7 +53,7 @@ Yêu cầu SQL Server 2022, SSMS, Eclipse IDE for Enterprise Java and Web Develo
    jdbc:sqlserver://127.0.0.1:1433;databaseName=carcare_db;encrypt=true;trustServerCertificate=true;integratedSecurity=true
    ```
 
-   Windows Authentication dùng tài khoản Windows đang chạy Eclipse. Với SQL Server Authentication, dùng URL bỏ `integratedSecurity=true` và đặt thêm `DB_USER`, `DB_PASS` cho login của ứng dụng. `trustServerCertificate=true` dùng cho máy phát triển với chứng chỉ cục bộ. Môi trường dùng chứng chỉ tin cậy có thể dùng mặc định `encrypt=true`.
+   Với Windows Authentication phải đặt `DB_URL` như trên; khi không có `DB_URL`, ứng dụng tự ghép URL tới `127.0.0.1:1433`, CSDL `carcare_db` và chỉ đăng nhập được bằng `DB_USER`/`DB_PASS`. Có thể thay biến môi trường bằng tệp `src/main/resources/db.properties` sao chép từ `db.properties.example`; tệp này đã nằm trong `.gitignore`, không commit. Windows Authentication dùng tài khoản Windows đang chạy Eclipse. Với SQL Server Authentication, dùng URL bỏ `integratedSecurity=true` và đặt thêm `DB_USER`, `DB_PASS` cho login của ứng dụng. `trustServerCertificate=true` dùng cho máy phát triển với chứng chỉ cục bộ. Môi trường dùng chứng chỉ tin cậy có thể dùng mặc định `encrypt=true`.
 
 5. Chọn **Project → Clean**, chọn riêng dự án CarCareBooking rồi nhấp phải dự án → **Run As → Run on Server**. Chọn server Tomcat 10.1 đã cấu hình. Mở [http://localhost:8080/carcare/](http://localhost:8080/carcare/) và đăng nhập bằng tài khoản mẫu bên dưới. Nếu Eclipse dùng cổng khác, đổi cổng trong địa chỉ.
 
@@ -84,14 +94,14 @@ Chỉ sử dụng các tài khoản seed sau trên CSDL phát triển hoặc dem
 | `src/main/webapp/WEB-INF/views` và `assets` | JSP, thành phần giao diện dùng chung, CSS, JavaScript, hình ảnh |
 | `database`, `docs`, `scripts`, `src/test/java` | Schema và seed, tài liệu, công cụ chạy, kiểm thử |
 
-Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra phiên đăng nhập, quyền truy cập. Servlet đọc tham số và gọi DAO hoặc Service. DAO lấy kết nối từ DBContext, dùng PreparedStatement để truyền tham số và đóng tài nguyên JDBC sau khi dùng. Servlet đặt dữ liệu bằng request.setAttribute() và forward đến JSP cho lần hiển thị đó. Sau thao tác ghi thành công, sendRedirect() đưa trình duyệt tới URL đích. JSP dùng EL và JSTL để hiển thị, còn HttpSession lưu thông tin đăng nhập giữa các request.
+Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra phiên đăng nhập, quyền truy cập. Servlet đọc tham số và gọi DAO hoặc Service. DAO lấy kết nối từ DBContext, dùng PreparedStatement để truyền tham số và đóng tài nguyên JDBC bằng try-with-resources; thao tác nhiều bước chạy trong transaction (commit khi thành công, rollback khi lỗi). Servlet đặt dữ liệu bằng request.setAttribute() và forward đến JSP cho lần hiển thị đó. Sau thao tác ghi thành công, sendRedirect() đưa trình duyệt tới URL đích. JSP dùng EL và JSTL để hiển thị, còn HttpSession lưu thông tin đăng nhập giữa các request.
 
 | Chặng nghiệp vụ | Mã nguồn nên đọc |
 |---|---|
 | Đăng nhập và phân quyền | `AuthServlet`, `AuthFilter`, `UserDAO` |
 | Chọn xe, dịch vụ, giờ và tạo lịch | `VehicleServlet`, `BookingServlet`, `BookingServiceManager`, `BookingDAO` |
-| Ca làm việc, khoang và điều phối thủ công hoặc tự động | `ShiftServlet`, `OperationsDAO`, `OperatingRules`, `DispatchServlet`, `DispatchService.autoAssignBooking`, `DispatchDAO` |
-| Check-in, thi công, phát sinh và QC | `WorkOrderController`, `WorkOrderService`, `JobDAO` |
+| Ca làm việc, khoang và điều phối thủ công hoặc tự động | `OperationsServlet`, `OperationsDAO`, `OperatingRules`, `CatalogServlet`, `CatalogDAO`, `DispatchServlet`, `DispatchService.autoAssignBooking`, `DispatchDAO` |
+| Check-in, thi công, phát sinh và QC | `WorkOrderServlet`, `WorkOrderService`, `JobDAO` |
 | Hóa đơn, thanh toán và bàn giao | `InvoiceServlet`, `InvoiceService`, `InvoiceDAO`, `PaymentServlet`, `PaymentDAO`, `WorkOrderService` |
 
 ## Kiểm thử
@@ -99,7 +109,7 @@ Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra 
 Tạo CSDL **riêng** bằng hai script SQL Server. Thay mọi tên `carcare_db` bằng tên CSDL kiểm thử trong bản sao của cả hai tệp. Các test có ghi dữ liệu. Đặt `DB_URL` trỏ tới đúng CSDL kiểm thử và thêm thư mục chứa DLL vào `PATH` khi dùng Windows Authentication.
 
 ```powershell
-$env:PATH = "$env:LOCALAPPDATA\CarCareBooking\jdbc;$env:PATH"
+$env:PATH = "C:\dev\jdbc-auth;$env:PATH"
 $env:DB_URL = 'jdbc:sqlserver://127.0.0.1:1433;databaseName=carcare_test;encrypt=true;trustServerCertificate=true;integratedSecurity=true'
 $env:CARCARE_DB_TESTS = 'true'
 mvn clean verify

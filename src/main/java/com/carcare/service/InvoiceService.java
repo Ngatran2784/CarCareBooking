@@ -130,76 +130,74 @@ public class InvoiceService {
             return ServiceResult.fail("Mã lịch hẹn không hợp lệ.");
         }
 
-        Connection conn = null;
-        try {
-            conn = DBContext.beginTransaction();
+        try (Connection conn = DBContext.beginTransaction()) {
+            try {
+                // 1. Khóa dòng booking và lấy bối cảnh QC + JobCard + hóa đơn hiện có
+                Map<String, Object> ctx = invoiceDAO.getBookingContextForUpdate(conn, bookingId);
+                if (ctx == null) {
+                    DBContext.rollback(conn);
+                    return ServiceResult.fail("Không tìm thấy lịch hẹn mã #" + bookingId + ".");
+                }
 
-            // 1. Khóa dòng booking và lấy bối cảnh QC + JobCard + hóa đơn hiện có
-            Map<String, Object> ctx = invoiceDAO.getBookingContextForUpdate(conn, bookingId);
-            if (ctx == null) {
+                int existingInvoiceId = (int) ctx.get("existingInvoiceId");
+                if (existingInvoiceId > 0) {
+                    DBContext.rollback(conn);
+                    return ServiceResult.fail("Lịch hẹn này đã được lập hóa đơn (#INV-" + String.format("%05d", existingInvoiceId) + "). Không cho phép lập trùng.");
+                }
+
+                String bookingStatusStr = (String) ctx.get("bookingStatus");
+                if ("CANCELLED".equalsIgnoreCase(bookingStatusStr)) {
+                    DBContext.rollback(conn);
+                    return ServiceResult.fail("Không thể lập hóa đơn cho lịch hẹn đã hủy.");
+                }
+
+                int jobId = (int) ctx.get("jobId");
+                JobCardStatus jobStatus = parseJobCardStatus((String) ctx.get("jobStatus"));
+                QualityCheckStatus qcStatus = parseQualityCheckStatus((String) ctx.get("qcStatus"));
+
+                // 2. Kiểm tra quy tắc bắt buộc: Job Card và QC phải đạt chuẩn
+                if (!BusinessRuleValidator.canGenerateInvoice(jobStatus, qcStatus)) {
+                    DBContext.rollback(conn);
+                    return ServiceResult.fail("Chưa thể lập hóa đơn: Xe chưa hoàn tất kiểm định chất lượng (QC PASSED).");
+                }
+
+                // 3. Tổng hợp các dịch vụ chính theo GIÁ ĐÃ CHỐT (booking_services.price)
+                List<InvoiceItem> items = new ArrayList<>();
+                items.addAll(invoiceDAO.findLockedBookingServices(conn, bookingId));
+
+                // 4. Chỉ tổng hợp dịch vụ phát sinh đã được khách duyệt (APPROVED) và hoàn thành (job đã QC_PASSED/DONE)
+                boolean additionalExecuted = (jobStatus == JobCardStatus.QC_PASSED || jobStatus == JobCardStatus.DONE);
+                if (BusinessRuleValidator.canBillAdditionalService(AdditionalServiceStatus.APPROVED, additionalExecuted)) {
+                    items.addAll(invoiceDAO.findApprovedAdditionalServices(conn, jobId));
+                }
+
+                if (items.isEmpty()) {
+                    DBContext.rollback(conn);
+                    return ServiceResult.fail("Không có hạng mục dịch vụ nào được thực hiện để lập hóa đơn.");
+                }
+
+                // 5. Tính toán số tiền chuẩn xác bằng BigDecimal
+                String membershipLevel = (String) ctx.get("membershipLevel");
+                Invoice invoice = calculateInvoiceAmounts(items, membershipLevel, vatRate);
+                invoice.setBookingId(bookingId);
+
+                // 6. Lưu hóa đơn và chi tiết hạng mục trong Transaction
+                int invoiceId = invoiceDAO.insertWithItems(conn, invoice, items);
+                if (invoiceId <= 0) {
+                    DBContext.rollback(conn);
+                    return ServiceResult.fail("Không thể lưu hóa đơn vào cơ sở dữ liệu.");
+                }
+
+                DBContext.commit(conn);
+                Invoice created = invoiceDAO.findById(invoiceId);
+                return ServiceResult.ok("Đã lập hóa đơn " + created.getInvoiceCode() + " thành công.", created);
+            } catch (SQLException e) {
                 DBContext.rollback(conn);
-                return ServiceResult.fail("Không tìm thấy lịch hẹn mã #" + bookingId + ".");
+                throw e;
             }
-
-            int existingInvoiceId = (int) ctx.get("existingInvoiceId");
-            if (existingInvoiceId > 0) {
-                DBContext.rollback(conn);
-                return ServiceResult.fail("Lịch hẹn này đã được lập hóa đơn (#INV-" + String.format("%05d", existingInvoiceId) + "). Không cho phép lập trùng.");
-            }
-
-            String bookingStatusStr = (String) ctx.get("bookingStatus");
-            if ("CANCELLED".equalsIgnoreCase(bookingStatusStr)) {
-                DBContext.rollback(conn);
-                return ServiceResult.fail("Không thể lập hóa đơn cho lịch hẹn đã hủy.");
-            }
-
-            int jobId = (int) ctx.get("jobId");
-            JobCardStatus jobStatus = parseJobCardStatus((String) ctx.get("jobStatus"));
-            QualityCheckStatus qcStatus = parseQualityCheckStatus((String) ctx.get("qcStatus"));
-
-            // 2. Kiểm tra quy tắc bắt buộc: Job Card và QC phải đạt chuẩn
-            if (!BusinessRuleValidator.canGenerateInvoice(jobStatus, qcStatus)) {
-                DBContext.rollback(conn);
-                return ServiceResult.fail("Chưa thể lập hóa đơn: Xe chưa hoàn tất kiểm định chất lượng (QC PASSED).");
-            }
-
-            // 3. Tổng hợp các dịch vụ chính theo GIÁ ĐÃ CHỐT (booking_services.price)
-            List<InvoiceItem> items = new ArrayList<>();
-            items.addAll(invoiceDAO.findLockedBookingServices(conn, bookingId));
-
-            // 4. Chỉ tổng hợp dịch vụ phát sinh đã được khách duyệt (APPROVED) và hoàn thành (job đã QC_PASSED/DONE)
-            boolean additionalExecuted = (jobStatus == JobCardStatus.QC_PASSED || jobStatus == JobCardStatus.DONE);
-            if (BusinessRuleValidator.canBillAdditionalService(AdditionalServiceStatus.APPROVED, additionalExecuted)) {
-                items.addAll(invoiceDAO.findApprovedAdditionalServices(conn, jobId));
-            }
-
-            if (items.isEmpty()) {
-                DBContext.rollback(conn);
-                return ServiceResult.fail("Không có hạng mục dịch vụ nào được thực hiện để lập hóa đơn.");
-            }
-
-            // 5. Tính toán số tiền chuẩn xác bằng BigDecimal
-            String membershipLevel = (String) ctx.get("membershipLevel");
-            Invoice invoice = calculateInvoiceAmounts(items, membershipLevel, vatRate);
-            invoice.setBookingId(bookingId);
-
-            // 6. Lưu hóa đơn và chi tiết hạng mục trong Transaction
-            int invoiceId = invoiceDAO.insertWithItems(conn, invoice, items);
-            if (invoiceId <= 0) {
-                DBContext.rollback(conn);
-                return ServiceResult.fail("Không thể lưu hóa đơn vào cơ sở dữ liệu.");
-            }
-
-            DBContext.commit(conn);
-            Invoice created = invoiceDAO.findById(invoiceId);
-            return ServiceResult.ok("Đã lập hóa đơn " + created.getInvoiceCode() + " thành công.", created);
-
         } catch (SQLException e) {
-            DBContext.rollback(conn);
             System.err.println("[InvoiceService] Loi createInvoiceForBooking: " + e.getMessage());
             return ServiceResult.fail("Không thể lập hóa đơn do lỗi hệ thống. Vui lòng thử lại sau.");
-        } finally {
-            DBContext.close(conn);
         }
     }
 
@@ -249,14 +247,6 @@ public class InvoiceService {
         }
         Invoice updated = invoiceDAO.findById(invoiceId);
         return ServiceResult.ok("Đã xác nhận bàn giao xe và hoàn tất lịch hẹn thành công.", updated);
-    }
-
-    /**
-     * Giữ tương thích phương thức cũ.
-     */
-    public boolean generateInvoice(Invoice invoice) {
-        if (invoice == null) return false;
-        return invoiceDAO.insert(invoice);
     }
 
     public static String getPaymentMethodLabel(PaymentMethod method) {

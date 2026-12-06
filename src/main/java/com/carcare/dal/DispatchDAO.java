@@ -310,29 +310,34 @@ public class DispatchDAO extends DBContext {
             return "Thông tin phân công khoang, kỹ thuật viên hoặc khung giờ không hợp lệ.";
         }
 
-        Connection conn = null;
-        try {
-            conn = getConnection();
+        try (Connection conn = getConnection()) {
             conn.setAutoCommit(false);
-            String err = assignOrReassignStageInTx(
-                    conn, bookingId, existingAssignmentId, bayId, technicianId,
-                    startTime, endTime, requiredBayType, stageServiceIds, actorUserId);
-            if (err != null) {
-                conn.rollback();
-                return err;
+            try {
+                String err = assignOrReassignStageInTx(
+                        conn, bookingId, existingAssignmentId, bayId, technicianId,
+                        startTime, endTime, requiredBayType, stageServiceIds, actorUserId);
+                if (err != null) {
+                    conn.rollback();
+                    return err;
+                }
+                conn.commit();
+                return null;
+            } catch (SQLException e) {
+                rollback(conn);
+                throw e;
             }
-            conn.commit();
-            return null;
         } catch (SQLException e) {
-            rollback(conn);
             LOGGER.log(Level.SEVERE, "[DispatchDAO] assignOrReassignStage error", e);
             return "Không thể lưu phân công do lỗi cơ sở dữ liệu.";
-        } finally {
-            close(conn);
         }
     }
 
-    /** Thực thi kiểm tra và phân công 1 công đoạn trên transaction hiện có (không tự commit/rollback). */
+    /**
+     * Thực thi kiểm tra và phân công 1 công đoạn trên transaction hiện có (không tự commit/rollback).
+     * Mọi điều kiện được kiểm tra trước, chỉ khi tất cả đạt mới ghi dữ liệu (đánh dấu REASSIGNED,
+     * thêm phân công, gắn Job Card, ghi lịch sử). Vì vậy khi trả về lỗi thì chưa có gì bị ghi,
+     * nơi gọi có thể thử cặp khoang/kỹ thuật viên khác trong cùng transaction.
+     */
     private String assignOrReassignStageInTx(Connection conn, int bookingId, Integer existingAssignmentId,
                                              int bayId, int technicianId,
                                              LocalDateTime startTime, LocalDateTime endTime,
@@ -590,6 +595,12 @@ public class DispatchDAO extends DBContext {
      * Tự động điều phối toàn bộ các công đoạn (kể cả đa loại khoang) cho 1 lịch hẹn trong 1 transaction duy nhất.
      * Nếu bất kỳ công đoạn nào không tìm được khoang/KTV phù hợp, rollback toàn bộ không để lại phân công dở dang.
      * Trả về null nếu thành công, ngược lại trả lý do cụ thể.
+     *
+     * Thuật toán tham lam (chọn cặp hợp lệ đầu tiên):
+     *   với mỗi công đoạn chưa có phân công còn hiệu lực,
+     *     duyệt các khoang cùng loại, với mỗi khoang duyệt các kỹ thuật viên đang làm việc,
+     *     thử assignOrReassignStageInTx; cặp đầu tiên vượt qua mọi kiểm tra được chọn.
+     * Công đoạn đã phân công thì bỏ qua; nếu mọi công đoạn đều đã có phân công thì báo không cần điều phối.
      */
     public String autoAssignBooking(int bookingId, int actorUserId) {
         if (bookingId <= 0) {
@@ -598,92 +609,91 @@ public class DispatchDAO extends DBContext {
         List<Map<String, Object>> bays = getLiveBaysOverview();
         List<Map<String, Object>> techs = getActiveTechnicians();
 
-        Connection conn = null;
-        try {
-            conn = getConnection();
+        try (Connection conn = getConnection()) {
             conn.setAutoCommit(false);
-
-            String bookingStatus;
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
-                ps.setInt(1, bookingId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) {
-                        conn.rollback();
-                        return "Lịch hẹn không tồn tại.";
-                    }
-                    bookingStatus = rs.getString("status");
-                }
-            }
-            if (!Set.of("CONFIRMED", "CHECKED_IN", "IN_PROGRESS").contains(bookingStatus)) {
-                conn.rollback();
-                return "Chỉ được điều phối cho lịch hẹn Đã xác nhận, Đã tiếp nhận hoặc Đang thực hiện.";
-            }
-
-            List<BookingDAO.StageWindow> stages = getStagesForBooking(conn, bookingId);
-            if (stages.isEmpty()) {
-                conn.rollback();
-                return "Không tìm thấy dịch vụ hợp lệ của lịch hẹn để điều phối.";
-            }
-
-            int alreadyAssignedCount = 0;
-            for (BookingDAO.StageWindow stage : stages) {
-                boolean hasActiveStage = false;
+            try {
+                String bookingStatus;
                 try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT TOP (1) assignment_id FROM assignments WITH (UPDLOCK, HOLDLOCK) "
-                        + "WHERE booking_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
-                        + "AND start_time < ? AND estimated_end_time > ?")) {
+                        "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
                     ps.setInt(1, bookingId);
-                    ps.setTimestamp(2, Timestamp.valueOf(stage.end()));
-                    ps.setTimestamp(3, Timestamp.valueOf(stage.start()));
                     try (ResultSet rs = ps.executeQuery()) {
-                        hasActiveStage = rs.next();
+                        if (!rs.next()) {
+                            conn.rollback();
+                            return "Lịch hẹn không tồn tại.";
+                        }
+                        bookingStatus = rs.getString("status");
                     }
                 }
-                if (hasActiveStage) {
-                    alreadyAssignedCount++;
-                    continue;
+                if (!Set.of("CONFIRMED", "CHECKED_IN", "IN_PROGRESS").contains(bookingStatus)) {
+                    conn.rollback();
+                    return "Chỉ được điều phối cho lịch hẹn Đã xác nhận, Đã tiếp nhận hoặc Đang thực hiện.";
                 }
 
-                boolean assigned = false;
-                String lastErr = "Không tìm được cặp khoang và kỹ thuật viên phù hợp cho công đoạn " + stage.bayType() + ".";
-                for (Map<String, Object> bay : bays) {
-                    if (!stage.bayType().equalsIgnoreCase(String.valueOf(bay.get("bayType")))) continue;
-                    int bayId = ((Number) bay.get("bayId")).intValue();
-                    for (Map<String, Object> tech : techs) {
-                        int techId = ((Number) tech.get("staffId")).intValue();
-                        String err = assignOrReassignStageInTx(
-                                conn, bookingId, null, bayId, techId,
-                                stage.start(), stage.end(),
-                                stage.bayType(), stage.serviceIds(), actorUserId);
-                        if (err == null) {
-                            assigned = true;
-                            break;
-                        } else {
-                            lastErr = err;
+                List<BookingDAO.StageWindow> stages = getStagesForBooking(conn, bookingId);
+                if (stages.isEmpty()) {
+                    conn.rollback();
+                    return "Không tìm thấy dịch vụ hợp lệ của lịch hẹn để điều phối.";
+                }
+
+                int alreadyAssignedCount = 0;
+                for (BookingDAO.StageWindow stage : stages) {
+                    boolean hasActiveStage = false;
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT TOP (1) assignment_id FROM assignments WITH (UPDLOCK, HOLDLOCK) "
+                            + "WHERE booking_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
+                            + "AND start_time < ? AND estimated_end_time > ?")) {
+                        ps.setInt(1, bookingId);
+                        ps.setTimestamp(2, Timestamp.valueOf(stage.end()));
+                        ps.setTimestamp(3, Timestamp.valueOf(stage.start()));
+                        try (ResultSet rs = ps.executeQuery()) {
+                            hasActiveStage = rs.next();
                         }
                     }
-                    if (assigned) break;
+                    if (hasActiveStage) {
+                        alreadyAssignedCount++;
+                        continue;
+                    }
+
+                    boolean assigned = false;
+                    String lastErr = "Không tìm được cặp khoang và kỹ thuật viên phù hợp cho công đoạn " + stage.bayType() + ".";
+                    for (Map<String, Object> bay : bays) {
+                        if (!stage.bayType().equalsIgnoreCase(String.valueOf(bay.get("bayType")))) continue;
+                        int bayId = ((Number) bay.get("bayId")).intValue();
+                        for (Map<String, Object> tech : techs) {
+                            int techId = ((Number) tech.get("staffId")).intValue();
+                            String err = assignOrReassignStageInTx(
+                                    conn, bookingId, null, bayId, techId,
+                                    stage.start(), stage.end(),
+                                    stage.bayType(), stage.serviceIds(), actorUserId);
+                            if (err == null) {
+                                assigned = true;
+                                break;
+                            } else {
+                                lastErr = err;
+                            }
+                        }
+                        if (assigned) break;
+                    }
+                    if (!assigned) {
+                        conn.rollback();
+                        return "Công đoạn " + stage.bayType() + ": " + lastErr;
+                    }
                 }
-                if (!assigned) {
+
+                if (alreadyAssignedCount == stages.size()) {
                     conn.rollback();
-                    return "Công đoạn " + stage.bayType() + ": " + lastErr;
+                    return "Lịch hẹn đã được điều phối đầy đủ các công đoạn.";
                 }
-            }
 
-            if (alreadyAssignedCount == stages.size()) {
-                conn.rollback();
-                return "Lịch hẹn đã được điều phối đầy đủ các công đoạn.";
+                conn.commit();
+                return null;
+            } catch (SQLException e) {
+                rollback(conn);
+                throw e;
             }
-
-            conn.commit();
-            return null;
         } catch (SQLException e) {
-            rollback(conn);
             LOGGER.log(Level.SEVERE, "[DispatchDAO] autoAssignBooking error", e);
             return "Không thể tự động điều phối do lỗi cơ sở dữ liệu.";
-        } finally {
-            close(conn);
         }
     }
 
