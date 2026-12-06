@@ -332,7 +332,12 @@ public class DispatchDAO extends DBContext {
         }
     }
 
-    /** Thực thi kiểm tra và phân công 1 công đoạn trên transaction hiện có (không tự commit/rollback). */
+    /**
+     * Thực thi kiểm tra và phân công 1 công đoạn trên transaction hiện có (không tự commit/rollback).
+     * Mọi điều kiện được kiểm tra trước, chỉ khi tất cả đạt mới ghi dữ liệu (đánh dấu REASSIGNED,
+     * thêm phân công, gắn Job Card, ghi lịch sử). Vì vậy khi trả về lỗi thì chưa có gì bị ghi,
+     * nơi gọi có thể thử cặp khoang/kỹ thuật viên khác trong cùng transaction.
+     */
     private String assignOrReassignStageInTx(Connection conn, int bookingId, Integer existingAssignmentId,
                                              int bayId, int technicianId,
                                              LocalDateTime startTime, LocalDateTime endTime,
@@ -590,6 +595,12 @@ public class DispatchDAO extends DBContext {
      * Tự động điều phối toàn bộ các công đoạn (kể cả đa loại khoang) cho 1 lịch hẹn trong 1 transaction duy nhất.
      * Nếu bất kỳ công đoạn nào không tìm được khoang/KTV phù hợp, rollback toàn bộ không để lại phân công dở dang.
      * Trả về null nếu thành công, ngược lại trả lý do cụ thể.
+     *
+     * Thuật toán tham lam (chọn cặp hợp lệ đầu tiên):
+     *   với mỗi công đoạn chưa có phân công còn hiệu lực,
+     *     duyệt các khoang cùng loại, với mỗi khoang duyệt các kỹ thuật viên đang làm việc,
+     *     thử assignOrReassignStageInTx; cặp đầu tiên vượt qua mọi kiểm tra được chọn.
+     * Công đoạn đã phân công thì bỏ qua; nếu mọi công đoạn đều đã có phân công thì báo không cần điều phối.
      */
     public String autoAssignBooking(int bookingId, int actorUserId) {
         if (bookingId <= 0) {

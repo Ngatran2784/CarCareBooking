@@ -75,9 +75,20 @@ public class DispatchServlet extends HttpServlet {
         }
 
         List<Map<String, Object>> bays = dispatchService.getLiveBaysOverview();
-        long availCount = bays.stream().filter(b -> "AVAILABLE".equals(b.get("effectiveStatus"))).count();
-        long occCount = bays.stream().filter(b -> "OCCUPIED".equals(b.get("effectiveStatus"))).count();
-        long maintCount = bays.stream().filter(b -> "MAINTENANCE".equals(b.get("effectiveStatus"))).count();
+        // Đếm số khoang theo trạng thái thực tế để hiển thị trên thẻ tổng quan
+        long availCount = 0;
+        long occCount = 0;
+        long maintCount = 0;
+        for (Map<String, Object> bay : bays) {
+            Object status = bay.get("effectiveStatus");
+            if ("AVAILABLE".equals(status)) {
+                availCount++;
+            } else if ("OCCUPIED".equals(status)) {
+                occCount++;
+            } else if ("MAINTENANCE".equals(status)) {
+                maintCount++;
+            }
+        }
 
         request.setAttribute("bays", bays);
         request.setAttribute("availBayCount", availCount);

@@ -543,8 +543,13 @@ public class BookingServlet extends HttpServlet {
             userVehicles = customer != null ? vehicleDAO.findByCustomerId(customer.getCustomerId()) : new ArrayList<>();
         }
 
-        List<Service> serviceList = serviceDAO.findAll();
-        serviceList.removeIf(service -> service == null || !"ACTIVE".equalsIgnoreCase(service.getStatus()));
+        // Chỉ cho chọn dịch vụ đang hoạt động
+        List<Service> serviceList = new ArrayList<>();
+        for (Service service : serviceDAO.findAll()) {
+            if (service != null && "ACTIVE".equalsIgnoreCase(service.getStatus())) {
+                serviceList.add(service);
+            }
+        }
 
         request.setAttribute("userVehicles", userVehicles);
         request.setAttribute("serviceList", serviceList);

@@ -171,12 +171,22 @@ public class ReportDAO extends DBContext {
 
         try (Connection conn = getConnection()) {
             if (conn == null) return stats;
-            long avail = bays.stream().filter(b -> "AVAILABLE".equals(b.get("status"))).count();
-            long occ = bays.stream().filter(b -> "OCCUPIED".equals(b.get("status"))).count();
-            long maint = bays.stream().filter(b -> "MAINTENANCE".equals(b.get("status"))).count();
-            stats.put("availableBays", (int) avail);
-            stats.put("occupiedBays", (int) occ);
-            stats.put("maintenanceBays", (int) maint);
+            int avail = 0;
+            int occ = 0;
+            int maint = 0;
+            for (Map<String, String> bay : bays) {
+                String status = bay.get("status");
+                if ("AVAILABLE".equals(status)) {
+                    avail++;
+                } else if ("OCCUPIED".equals(status)) {
+                    occ++;
+                } else if ("MAINTENANCE".equals(status)) {
+                    maint++;
+                }
+            }
+            stats.put("availableBays", avail);
+            stats.put("occupiedBays", occ);
+            stats.put("maintenanceBays", maint);
             stats.put("totalBays", bays.size());
 
             stats.put("staffWorkingToday", countInt(conn,

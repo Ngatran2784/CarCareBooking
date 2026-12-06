@@ -476,6 +476,10 @@ public class BookingDAO extends DBContext {
         return booking;
     }
 
+    /**
+     * Một công đoạn của lịch hẹn: loại khoang, giờ bắt đầu, giờ kết thúc,
+     * giờ kết thúc cộng thời gian đệm (khoang còn bận để dọn dẹp) và các dịch vụ thuộc công đoạn.
+     */
     public record StageWindow(
             String bayType,
             LocalDateTime start,
@@ -484,6 +488,7 @@ public class BookingDAO extends DBContext {
             int durationMinutes,
             List<Integer> serviceIds) {}
 
+    /** Thứ tự xe đi qua các loại khoang: rửa -> chăm sóc chi tiết -> cơ khí. */
     private static final List<String> BAY_STAGE_ORDER = List.of("WASHING", "DETAILING", "MECHANICAL");
 
     private static int bayStageRank(String bayType) {
@@ -493,6 +498,15 @@ public class BookingDAO extends DBContext {
 
     /**
      * Phân tách danh sách dịch vụ của 1 lịch hẹn thành các công đoạn nối tiếp theo loại khoang tương thích.
+     *
+     * Cách làm:
+     * 1. Nhóm dịch vụ theo loại khoang (bay_type) và cộng dồn thời lượng của mỗi nhóm.
+     * 2. Sắp các nhóm theo BAY_STAGE_ORDER (WASHING -> DETAILING -> MECHANICAL).
+     * 3. Xếp nối tiếp: công đoạn sau bắt đầu đúng lúc công đoạn trước kết thúc (con trỏ cursor).
+     *    Thời gian đệm chỉ cộng vào endWithBuffer để tính khoang bận, không đẩy lùi công đoạn sau.
+     * Ví dụ 09:00, rửa 30' + phủ bóng 60' + thay dầu 45', đệm 15':
+     *    WASHING 09:00-09:30 (bận tới 09:45), DETAILING 09:30-10:30 (10:45), MECHANICAL 10:30-11:15 (11:30).
+     * Trả về danh sách rỗng nếu có dịch vụ không tồn tại, đã ngừng hoặc thời lượng không hợp lệ.
      */
     public List<StageWindow> buildStages(Connection conn, LocalDateTime startTime,
                                          List<Integer> serviceIds, int bufferMinutes) throws SQLException {
@@ -550,6 +564,14 @@ public class BookingDAO extends DBContext {
      * Kiểm tra sức chứa khoang theo từng công đoạn, lịch bảo trì và trùng lịch của cùng xe.
      * Cần gọi bên trong transaction sau khi đã khóa SELECT ... FROM service_bays UPDLOCK, HOLDLOCK.
      * Trả về null nếu hợp lệ, ngược lại trả thông báo lỗi nghiệp vụ.
+     *
+     * Các bước:
+     * 1. Cùng một xe không được có hai lịch chồng thời gian trong ngày.
+     * 2. Dựng lại các công đoạn của mọi lịch hẹn khác trong ngày (cùng quy tắc với buildStages)
+     *    để biết mỗi loại khoang đang bị chiếm trong những khoảng nào.
+     * 3. Với từng công đoạn của lịch mới: đếm số khoang cùng loại dùng được (không bảo trì),
+     *    rồi dùng thuật toán quét (sweep-line) tìm số lịch chiếm khoang đồng thời nhiều nhất (peak)
+     *    trong khung giờ của công đoạn. Nếu peak >= số khoang thì thêm lịch mới sẽ vượt công suất.
      */
     public String checkCapacityAndVehicleConflict(Connection conn, int vehicleId,
                                                   List<StageWindow> stages,
@@ -667,7 +689,9 @@ public class BookingDAO extends DBContext {
                 return "Không còn khoang loại " + stage.bayType() + " khả dụng (đang bảo trì hoặc chưa thiết lập) trong khung giờ này.";
             }
 
-            // Sweep-line tính đỉnh đồng thời trong khoảng [stage.start, stage.endWithBuffer)
+            // Sweep-line tính đỉnh đồng thời trong khoảng [stage.start, stage.endWithBuffer):
+            // mỗi khoảng chiếm dụng (đã cắt vào khung công đoạn) sinh sự kiện +1 lúc bắt đầu, -1 lúc kết thúc.
+            // Duyệt sự kiện theo thời gian, cộng dồn để biết số lịch đang chiếm khoang tại mỗi thời điểm.
             List<LocalDateTime[]> intervals = demandByBayType.getOrDefault(stage.bayType(), List.of());
             List<Object[]> events = new ArrayList<>();
             for (LocalDateTime[] iv : intervals) {
@@ -678,6 +702,7 @@ public class BookingDAO extends DBContext {
                     events.add(new Object[]{clippedEnd, -1});
                 }
             }
+            // Cùng thời điểm thì xử lý -1 trước +1: lịch kết thúc đúng lúc lịch khác bắt đầu không tính là trùng
             events.sort((a, b) -> {
                 int cmp = ((LocalDateTime) a[0]).compareTo((LocalDateTime) b[0]);
                 return cmp != 0 ? cmp : Integer.compare((Integer) a[1], (Integer) b[1]);
@@ -711,6 +736,11 @@ public class BookingDAO extends DBContext {
     /**
      * Đổi lịch hẹn với khóa transaction chống vượt công suất và ghi lịch sử thay đổi.
      * Trả về null nếu thành công, ngược lại trả thông báo lỗi.
+     *
+     * Khóa toàn bộ bảng service_bays trước (UPDLOCK, HOLDLOCK) để hai yêu cầu đặt/đổi lịch đồng thời
+     * phải chờ nhau, tránh cả hai cùng thấy "còn chỗ" rồi cùng ghi vượt công suất.
+     * Khi kiểm tra sức chứa bỏ qua chính lịch đang đổi (excludeBookingId); phân công cũ ở trạng thái
+     * ASSIGNED được đánh dấu REASSIGNED để điều phối viên phân công lại theo giờ mới.
      */
     public String rescheduleWithLock(int bookingId, LocalDateTime newBookingTime,
                                      int bufferMinutes, int changedByUserId, String reason) {
