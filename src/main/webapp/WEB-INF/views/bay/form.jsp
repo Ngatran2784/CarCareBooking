@@ -4,7 +4,7 @@
 <fmt:setLocale value="vi_VN"/>
 
 <section class="card mb-4" id="bayEditor"><div class="card-body"><h5 class="mb-3">${not empty form.id && form.id != '0' ? 'Sửa khoang dịch vụ' : 'Thêm khoang dịch vụ'}</h5>
-<form method="post" action="${ctx}/bays" id="bayForm" class="row g-3"><input type="hidden" name="csrf" value="${sessionScope.catalogCsrf}">
+<form method="post" action="${ctx}/bays" id="bayForm" class="row g-3"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
 <input type="hidden" name="action" value="bay"><input type="hidden" name="id" value="<c:out value='${empty form.id ? 0 : form.id}'/>">
 <div class="col-lg-5"><label class="form-label" for="bayName">Tên khoang / cầu</label><input class="form-control" id="bayName" name="bay_name" required maxlength="50" value="<c:out value='${form.bay_name}'/>"></div>
 <div class="col-lg-4"><label class="form-label" for="bayType">Loại khoang</label><input class="form-control" id="bayType" name="bay_type" list="bayTypes" required maxlength="50" value="<c:out value='${empty form.bay_type ? "GENERAL" : form.bay_type}'/>"><datalist id="bayTypes"><option value="GENERAL">Tổng hợp</option><option value="WASHING">Rửa xe</option><option value="DETAILING">Chăm sóc chuyên sâu</option><option value="MECHANICAL">Cơ khí</option></datalist></div>

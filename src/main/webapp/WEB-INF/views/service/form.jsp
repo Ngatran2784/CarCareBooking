@@ -5,7 +5,7 @@
 
 <section class="card mb-4" id="serviceEditor"><div class="card-body">
 <h5 class="mb-3">${not empty form.id && form.id != '0' ? 'Sửa dịch vụ' : 'Thêm dịch vụ'}</h5>
-<form method="post" action="${ctx}/services" id="serviceForm" class="row g-3"><input type="hidden" name="csrf" value="${sessionScope.catalogCsrf}">
+<form method="post" action="${ctx}/services" id="serviceForm" class="row g-3"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
 <input type="hidden" name="action" value="service"><input type="hidden" name="id" value="<c:out value='${empty form.id ? 0 : form.id}'/>">
 <div class="col-lg-4"><label class="form-label" for="serviceName">Tên dịch vụ</label><input class="form-control" id="serviceName" name="service_name" required maxlength="100" value="<c:out value='${form.service_name}'/>"></div>
 <div class="col-sm-6 col-lg-2"><label class="form-label" for="servicePrice">Giá niêm yết (VNĐ)</label><input class="form-control" id="servicePrice" name="base_price" type="number" min="0" max="9999999999.99" step="0.01" required value="<c:out value='${form.base_price}'/>"></div>

@@ -4,7 +4,7 @@
 <fmt:setLocale value="vi_VN"/>
 
 <section class="card mb-4" id="maintenanceEditor"><div class="card-body"><h5 class="mb-3">${not empty maintenanceForm.id && maintenanceForm.id != '0' ? 'Sửa lịch bảo trì' : 'Lập lịch bảo trì'}</h5>
-<form method="post" action="${ctx}/bays" id="maintenanceForm" class="row g-3"><input type="hidden" name="csrf" value="${sessionScope.catalogCsrf}">
+<form method="post" action="${ctx}/bays" id="maintenanceForm" class="row g-3"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
 <input type="hidden" name="action" value="maintenance"><input type="hidden" name="id" value="<c:out value='${empty maintenanceForm.id ? 0 : maintenanceForm.id}'/>">
 <div class="col-lg-4"><label class="form-label" for="maintenanceBay">Khoang cần bảo trì</label><select class="form-select" id="maintenanceBay" name="bay_id" required><option value="">Chọn khoang</option><c:forEach var="b" items="${items}"><option value="${b.bay_id}" ${maintenanceForm.bay_id == b.bay_id ? 'selected' : ''}><c:out value="${b.bay_name}"/></option></c:forEach></select></div>
 <div class="col-sm-6 col-lg-3"><label class="form-label" for="maintenanceStart">Bắt đầu</label><input class="form-control" id="maintenanceStart" type="datetime-local" name="start_time" required value="<c:out value='${maintenanceForm.start_time}'/>"></div>

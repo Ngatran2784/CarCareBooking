@@ -3,52 +3,102 @@ package com.carcare.controller;
 import com.carcare.dal.OperationsDAO;
 import com.carcare.model.User;
 import com.carcare.service.AuditLogService;
-import jakarta.servlet.*;
+import com.carcare.util.CsrfUtil;
+import com.carcare.util.SecurityUtil;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.*;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.DateTimeException;
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-@WebServlet(name="OperationsServlet", urlPatterns={"/staff","/settings"})
+/**
+ * Vận hành xưởng:
+ * - /staff    : hồ sơ nhân sự, ca làm việc và kỹ năng kỹ thuật viên.
+ * - /settings : giờ mở cửa, thời gian đệm, bước khung giờ và ngày nghỉ.
+ * Mọi thao tác ghi đều đi qua OperationsDAO.save (transaction) và ghi nhật ký hoạt động.
+ */
+@WebServlet(name = "OperationsServlet", urlPatterns = {"/staff", "/settings"})
 public class OperationsServlet extends HttpServlet {
-    private final OperationsDAO dao=new OperationsDAO();
-    private final AuditLogService auditLogService=new AuditLogService();
-    private boolean staff(HttpServletRequest r) { return "/staff".equals(r.getServletPath()); }
-    @Override protected void doGet(HttpServletRequest r,HttpServletResponse s) throws ServletException,IOException {
-        if(r.getSession().getAttribute("operationsCsrf")==null) r.getSession().setAttribute("operationsCsrf",UUID.randomUUID().toString());
-        Object flash=r.getSession().getAttribute("operationsSuccess");
-        r.getSession().removeAttribute("operationsSuccess"); r.setAttribute("success",flash);
-        try {
-            r.setAttribute("settings",dao.settings());
-            for(String type:staff(r)?List.of("technicians","staffProfiles","services","shifts","skills"):List.of("holidays")) r.setAttribute(type,dao.list(type));
-            r.setAttribute("ready",true);
-        } catch(SQLException e) {
-            log("Cannot load operations",e); s.setStatus(503);
-            r.setAttribute("error","Không thể tải dữ liệu. Kiểm tra kết nối CSDL và cấu hình bảng operating_settings.");
-        }
-        r.getRequestDispatcher(staff(r)?"/WEB-INF/views/staff/list.jsp":"/WEB-INF/views/settings/index.jsp").forward(r,s);
+    private static final String SUCCESS_KEY = "successMessage";
+
+    private final OperationsDAO dao = new OperationsDAO();
+    private final AuditLogService auditLogService = new AuditLogService();
+
+    private boolean isStaffPage(HttpServletRequest request) {
+        return "/staff".equals(request.getServletPath());
     }
-    @Override protected void doPost(HttpServletRequest r,HttpServletResponse s) throws ServletException,IOException {
-        Object token=r.getSession().getAttribute("operationsCsrf");
-        if(token==null || !token.equals(r.getParameter("csrf"))) { s.sendError(403,"Phiên biểu mẫu không hợp lệ. Vui lòng tải lại trang."); return; }
-        Map<String,String> f=new HashMap<>();
-        r.getParameterMap().forEach((k,v)->f.put(k,v[0]));
-        User actor=(User)r.getSession().getAttribute("currentUser");
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        SecurityUtil.consumeFlash(request, SUCCESS_KEY);
+        boolean staffPage = isStaffPage(request);
         try {
-            dao.save(f,staff(r),actor,r);
-            r.getSession().setAttribute("operationsSuccess","Đã lưu thay đổi thành công.");
-            s.sendRedirect(r.getContextPath()+r.getServletPath());
-        } catch(DateTimeException e) {
-            auditLogService.recordFailure(r,actor,actor!=null?actor.getUsername():null,"OPERATIONS",f.getOrDefault("action","OPS_SAVE").toUpperCase(),staff(r)?"STAFF":"SETTINGS",f.get("id"),null,"Ngày hoặc giờ không hợp lệ.");
-            r.setAttribute("error","Ngày hoặc giờ không hợp lệ."); r.setAttribute("form",f); s.setStatus(400); doGet(r,s);
-        } catch(IllegalArgumentException e) {
-            auditLogService.recordFailure(r,actor,actor!=null?actor.getUsername():null,"OPERATIONS",f.getOrDefault("action","OPS_SAVE").toUpperCase(),staff(r)?"STAFF":"SETTINGS",f.get("id"),null,e.getMessage());
-            r.setAttribute("error",e.getMessage()); r.setAttribute("form",f); s.setStatus(400); doGet(r,s);
-        } catch(SQLException e) {
-            auditLogService.recordFailure(r,actor,actor!=null?actor.getUsername():null,"OPERATIONS",f.getOrDefault("action","OPS_SAVE").toUpperCase(),staff(r)?"STAFF":"SETTINGS",f.get("id"),null,e.getMessage());
-            log("Cannot save operations",e); r.setAttribute("error","Không lưu được dữ liệu. Vui lòng kiểm tra CSDL và thử lại."); r.setAttribute("form",f); s.setStatus(503); doGet(r,s);
+            request.setAttribute("settings", dao.settings());
+            List<String> lists = staffPage
+                    ? List.of("technicians", "staffProfiles", "services", "shifts", "skills")
+                    : List.of("holidays");
+            for (String type : lists) {
+                request.setAttribute(type, dao.list(type));
+            }
+            request.setAttribute("ready", true);
+        } catch (SQLException e) {
+            log("Cannot load operations", e);
+            response.setStatus(503);
+            request.setAttribute("error", "Không thể tải dữ liệu. Kiểm tra kết nối CSDL và cấu hình bảng operating_settings.");
         }
+        String view = staffPage ? "/WEB-INF/views/staff/list.jsp" : "/WEB-INF/views/settings/index.jsp";
+        request.getRequestDispatcher(view).forward(request, response);
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        if (!CsrfUtil.validateToken(request)) {
+            response.sendError(403, "Phiên biểu mẫu không hợp lệ. Vui lòng tải lại trang.");
+            return;
+        }
+        Map<String, String> form = new HashMap<>();
+        for (Map.Entry<String, String[]> param : request.getParameterMap().entrySet()) {
+            form.put(param.getKey(), param.getValue()[0]);
+        }
+        User actor = (User) request.getSession().getAttribute("currentUser");
+
+        String error;
+        int status;
+        try {
+            dao.save(form, isStaffPage(request), actor, request);
+            SecurityUtil.setFlash(request, SUCCESS_KEY, "Đã lưu thay đổi thành công.");
+            response.sendRedirect(request.getContextPath() + request.getServletPath());
+            return;
+        } catch (DateTimeException e) {
+            error = "Ngày hoặc giờ không hợp lệ.";
+            status = 400;
+            recordFailure(request, actor, form, error);
+        } catch (IllegalArgumentException e) {
+            error = e.getMessage();
+            status = 400;
+            recordFailure(request, actor, form, error);
+        } catch (SQLException e) {
+            recordFailure(request, actor, form, e.getMessage());
+            log("Cannot save operations", e);
+            error = "Không lưu được dữ liệu. Vui lòng kiểm tra CSDL và thử lại.";
+            status = 503;
+        }
+        // Hiển thị lại trang với lỗi và dữ liệu người dùng vừa nhập
+        request.setAttribute("error", error);
+        request.setAttribute("form", form);
+        response.setStatus(status);
+        doGet(request, response);
+    }
+
+    private void recordFailure(HttpServletRequest request, User actor, Map<String, String> form, String reason) {
+        auditLogService.recordFailure(request, actor, actor != null ? actor.getUsername() : null, "OPERATIONS",
+                form.getOrDefault("action", "OPS_SAVE").toUpperCase(), isStaffPage(request) ? "STAFF" : "SETTINGS",
+                form.get("id"), null, reason);
     }
 }
