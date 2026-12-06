@@ -27,21 +27,16 @@ public class VehicleDAO extends DBContext {
      */
     public Vehicle findById(int vehicleId) {
         String sql = SELECT_BASE + "WHERE v.vehicle_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, vehicleId);
-            rs = stmt.executeQuery();
-            if (rs.next()) {
-                return mapResultSetToVehicle(rs);
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return mapResultSetToVehicle(rs);
+                }
             }
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi tim theo vehicleId (" + vehicleId + "): " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return null;
     }
@@ -52,21 +47,16 @@ public class VehicleDAO extends DBContext {
     public List<Vehicle> findByCustomerId(int customerId) {
         List<Vehicle> list = new ArrayList<>();
         String sql = SELECT_BASE + "WHERE v.customer_id = ? ORDER BY v.vehicle_id DESC";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, customerId);
-            rs = stmt.executeQuery();
-            while (rs.next()) {
-                list.add(mapResultSetToVehicle(rs));
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToVehicle(rs));
+                }
             }
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi lay xe theo customerId (" + customerId + "): " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return list;
     }
@@ -77,20 +67,15 @@ public class VehicleDAO extends DBContext {
     public List<Vehicle> findAll() {
         List<Vehicle> list = new ArrayList<>();
         String sql = SELECT_BASE + "ORDER BY v.vehicle_id DESC";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
-            rs = stmt.executeQuery();
-            while (rs.next()) {
-                list.add(mapResultSetToVehicle(rs));
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToVehicle(rs));
+                }
             }
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi lay tat ca xe: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return list;
     }
@@ -107,26 +92,21 @@ public class VehicleDAO extends DBContext {
                    + "WHERE v.license_plate LIKE ? OR v.brand LIKE ? OR v.model LIKE ? "
                    + "   OR c.full_name LIKE ? OR c.phone LIKE ? "
                    + "ORDER BY v.vehicle_id DESC";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             String term = "%" + keyword.trim() + "%";
             stmt.setString(1, term);
             stmt.setString(2, term);
             stmt.setString(3, term);
             stmt.setString(4, term);
             stmt.setString(5, term);
-            rs = stmt.executeQuery();
-            while (rs.next()) {
-                list.add(mapResultSetToVehicle(rs));
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapResultSetToVehicle(rs));
+                }
             }
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi tim kiem xe: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return list;
     }
@@ -139,12 +119,8 @@ public class VehicleDAO extends DBContext {
         if (vehicle == null) return -1;
         String sql = "INSERT INTO vehicles (customer_id, license_plate, brand, model, year, color, vehicle_type) "
                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setInt(1, vehicle.getCustomerId());
             stmt.setString(2, vehicle.getLicensePlate() != null ? vehicle.getLicensePlate().trim().toUpperCase() : "");
             stmt.setString(3, vehicle.getBrand());
@@ -161,17 +137,16 @@ public class VehicleDAO extends DBContext {
 
             int rows = stmt.executeUpdate();
             if (rows > 0) {
-                rs = stmt.getGeneratedKeys();
-                if (rs.next()) {
-                    int genId = rs.getInt(1);
-                    vehicle.setVehicleId(genId);
-                    return genId;
+                try (ResultSet rs = stmt.getGeneratedKeys()) {
+                    if (rs.next()) {
+                        int genId = rs.getInt(1);
+                        vehicle.setVehicleId(genId);
+                        return genId;
+                    }
                 }
             }
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi them xe: " + e.getMessage());
-        } finally {
-            close(conn, stmt, rs);
         }
         return -1;
     }
@@ -183,11 +158,8 @@ public class VehicleDAO extends DBContext {
         if (vehicle == null || vehicle.getVehicleId() <= 0) return false;
         String sql = "UPDATE vehicles SET customer_id = ?, license_plate = ?, brand = ?, model = ?, year = ?, color = ?, vehicle_type = ? "
                    + "WHERE vehicle_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, vehicle.getCustomerId());
             stmt.setString(2, vehicle.getLicensePlate() != null ? vehicle.getLicensePlate().trim().toUpperCase() : "");
             stmt.setString(3, vehicle.getBrand());
@@ -206,8 +178,6 @@ public class VehicleDAO extends DBContext {
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi cap nhat xe: " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, null);
         }
     }
 
@@ -216,18 +186,13 @@ public class VehicleDAO extends DBContext {
      */
     public boolean delete(int vehicleId) {
         String sql = "DELETE FROM vehicles WHERE vehicle_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, vehicleId);
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi xoa xe (" + vehicleId + "): " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, null);
         }
     }
 
@@ -237,21 +202,16 @@ public class VehicleDAO extends DBContext {
      */
     public boolean isOwner(int vehicleId, int customerId) {
         String sql = "SELECT 1 FROM vehicles WHERE vehicle_id = ? AND customer_id = ?";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, vehicleId);
             stmt.setInt(2, customerId);
-            rs = stmt.executeQuery();
-            return rs.next();
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi kiem tra quyen so huu xe: " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, rs);
         }
     }
 
@@ -263,23 +223,18 @@ public class VehicleDAO extends DBContext {
         String sql = "SELECT 1 FROM vehicles "
                    + "WHERE UPPER(REPLACE(license_plate, ' ', '')) = UPPER(REPLACE(?, ' ', '')) "
                    + (excludeVehicleId != null ? " AND vehicle_id <> ?" : "");
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, licensePlate.trim());
             if (excludeVehicleId != null) {
                 stmt.setInt(2, excludeVehicleId);
             }
-            rs = stmt.executeQuery();
-            return rs.next();
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi existsByLicensePlate: " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, rs);
         }
     }
 

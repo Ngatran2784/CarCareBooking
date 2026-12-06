@@ -32,31 +32,31 @@ public class PasswordResetDAO extends DBContext {
         RANDOM.nextBytes(bytes);
         String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
 
-        Connection conn = null;
-        try {
-            conn = getConnection();
+        try (Connection conn = getConnection()) {
             conn.setAutoCommit(false);
-            try (PreparedStatement inv = conn.prepareStatement(
-                    "UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL")) {
-                inv.setInt(1, userId);
-                inv.executeUpdate();
+            try {
+                try (PreparedStatement inv = conn.prepareStatement(
+                        "UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL")) {
+                    inv.setInt(1, userId);
+                    inv.executeUpdate();
+                }
+                try (PreparedStatement ins = conn.prepareStatement(
+                        "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) "
+                      + "VALUES (?, ?, DATEADD(minute, ?, CURRENT_TIMESTAMP))")) {
+                    ins.setInt(1, userId);
+                    ins.setString(2, hash(rawToken));
+                    ins.setInt(3, TOKEN_TTL_MINUTES);
+                    ins.executeUpdate();
+                }
+                conn.commit();
+                return rawToken;
+            } catch (SQLException e) {
+                rollback(conn);
+                throw e;
             }
-            try (PreparedStatement ins = conn.prepareStatement(
-                    "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) "
-                  + "VALUES (?, ?, DATEADD(minute, ?, CURRENT_TIMESTAMP))")) {
-                ins.setInt(1, userId);
-                ins.setString(2, hash(rawToken));
-                ins.setInt(3, TOKEN_TTL_MINUTES);
-                ins.executeUpdate();
-            }
-            conn.commit();
-            return rawToken;
         } catch (SQLException e) {
-            rollback(conn);
             System.err.println("[PasswordResetDAO] Loi tao token: " + e.getMessage());
             return null;
-        } finally {
-            close(conn);
         }
     }
 
@@ -67,20 +67,15 @@ public class PasswordResetDAO extends DBContext {
         }
         String sql = "SELECT 1 FROM password_reset_tokens "
                    + "WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP";
-        Connection conn = null;
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            conn = getConnection();
-            stmt = conn.prepareStatement(sql);
+        try (Connection conn = getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setString(1, hash(rawToken));
-            rs = stmt.executeQuery();
-            return rs.next();
+            try (ResultSet rs = stmt.executeQuery()) {
+                return rs.next();
+            }
         } catch (SQLException e) {
             System.err.println("[PasswordResetDAO] Loi kiem tra token: " + e.getMessage());
             return false;
-        } finally {
-            close(conn, stmt, rs);
         }
     }
 
@@ -93,46 +88,45 @@ public class PasswordResetDAO extends DBContext {
         if (rawToken == null || rawToken.isBlank() || newRawPassword == null || newRawPassword.isEmpty()) {
             return false;
         }
-        Connection conn = null;
-        try {
-            conn = getConnection();
+        try (Connection conn = getConnection()) {
             conn.setAutoCommit(false);
-
-            int userId = -1;
-            // Khóa dòng token để chống dùng lại đồng thời
-            try (PreparedStatement sel = conn.prepareStatement(
-                    "SELECT user_id FROM password_reset_tokens WITH (UPDLOCK, HOLDLOCK) "
-                  + "WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP")) {
-                sel.setString(1, hash(rawToken));
-                try (ResultSet rs = sel.executeQuery()) {
-                    if (rs.next()) userId = rs.getInt("user_id");
+            try {
+                int userId = -1;
+                // Khóa dòng token để chống dùng lại đồng thời
+                try (PreparedStatement sel = conn.prepareStatement(
+                        "SELECT user_id FROM password_reset_tokens WITH (UPDLOCK, HOLDLOCK) "
+                      + "WHERE token_hash = ? AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP")) {
+                    sel.setString(1, hash(rawToken));
+                    try (ResultSet rs = sel.executeQuery()) {
+                        if (rs.next()) userId = rs.getInt("user_id");
+                    }
                 }
-            }
-            if (userId < 0) {
-                conn.rollback();
-                return false;
-            }
+                if (userId < 0) {
+                    conn.rollback();
+                    return false;
+                }
 
-            try (PreparedStatement upd = conn.prepareStatement(
-                    "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?")) {
-                upd.setString(1, BCrypt.hashpw(newRawPassword, BCrypt.gensalt(10)));
-                upd.setInt(2, userId);
-                upd.executeUpdate();
+                try (PreparedStatement upd = conn.prepareStatement(
+                        "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?")) {
+                    upd.setString(1, BCrypt.hashpw(newRawPassword, BCrypt.gensalt(10)));
+                    upd.setInt(2, userId);
+                    upd.executeUpdate();
+                }
+                // Đánh dấu đã dùng token này và vô hiệu hóa mọi token còn lại của người dùng
+                try (PreparedStatement inv = conn.prepareStatement(
+                        "UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL")) {
+                    inv.setInt(1, userId);
+                    inv.executeUpdate();
+                }
+                conn.commit();
+                return true;
+            } catch (SQLException e) {
+                rollback(conn);
+                throw e;
             }
-            // Đánh dấu đã dùng token này và vô hiệu hóa mọi token còn lại của người dùng
-            try (PreparedStatement inv = conn.prepareStatement(
-                    "UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL")) {
-                inv.setInt(1, userId);
-                inv.executeUpdate();
-            }
-            conn.commit();
-            return true;
         } catch (SQLException e) {
-            rollback(conn);
             System.err.println("[PasswordResetDAO] Loi dat lai mat khau: " + e.getMessage());
             return false;
-        } finally {
-            close(conn);
         }
     }
 

@@ -4,13 +4,11 @@ import com.carcare.util.FormatUtil;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,23 +29,16 @@ public class JobDAO extends DBContext {
 
     /** Chạy câu SELECT, trả về danh sách dòng dạng Map (tên cột -> giá trị). Cột ngày giờ có thêm khóa "_display". */
     public static List<Map<String, Object>> rows(Connection c, String sql, Object... args) throws SQLException {
-        List<Map<String, Object>> result = new ArrayList<>();
-        try (PreparedStatement ps = prepare(c, sql, args); ResultSet rs = ps.executeQuery()) {
-            ResultSetMetaData meta = rs.getMetaData();
-            int columnCount = meta.getColumnCount();
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                for (int i = 1; i <= columnCount; i++) {
-                    String label = meta.getColumnLabel(i);
-                    Object value = rs.getObject(i);
-                    row.put(label, value);
-                    if (value instanceof LocalDateTime dateTime) {
-                        row.put(label + "_display", FormatUtil.formatDateTime(dateTime));
-                    } else if (value instanceof Timestamp timestamp) {
-                        row.put(label + "_display", FormatUtil.formatDateTime(timestamp.toLocalDateTime()));
-                    }
+        List<Map<String, Object>> result = queryForList(c, sql, args);
+        for (Map<String, Object> row : result) {
+            // Duyệt trên bản sao danh sách cột vì vòng lặp thêm khóa mới vào chính Map đó
+            for (String label : new ArrayList<>(row.keySet())) {
+                Object value = row.get(label);
+                if (value instanceof LocalDateTime dateTime) {
+                    row.put(label + "_display", FormatUtil.formatDateTime(dateTime));
+                } else if (value instanceof Timestamp timestamp) {
+                    row.put(label + "_display", FormatUtil.formatDateTime(timestamp.toLocalDateTime()));
                 }
-                result.add(row);
             }
         }
         return result;

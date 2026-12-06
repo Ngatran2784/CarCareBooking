@@ -398,149 +398,148 @@ public class InvoiceDAO extends DBContext {
      * Trả về null nếu thành công, hoặc thông báo lỗi nghiệp vụ nếu không đủ điều kiện.
      */
     public String completeHandoverTransaction(int invoiceId, int actorUserId, String handoverNote) {
-        Connection conn = null;
-        try {
-            conn = beginTransaction();
+        try (Connection conn = beginTransaction()) {
+            try {
+                String lockSql =
+                        "SELECT i.invoice_id, i.booking_id, i.status AS invoice_status, " +
+                        "       b.status AS booking_status, jc.job_id, jc.status AS job_status " +
+                        "FROM invoices i WITH (UPDLOCK, HOLDLOCK) " +
+                        "JOIN bookings b WITH (UPDLOCK, HOLDLOCK) ON b.booking_id = i.booking_id " +
+                        "LEFT JOIN job_cards jc ON jc.booking_id = b.booking_id " +
+                        "WHERE i.invoice_id = ?";
 
-            String lockSql =
-                    "SELECT i.invoice_id, i.booking_id, i.status AS invoice_status, " +
-                    "       b.status AS booking_status, jc.job_id, jc.status AS job_status " +
-                    "FROM invoices i WITH (UPDLOCK, HOLDLOCK) " +
-                    "JOIN bookings b WITH (UPDLOCK, HOLDLOCK) ON b.booking_id = i.booking_id " +
-                    "LEFT JOIN job_cards jc ON jc.booking_id = b.booking_id " +
-                    "WHERE i.invoice_id = ?";
+                int bookingId;
+                String invoiceStatusStr;
+                String bookingStatusStr;
+                int jobId;
+                String jobStatusStr;
 
-            int bookingId;
-            String invoiceStatusStr;
-            String bookingStatusStr;
-            int jobId;
-            String jobStatusStr;
-
-            try (PreparedStatement stmt = conn.prepareStatement(lockSql)) {
-                stmt.setInt(1, invoiceId);
-                try (ResultSet rs = stmt.executeQuery()) {
-                    if (!rs.next()) {
-                        rollback(conn);
-                        return "Không tìm thấy hóa đơn cần bàn giao xe.";
+                try (PreparedStatement stmt = conn.prepareStatement(lockSql)) {
+                    stmt.setInt(1, invoiceId);
+                    try (ResultSet rs = stmt.executeQuery()) {
+                        if (!rs.next()) {
+                            rollback(conn);
+                            return "Không tìm thấy hóa đơn cần bàn giao xe.";
+                        }
+                        bookingId = rs.getInt("booking_id");
+                        invoiceStatusStr = rs.getString("invoice_status");
+                        bookingStatusStr = rs.getString("booking_status");
+                        jobId = rs.getObject("job_id") != null ? rs.getInt("job_id") : 0;
+                        jobStatusStr = rs.getString("job_status");
                     }
-                    bookingId = rs.getInt("booking_id");
-                    invoiceStatusStr = rs.getString("invoice_status");
-                    bookingStatusStr = rs.getString("booking_status");
-                    jobId = rs.getObject("job_id") != null ? rs.getInt("job_id") : 0;
-                    jobStatusStr = rs.getString("job_status");
                 }
-            }
 
-            if ("COMPLETED".equalsIgnoreCase(bookingStatusStr)) {
-                rollback(conn);
-                return "Lịch hẹn này đã được xác nhận bàn giao và hoàn tất trước đó.";
-            }
-            if ("CANCELLED".equalsIgnoreCase(bookingStatusStr)) {
-                rollback(conn);
-                return "Không thể bàn giao xe cho lịch hẹn đã bị hủy.";
-            }
-
-            InvoiceStatus invoiceStatus = parseInvoiceStatus(invoiceStatusStr);
-            JobCardStatus jobStatus = parseJobCardStatus(jobStatusStr);
-
-            if (!BusinessRuleValidator.canCompleteBooking(jobStatus, invoiceStatus)) {
-                rollback(conn);
-                if (invoiceStatus != InvoiceStatus.PAID) {
-                    return "Không thể bàn giao xe: Hóa đơn chưa được thanh toán đủ 100%.";
+                if ("COMPLETED".equalsIgnoreCase(bookingStatusStr)) {
+                    rollback(conn);
+                    return "Lịch hẹn này đã được xác nhận bàn giao và hoàn tất trước đó.";
                 }
-                return "Không thể bàn giao xe: Thẻ công việc chưa đạt kiểm định chất lượng (QC_PASSED/DONE).";
-            }
+                if ("CANCELLED".equalsIgnoreCase(bookingStatusStr)) {
+                    rollback(conn);
+                    return "Không thể bàn giao xe cho lịch hẹn đã bị hủy.";
+                }
 
-            // 1. Cập nhật bookings -> COMPLETED
-            try (PreparedStatement stmt = conn.prepareStatement(
-                    "UPDATE bookings SET status = 'COMPLETED' WHERE booking_id = ?")) {
-                stmt.setInt(1, bookingId);
-                stmt.executeUpdate();
-            }
+                InvoiceStatus invoiceStatus = parseInvoiceStatus(invoiceStatusStr);
+                JobCardStatus jobStatus = parseJobCardStatus(jobStatusStr);
 
-            // 2. Cập nhật job_cards -> DONE
-            if (jobId > 0) {
+                if (!BusinessRuleValidator.canCompleteBooking(jobStatus, invoiceStatus)) {
+                    rollback(conn);
+                    if (invoiceStatus != InvoiceStatus.PAID) {
+                        return "Không thể bàn giao xe: Hóa đơn chưa được thanh toán đủ 100%.";
+                    }
+                    return "Không thể bàn giao xe: Thẻ công việc chưa đạt kiểm định chất lượng (QC_PASSED/DONE).";
+                }
+
+                // 1. Cập nhật bookings -> COMPLETED
                 try (PreparedStatement stmt = conn.prepareStatement(
-                        "UPDATE job_cards SET status = 'DONE', completed_time = COALESCE(completed_time, CURRENT_TIMESTAMP) WHERE job_id = ?")) {
-                    stmt.setInt(1, jobId);
+                        "UPDATE bookings SET status = 'COMPLETED' WHERE booking_id = ?")) {
+                    stmt.setInt(1, bookingId);
                     stmt.executeUpdate();
                 }
-            }
 
-            // 3. Cập nhật tất cả assignments liên quan -> COMPLETED (nếu đã thực hiện) hoặc REASSIGNED (nếu chưa từng thực hiện) và giải phóng khoang
-            try (PreparedStatement stmt = conn.prepareStatement(
-                    "UPDATE a SET status = CASE " +
-                    "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
-                    "        SELECT 1 FROM job_card_services jcs " +
-                    "        JOIN services sv ON sv.service_id = jcs.service_id " +
-                    "        WHERE jcs.job_id = ? AND jcs.status = 'COMPLETED' " +
-                    "        AND UPPER(COALESCE(sv.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
-                    "    ) THEN 'COMPLETED' ELSE 'REASSIGNED' END, " +
-                    "actual_end_time = CASE " +
-                    "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
-                    "        SELECT 1 FROM job_card_services jcs2 " +
-                    "        JOIN services sv2 ON sv2.service_id = jcs2.service_id " +
-                    "        WHERE jcs2.job_id = ? AND jcs2.status = 'COMPLETED' " +
-                    "        AND UPPER(COALESCE(sv2.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
-                    "    ) THEN COALESCE(a.actual_end_time, CURRENT_TIMESTAMP) ELSE a.actual_end_time END " +
-                    "FROM assignments a JOIN service_bays sb ON sb.bay_id = a.bay_id " +
-                    "WHERE a.booking_id = ? AND a.status IN ('ASSIGNED', 'IN_PROGRESS')")) {
-                stmt.setInt(1, jobId);
-                stmt.setInt(2, jobId);
-                stmt.setInt(3, bookingId);
-                stmt.executeUpdate();
-            }
-            try (PreparedStatement stmt = conn.prepareStatement(
-                    "UPDATE service_bays SET status = 'AVAILABLE' " +
-                    "WHERE service_bays.status = 'OCCUPIED' " +
-                    "AND service_bays.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) " +
-                    "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = service_bays.bay_id AND a2.status = 'IN_PROGRESS')")) {
-                stmt.setInt(1, bookingId);
-                stmt.executeUpdate();
-            }
-
-            // 4. Ghi nhật ký lịch sử trạng thái booking_history
-            String comment = (handoverNote != null && !handoverNote.isBlank())
-                    ? "Xác nhận bàn giao xe: " + handoverNote.trim()
-                    : "Xác nhận bàn giao xe và hoàn tất lịch hẹn sau khi thanh toán đủ hóa đơn.";
-            try (PreparedStatement stmt = conn.prepareStatement(
-                    "INSERT INTO booking_history (booking_id, previous_status, new_status, changed_by, comment) VALUES (?, ?, 'COMPLETED', ?, ?)")) {
-                stmt.setInt(1, bookingId);
-                stmt.setString(2, bookingStatusStr);
-                if (actorUserId > 0) {
-                    stmt.setInt(3, actorUserId);
-                } else {
-                    stmt.setNull(3, java.sql.Types.INTEGER);
+                // 2. Cập nhật job_cards -> DONE
+                if (jobId > 0) {
+                    try (PreparedStatement stmt = conn.prepareStatement(
+                            "UPDATE job_cards SET status = 'DONE', completed_time = COALESCE(completed_time, CURRENT_TIMESTAMP) WHERE job_id = ?")) {
+                        stmt.setInt(1, jobId);
+                        stmt.executeUpdate();
+                    }
                 }
-                stmt.setString(4, comment);
-                stmt.executeUpdate();
-            }
 
-            commit(conn);
-            return null;
+                // 3. Cập nhật tất cả assignments liên quan -> COMPLETED (nếu đã thực hiện) hoặc REASSIGNED (nếu chưa từng thực hiện) và giải phóng khoang
+                try (PreparedStatement stmt = conn.prepareStatement(
+                        "UPDATE a SET status = CASE " +
+                        "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
+                        "        SELECT 1 FROM job_card_services jcs " +
+                        "        JOIN services sv ON sv.service_id = jcs.service_id " +
+                        "        WHERE jcs.job_id = ? AND jcs.status = 'COMPLETED' " +
+                        "        AND UPPER(COALESCE(sv.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
+                        "    ) THEN 'COMPLETED' ELSE 'REASSIGNED' END, " +
+                        "actual_end_time = CASE " +
+                        "    WHEN a.status = 'IN_PROGRESS' OR EXISTS (" +
+                        "        SELECT 1 FROM job_card_services jcs2 " +
+                        "        JOIN services sv2 ON sv2.service_id = jcs2.service_id " +
+                        "        WHERE jcs2.job_id = ? AND jcs2.status = 'COMPLETED' " +
+                        "        AND UPPER(COALESCE(sv2.bay_type, 'WASHING')) = UPPER(sb.bay_type)" +
+                        "    ) THEN COALESCE(a.actual_end_time, CURRENT_TIMESTAMP) ELSE a.actual_end_time END " +
+                        "FROM assignments a JOIN service_bays sb ON sb.bay_id = a.bay_id " +
+                        "WHERE a.booking_id = ? AND a.status IN ('ASSIGNED', 'IN_PROGRESS')")) {
+                    stmt.setInt(1, jobId);
+                    stmt.setInt(2, jobId);
+                    stmt.setInt(3, bookingId);
+                    stmt.executeUpdate();
+                }
+                try (PreparedStatement stmt = conn.prepareStatement(
+                        "UPDATE service_bays SET status = 'AVAILABLE' " +
+                        "WHERE service_bays.status = 'OCCUPIED' " +
+                        "AND service_bays.bay_id IN (SELECT DISTINCT bay_id FROM assignments WHERE booking_id = ? AND bay_id IS NOT NULL) " +
+                        "AND NOT EXISTS (SELECT 1 FROM assignments a2 WHERE a2.bay_id = service_bays.bay_id AND a2.status = 'IN_PROGRESS')")) {
+                    stmt.setInt(1, bookingId);
+                    stmt.executeUpdate();
+                }
+
+                // 4. Ghi nhật ký lịch sử trạng thái booking_history
+                String comment = (handoverNote != null && !handoverNote.isBlank())
+                        ? "Xác nhận bàn giao xe: " + handoverNote.trim()
+                        : "Xác nhận bàn giao xe và hoàn tất lịch hẹn sau khi thanh toán đủ hóa đơn.";
+                try (PreparedStatement stmt = conn.prepareStatement(
+                        "INSERT INTO booking_history (booking_id, previous_status, new_status, changed_by, comment) VALUES (?, ?, 'COMPLETED', ?, ?)")) {
+                    stmt.setInt(1, bookingId);
+                    stmt.setString(2, bookingStatusStr);
+                    if (actorUserId > 0) {
+                        stmt.setInt(3, actorUserId);
+                    } else {
+                        stmt.setNull(3, java.sql.Types.INTEGER);
+                    }
+                    stmt.setString(4, comment);
+                    stmt.executeUpdate();
+                }
+
+                commit(conn);
+                return null;
+            } catch (SQLException e) {
+                rollback(conn);
+                throw e;
+            }
         } catch (SQLException e) {
-            rollback(conn);
             System.err.println("[InvoiceDAO] Loi completeHandoverTransaction: " + e.getMessage());
             return "Không thể xác nhận bàn giao xe do lỗi hệ thống. Vui lòng thử lại sau.";
-        } finally {
-            close(conn);
         }
     }
 
     public boolean insert(Invoice item) {
         if (item == null) return false;
-        Connection conn = null;
-        try {
-            conn = beginTransaction();
-            int id = insertWithItems(conn, item, item.getItems());
-            commit(conn);
-            return id > 0;
+        try (Connection conn = beginTransaction()) {
+            try {
+                int id = insertWithItems(conn, item, item.getItems());
+                commit(conn);
+                return id > 0;
+            } catch (SQLException e) {
+                rollback(conn);
+                throw e;
+            }
         } catch (SQLException e) {
-            rollback(conn);
             System.err.println("[InvoiceDAO] Loi insert: " + e.getMessage());
             return false;
-        } finally {
-            close(conn);
         }
     }
 

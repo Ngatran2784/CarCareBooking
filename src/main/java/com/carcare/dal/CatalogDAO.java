@@ -12,23 +12,17 @@ import java.util.*;
 /** Persistent catalogue CRUD. Prices and audit entries commit together. */
 public class CatalogDAO extends DBContext {
     private final AuditLogService auditLogService = new AuditLogService();
+    /** Như queryForList, nhưng đổi LocalDateTime thành Timestamp để JSP định dạng bằng fmt:formatDate. */
     private List<Map<String,Object>> query(Connection c, String sql, Object... args) throws SQLException {
-        try (PreparedStatement p = c.prepareStatement(sql)) {
-            for (int i = 0; i < args.length; i++) p.setObject(i + 1, args[i]);
-            try (ResultSet r = p.executeQuery()) {
-                List<Map<String,Object>> result = new ArrayList<>();
-                while (r.next()) {
-                    Map<String,Object> row = new LinkedHashMap<>();
-                    for (int i = 1; i <= r.getMetaData().getColumnCount(); i++) {
-                        Object value = r.getObject(i);
-                        if (value instanceof LocalDateTime dateTime) value = Timestamp.valueOf(dateTime);
-                        row.put(r.getMetaData().getColumnLabel(i), value);
-                    }
-                    result.add(row);
+        List<Map<String,Object>> result = queryForList(c, sql, args);
+        for (Map<String,Object> row : result) {
+            for (Map.Entry<String,Object> column : row.entrySet()) {
+                if (column.getValue() instanceof LocalDateTime dateTime) {
+                    column.setValue(Timestamp.valueOf(dateTime));
                 }
-                return result;
             }
         }
+        return result;
     }
     private void execute(Connection c, String sql, Object... args) throws SQLException {
         try (PreparedStatement p = c.prepareStatement(sql)) {
