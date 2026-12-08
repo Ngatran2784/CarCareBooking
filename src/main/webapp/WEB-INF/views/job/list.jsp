@@ -1,7 +1,7 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
-<c:set var="pageTitle" value="Tiếp nhận và công việc - CarCareBooking" />
+<c:set var="pageTitle" value="${routePath == '/quality-checks' ? 'Kiểm định chất lượng - CarCareBooking' : 'Tiếp nhận và công việc - CarCareBooking'}" />
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 <main id="main-content" class="content-wrapper"><div class="container-fluid py-3">
@@ -27,19 +27,26 @@
     <a class="nav-link ${routePath == '/jobs' ? 'active' : ''}" href="${ctx}/jobs">Thẻ công việc</a><a class="nav-link ${routePath == '/inspections' ? 'active' : ''}" href="${ctx}/inspections">Kiểm tra &amp; Ảnh</a><a class="nav-link ${routePath == '/additional-services' ? 'active' : ''}" href="${ctx}/additional-services">Dịch vụ phát sinh</a><a class="nav-link ${routePath == '/quality-checks' ? 'active' : ''}" href="${ctx}/quality-checks">Kiểm định QC</a>
 </nav>
 <form method="get" action="${ctx}${not empty routePath ? routePath : '/jobs'}" class="d-flex gap-2 align-items-center">
+    <input name="q" class="form-control form-control-sm" maxlength="80" aria-label="Tìm phiếu" placeholder="JOB-…, mã lịch, biển số, khách hàng" value="<c:out value='${listQuery}'/>">
     <select name="status" class="form-select form-select-sm" style="width:auto;" aria-label="Lọc trạng thái">
-    <option value="ALL">Tất cả trạng thái</option>
+    <option value="ALL" ${statusFilter == 'ALL' ? 'selected' : ''}>Tất cả trạng thái</option>
+    <c:if test="${routePath != '/quality-checks'}">
     <option value="CREATED" ${statusFilter == 'CREATED' ? 'selected' : ''}>Chờ bắt đầu</option>
+    <option value="INSPECTING" ${statusFilter == 'INSPECTING' ? 'selected' : ''}>Đang kiểm tra</option>
     <option value="IN_SERVICE" ${statusFilter == 'IN_SERVICE' ? 'selected' : ''}>Đang thi công</option>
+    </c:if>
     <option value="QC_PENDING" ${statusFilter == 'QC_PENDING' ? 'selected' : ''}>Chờ kiểm định</option>
     <option value="QC_PASSED" ${statusFilter == 'QC_PASSED' ? 'selected' : ''}>Đã đạt QC</option>
     <option value="DONE" ${statusFilter == 'DONE' ? 'selected' : ''}>Đã hoàn tất</option>
+    <option value="PASSED" ${statusFilter == 'PASSED' ? 'selected' : ''}>Kết quả QC: Đạt</option>
+    <option value="REWORK_REQUIRED" ${statusFilter == 'REWORK_REQUIRED' ? 'selected' : ''}>Kết quả QC: Cần làm lại</option>
+    <option value="FAILED" ${statusFilter == 'FAILED' ? 'selected' : ''}>Kết quả QC: Không đạt</option>
     </select><button class="btn btn-outline-primary btn-sm text-nowrap">Lọc</button>
 </form>
 </div>
 <div class="card shadow-sm">
     <div class="table-responsive">
-        <table id="jobsTable" class="table table-hover align-middle mb-0" data-paginate="10">
+        <table id="jobsTable" class="table table-hover align-middle mb-0">
             <thead>
                 <tr>
                     <th>Thẻ / Lịch hẹn</th>
@@ -70,11 +77,20 @@
         <span class="badge bg-primary"><c:out value="${stateLabels[j.status]}"/></span>
     </td>
     <td>
-        <a href="${ctx}/jobs?jobId=${j.job_id}<c:if test="${routePath == '/inspections'}">#inspectionsSection</c:if><c:if test="${routePath == '/additional-services'}">#additionalSection</c:if><c:if test="${routePath == '/quality-checks'}">#qcSection</c:if>" class="btn btn-outline-primary btn-sm">Chi tiết</a>
+        <c:url var="detailUrl" value="${routePath}"><c:param name="jobId" value="${j.job_id}"/><c:param name="status" value="${statusFilter}"/><c:param name="q" value="${listQuery}"/><c:param name="page" value="${listPage}"/></c:url>
+        <a href="<c:out value='${detailUrl}'/><c:if test="${routePath == '/inspections'}">#inspectionsSection</c:if><c:if test="${routePath == '/additional-services'}">#additionalSection</c:if><c:if test="${routePath == '/quality-checks'}">#qcSection</c:if>" class="btn btn-outline-primary btn-sm">Chi tiết</a>
     </td>
 </tr>
 </c:forEach>
 <c:if test="${empty jobs}"><tr><td colspan="6" class="text-center py-5 text-muted">Chưa có công việc phù hợp.</td></tr></c:if>
-</tbody></table></div></div><script src="${ctx}/assets/js/work-orders.js" defer></script>
+</tbody></table></div></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+    <span class="small text-muted" id="jobPageSummary">${totalJobs} phiếu · Trang ${listPage}/${pageCount}</span>
+    <nav aria-label="Phân trang công việc"><ul class="pagination pagination-sm mb-0">
+    <c:if test="${listPage > 1}"><c:url var="previousUrl" value="${routePath}"><c:param name="status" value="${statusFilter}"/><c:param name="q" value="${listQuery}"/><c:param name="page" value="${listPage - 1}"/></c:url><li class="page-item"><a class="page-link" rel="prev" href="<c:out value='${previousUrl}'/>">Trang trước</a></li></c:if>
+    <c:if test="${listPage < pageCount}"><c:url var="nextUrl" value="${routePath}"><c:param name="status" value="${statusFilter}"/><c:param name="q" value="${listQuery}"/><c:param name="page" value="${listPage + 1}"/></c:url><li class="page-item"><a class="page-link" rel="next" href="<c:out value='${nextUrl}'/>">Trang sau</a></li></c:if>
+    </ul></nav>
+</div>
+<script src="${ctx}/assets/js/work-orders.js" defer></script>
 </div></main>
 <%@ include file="../layout/footer.jspf" %>

@@ -185,15 +185,19 @@ public class InvoiceServlet extends HttpServlet {
         JobCardStatus jobStatus = parseJobCardStatus(invoice.getJobStatus());
         BookingStatus bkStatus = parseBookingStatus(invoice.getBookingStatus());
 
+        request.setAttribute("paymentRequestId", java.util.UUID.randomUUID().toString());
         boolean canRecordPayment = frontDesk
+                && bkStatus == BookingStatus.IN_PROGRESS && jobStatus == JobCardStatus.QC_PASSED
+                && "PASSED".equals(invoice.getQcStatus())
                 && invStatus != InvoiceStatus.PAID
                 && invStatus != InvoiceStatus.CANCELLED
                 && invoice.getRemainingBalance().compareTo(BigDecimal.ZERO) > 0;
 
         boolean canHandover = frontDesk
-                && bkStatus != BookingStatus.COMPLETED
-                && bkStatus != BookingStatus.CANCELLED
-                && BusinessRuleValidator.canCompleteBooking(jobStatus, invStatus);
+                && bkStatus == BookingStatus.IN_PROGRESS
+                && BusinessRuleValidator.canCompleteBooking(jobStatus, invStatus)
+                && "PASSED".equals(invoice.getQcStatus())
+                && invoice.getPaidAmount().compareTo(invoice.getTotalAmount()) == 0;
 
         boolean canCustomerReview = !frontDesk
                 && invoice.getCustomerUserId() == currentUser.getUserId()
@@ -215,7 +219,7 @@ public class InvoiceServlet extends HttpServlet {
         int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
         BigDecimal vatRate = parseVatRate(request.getParameter("vatRate"));
 
-        InvoiceService.ServiceResult result = invoiceService.createInvoiceForBooking(bookingId, vatRate);
+        InvoiceService.ServiceResult result = invoiceService.createInvoiceForBooking(bookingId, vatRate, SecurityUtil.getCurrentUser(request).getUserId());
         if (result.isSuccess() && result.getInvoice() != null) {
             Invoice created = result.getInvoice();
             auditLogService.recordSuccess(request, currentUser, "BILLING", "INVOICE_CREATE", "INVOICE",

@@ -50,6 +50,8 @@ public class AuthServlet extends HttpServlet {
         String path = request.getServletPath();
         String action = request.getParameter("action");
 
+        CsrfUtil.getToken(request.getSession(true));
+
         // 1. Không cho phép đăng xuất qua GET (chống CSRF logout)
         if ("/logout".equals(path) || "logout".equalsIgnoreCase(action)) {
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Vui lòng đăng xuất qua POST với CSRF token hợp lệ.");
@@ -97,6 +99,11 @@ public class AuthServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+
+        if (!CsrfUtil.validateToken(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Mã bảo mật CSRF không hợp lệ.");
+            return;
+        }
 
         String path = request.getServletPath();
         String action = request.getParameter("action");

@@ -90,6 +90,14 @@ public class CatalogDAO extends DBContext {
             auditLogService.recordSuccess(c, req, actor, "SERVICE", "SERVICE_CREATE", "SERVICE", createdId, name, null, newMap);
         } else {
             Map<String,Object> old = require(c, "SELECT * FROM services WITH (UPDLOCK, HOLDLOCK) WHERE service_id=?", id);
+            boolean changesExecution = !bayType.equalsIgnoreCase(String.valueOf(old.get("bay_type")))
+                    || minutes != ((Number) old.get("estimated_duration_minutes")).intValue() || "INACTIVE".equals(status);
+            if (changesExecution && !query(c, "SELECT b.booking_id FROM bookings b JOIN booking_services bs ON bs.booking_id=b.booking_id "
+                    + "WHERE bs.service_id=? AND b.status NOT IN ('COMPLETED','CANCELLED') "
+                    + "UNION ALL SELECT j.booking_id FROM additional_service_requests ar JOIN job_cards j ON j.job_id=ar.job_id "
+                    + "WHERE ar.service_id=? AND ar.customer_approved<>'REJECTED' AND j.status<>'DONE'",id,id).isEmpty()) {
+                throw new IllegalArgumentException("Dịch vụ đang có lịch hoặc phát sinh chưa hoàn tất; không thể đổi loại khoang, thời lượng hoặc ngừng cung cấp.");
+            }
             execute(c, "UPDATE services SET service_name=?,description=?,base_price=?,estimated_duration_minutes=?,bay_type=?,status=? WHERE service_id=?", name, description, price, minutes, bayType, status, id);
             boolean priceChanged = ((BigDecimal)old.get("base_price")).compareTo(price) != 0;
             if (priceChanged)
@@ -123,6 +131,10 @@ public class CatalogDAO extends DBContext {
             auditLogService.recordSuccess(c, req, actor, "BAY", "BAY_CREATE", "BAY", createdId, name + " (" + type + ")", null, newMap);
         } else {
             Map<String,Object> old = require(c, "SELECT * FROM service_bays WITH (UPDLOCK, HOLDLOCK) WHERE bay_id=?", id);
+            if (!type.equalsIgnoreCase(String.valueOf(old.get("bay_type")))
+                    && !query(c,"SELECT assignment_id FROM assignments WHERE bay_id=? AND status IN ('ASSIGNED','IN_PROGRESS')",id).isEmpty()) {
+                throw new IllegalArgumentException("Khoang đang có phân công; không thể đổi loại khoang.");
+            }
             if (!"OCCUPIED".equals(status) && !query(c, "SELECT assignment_id FROM assignments WHERE bay_id=? AND status IN ('ASSIGNED','IN_PROGRESS') AND start_time<=CURRENT_TIMESTAMP AND estimated_end_time>CURRENT_TIMESTAMP", id).isEmpty())
                 throw new IllegalArgumentException("Khoang đang có công việc. Không thể chuyển sang Trống hoặc Bảo trì.");
             if ("OCCUPIED".equals(status) && !query(c, "SELECT maintenance_id FROM bay_maintenance_schedules WHERE bay_id=? AND status IN ('SCHEDULED','IN_PROGRESS') AND start_time<=CURRENT_TIMESTAMP AND end_time>CURRENT_TIMESTAMP", id).isEmpty())

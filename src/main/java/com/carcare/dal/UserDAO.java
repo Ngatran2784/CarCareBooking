@@ -19,6 +19,36 @@ import java.util.List;
  */
 public class UserDAO extends DBContext {
 
+    /** Refresh authorization on every protected request; database errors must fail closed. */
+    public User authorizationById(int userId) throws SQLException {
+        try (Connection c = getConnection()) {
+            List<java.util.Map<String, Object>> rows = JobDAO.rows(c,
+                    "SELECT u.user_id,u.username,u.full_name,u.email,u.phone,u.role_id,u.status,r.role_name,pr.role_name primary_role "
+                    + "FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.user_id "
+                    + "LEFT JOIN roles r ON r.role_id=ur.role_id LEFT JOIN roles pr ON pr.role_id=u.role_id WHERE u.user_id=?", userId);
+            if (rows.isEmpty()) return null;
+            User user = new User();
+            user.setUserId(userId);
+            user.setUsername((String) rows.get(0).get("username"));
+            user.setFullName((String) rows.get(0).get("full_name"));
+            user.setStatus((String) rows.get(0).get("status"));
+            user.setEmail((String) rows.get(0).get("email"));
+            user.setPhone((String) rows.get(0).get("phone"));
+            if (rows.get(0).get("role_id") instanceof Number roleId) user.setRoleId(roleId.intValue());
+            if (rows.get(0).get("primary_role") != null) {
+                Role primary = new Role(); primary.setRoleName((String) rows.get(0).get("primary_role")); user.setRole(primary);
+            }
+            for (java.util.Map<String, Object> row : rows) {
+                if (row.get("role_name") != null) {
+                    Role role = new Role();
+                    role.setRoleName((String) row.get("role_name"));
+                    user.getRoles().add(role);
+                }
+            }
+            return user;
+        }
+    }
+
     /**
      * Tìm kiếm người dùng bằng username hoặc email (dùng cho đăng nhập).
      */
@@ -191,15 +221,31 @@ public class UserDAO extends DBContext {
     public boolean updateStatus(int userId, String status) {
         String sql = "UPDATE users SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
 
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, status);
-            stmt.setInt(2, userId);
-            return stmt.executeUpdate() > 0;
+        try (Connection conn = beginTransaction()) {
+            try {
+                if (!retainsAdmin(conn, userId, null, status)) { rollback(conn); return false; }
+                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
+                    stmt.setString(1, status);
+                    stmt.setInt(2, userId);
+                    boolean updated = stmt.executeUpdate() > 0;
+                    commit(conn); return updated;
+                }
+            } catch (SQLException | RuntimeException e) { rollback(conn); throw e; }
         } catch (SQLException e) {
             System.err.println("[UserDAO] Loi cap nhat trang thai user (" + userId + "): " + e.getMessage());
             return false;
         }
+    }
+
+    /** Serialize changes to administrators, including simultaneous demotions/locks. */
+    private boolean retainsAdmin(Connection c, int targetId, String nextRole, String nextStatus) throws SQLException {
+        List<java.util.Map<String, Object>> admins = JobDAO.rows(c,
+                "SELECT u.user_id FROM users u WITH (UPDLOCK,HOLDLOCK) WHERE u.status='ACTIVE' "
+                + "AND EXISTS (SELECT 1 FROM roles r WHERE r.role_name='ADMIN' AND (r.role_id=u.role_id "
+                + "OR EXISTS (SELECT 1 FROM user_roles ur WITH (HOLDLOCK) WHERE ur.user_id=u.user_id AND ur.role_id=r.role_id)))");
+        boolean targetIsAdmin = admins.stream().anyMatch(row -> JobDAO.number(row,"user_id") == targetId);
+        boolean remainsAdmin = "ACTIVE".equals(nextStatus) && (nextRole == null || "ADMIN".equals(nextRole));
+        return !targetIsAdmin || remainsAdmin || admins.size() > 1;
     }
 
     /** Kiểm tra trạng thái khóa/ngừng hoạt động trực tiếp từ CSDL cho AuthFilter. */
@@ -335,6 +381,7 @@ public class UserDAO extends DBContext {
                     return "Vai trò được chọn không tồn tại.";
                 }
 
+
                 String hash = BCrypt.hashpw(rawPassword, BCrypt.gensalt(10));
                 int newUserId;
                 try (PreparedStatement ps = conn.prepareStatement(
@@ -392,6 +439,10 @@ public class UserDAO extends DBContext {
                 if (roleName == null) {
                     conn.rollback();
                     return "Vai trò được chọn không tồn tại.";
+                }
+
+                if (!retainsAdmin(conn, userId, roleName, status)) {
+                    conn.rollback(); return "Hệ thống phải giữ tối thiểu 1 ADMIN đang hoạt động.";
                 }
 
                 if (newRawPassword != null && !newRawPassword.isBlank()) {

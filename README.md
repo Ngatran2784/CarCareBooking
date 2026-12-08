@@ -106,6 +106,8 @@ Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra 
 
 ## Kiểm thử
 
+Kết quả rà soát quyền thao tác, QC, làm lại, thu tiền và bàn giao cùng hướng dẫn chạy lại trên Eclipse: [Báo cáo quyền và luồng nghiệp vụ](docs/authorization-workflow-audit.md). Có thể dùng `scripts/test-authorization.ps1` để chạy trên CSDL kiểm thử riêng; thêm `-HttpBase` khi đã deploy Tomcat kiểm thử trỏ cùng CSDL.
+
 Tạo CSDL **riêng** bằng hai script SQL Server. Thay mọi tên `carcare_db` bằng tên CSDL kiểm thử trong bản sao của cả hai tệp. Các test có ghi dữ liệu. Đặt `DB_URL` trỏ tới đúng CSDL kiểm thử và thêm thư mục chứa DLL vào `PATH` khi dùng Windows Authentication.
 
 ```powershell

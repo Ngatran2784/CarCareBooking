@@ -256,6 +256,26 @@ public class ReviewDAO extends DBContext {
         return false;
     }
 
+    public boolean insertForUser(Review item, int userId) {
+        if (item == null || item.getRating() < 1 || item.getRating() > 5) return false;
+        try (Connection c = beginTransaction()) {
+            try {
+                java.util.Map<String, Object> booking = JobDAO.one(c,
+                        "SELECT b.status,b.customer_id FROM bookings b WITH (UPDLOCK,HOLDLOCK) WHERE b.booking_id=?", item.getBookingId());
+                if (!ActorDAO.bookingOwner(c, item.getBookingId(), userId)
+                        || !"COMPLETED".equals(booking.get("status"))
+                        || !JobDAO.rows(c, "SELECT review_id FROM reviews WITH (UPDLOCK,HOLDLOCK) WHERE booking_id=?", item.getBookingId()).isEmpty()
+                        || JobDAO.rows(c, "SELECT invoice_id FROM invoices WITH (HOLDLOCK) WHERE booking_id=? AND status='PAID'", item.getBookingId()).isEmpty()) {
+                    rollback(c); return false;
+                }
+                int id = JobDAO.insertKey(c, "INSERT INTO reviews(booking_id,customer_id,rating,comment) VALUES (?,?,?,?)",
+                        item.getBookingId(), booking.get("customer_id"), item.getRating(), item.getComment());
+                ActorDAO.audit(c, userId, "REVIEW_SUBMITTED", "REVIEW", id, java.util.Map.of("bookingId", item.getBookingId()));
+                commit(c); item.setReviewId(id); return true;
+            } catch (SQLException | RuntimeException e) { rollback(c); throw e; }
+        } catch (SQLException | IllegalArgumentException e) { return false; }
+    }
+
     private Review mapReview(ResultSet rs) throws SQLException {
         Review r = new Review();
         r.setReviewId(rs.getInt("review_id"));

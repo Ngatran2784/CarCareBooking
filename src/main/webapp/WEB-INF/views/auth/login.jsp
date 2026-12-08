@@ -118,6 +118,7 @@
 
             <!-- Biểu mẫu đăng nhập -->
             <form action="${pageContext.request.contextPath}/auth" method="post" id="loginForm" autocomplete="on">
+                <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
                 <div class="mb-3">
                     <label for="username" class="auth-form-label">Tên đăng nhập hoặc Email</label>
                     <div class="auth-input-group">

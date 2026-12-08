@@ -125,13 +125,16 @@ public class InvoiceService {
      * Lập hóa đơn quyết toán cho một lịch hẹn sau khi đã đạt QC (QC_PASSED/DONE + QualityCheck PASSED).
      * Toàn bộ thao tác chạy trong Transaction có khóa dòng booking để chống lập hóa đơn trùng.
      */
-    public ServiceResult createInvoiceForBooking(int bookingId, BigDecimal vatRate) {
+    public ServiceResult createInvoiceForBooking(int bookingId, BigDecimal vatRate, int actorUserId) {
         if (bookingId <= 0) {
             return ServiceResult.fail("Mã lịch hẹn không hợp lệ.");
         }
 
         try (Connection conn = DBContext.beginTransaction()) {
             try {
+                if (!com.carcare.dal.ActorDAO.frontDesk(conn, actorUserId)) {
+                    DBContext.rollback(conn); return ServiceResult.fail("Bạn không có quyền lập hóa đơn.");
+                }
                 // 1. Khóa dòng booking và lấy bối cảnh QC + JobCard + hóa đơn hiện có
                 Map<String, Object> ctx = invoiceDAO.getBookingContextForUpdate(conn, bookingId);
                 if (ctx == null) {
@@ -162,6 +165,11 @@ public class InvoiceService {
                 }
 
                 // 3. Tổng hợp các dịch vụ chính theo GIÁ ĐÃ CHỐT (booking_services.price)
+                com.carcare.dal.JobDAO jobs = new com.carcare.dal.JobDAO();
+                if (!jobs.hasItems(conn, jobId) || jobs.hasUnfinishedItems(conn, jobId) || jobs.hasPendingRequests(conn, jobId)
+                        || !"IN_PROGRESS".equals(bookingStatusStr)) {
+                    DBContext.rollback(conn); return ServiceResult.fail("Còn hạng mục hoặc phát sinh chưa hoàn tất.");
+                }
                 List<InvoiceItem> items = new ArrayList<>();
                 items.addAll(invoiceDAO.findLockedBookingServices(conn, bookingId));
 
@@ -188,6 +196,7 @@ public class InvoiceService {
                     return ServiceResult.fail("Không thể lưu hóa đơn vào cơ sở dữ liệu.");
                 }
 
+                com.carcare.dal.ActorDAO.audit(conn, actorUserId, "INVOICE_CREATE", "INVOICE", invoiceId, Map.of("bookingId", bookingId));
                 DBContext.commit(conn);
                 Invoice created = invoiceDAO.findById(invoiceId);
                 return ServiceResult.ok("Đã lập hóa đơn " + created.getInvoiceCode() + " thành công.", created);
@@ -204,7 +213,7 @@ public class InvoiceService {
     /**
      * Ghi nhận thanh toán cho hóa đơn (chống vượt số dư, chống ghi nhận trùng và an toàn đồng thời).
      */
-    public ServiceResult recordPayment(int invoiceId, String paymentMethodStr, BigDecimal amount, String transactionRef) {
+    public ServiceResult recordPayment(int invoiceId, String paymentMethodStr, BigDecimal amount, String transactionRef, int actorUserId) {
         if (invoiceId <= 0) {
             return ServiceResult.fail("Mã hóa đơn không hợp lệ.");
         }
@@ -215,7 +224,7 @@ public class InvoiceService {
             return ServiceResult.fail("Phương thức thanh toán không hợp lệ.");
         }
 
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (amount == null || amount.setScale(2, RoundingMode.HALF_UP).compareTo(BigDecimal.ZERO) <= 0) {
             return ServiceResult.fail("Số tiền thanh toán phải lớn hơn 0.");
         }
 
@@ -225,7 +234,7 @@ public class InvoiceService {
             return ServiceResult.fail("Vui lòng nhập mã giao dịch / mã tham chiếu cho hình thức " + getPaymentMethodLabel(method) + ".");
         }
 
-        String error = paymentDAO.recordPaymentTransaction(invoiceId, method, amount.setScale(2, RoundingMode.HALF_UP), transactionRef);
+        String error = paymentDAO.recordPaymentTransaction(invoiceId, method, amount.setScale(2, RoundingMode.HALF_UP), transactionRef, actorUserId);
         if (error != null) {
             return ServiceResult.fail(error);
         }

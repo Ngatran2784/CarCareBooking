@@ -101,7 +101,7 @@ public class PaymentDAO extends DBContext {
      * nhằm ngăn chặn thanh toán vượt số dư hoặc ghi nhận trùng khi có yêu cầu đồng thời.
      * Trả về null nếu thành công, hoặc thông báo lỗi nếu bị chặn.
      */
-    public String recordPaymentTransaction(int invoiceId, PaymentMethod method, BigDecimal amount, String transactionRef) {
+    public String recordPaymentTransaction(int invoiceId, PaymentMethod method, BigDecimal amount, String transactionRef, int actorUserId) {
         if (method == null) {
             return "Phương thức thanh toán không hợp lệ.";
         }
@@ -113,8 +113,13 @@ public class PaymentDAO extends DBContext {
 
         try (Connection conn = beginTransaction()) {
             try {
+                if (!ActorDAO.frontDesk(conn, actorUserId)) {
+                    rollback(conn); return "Bạn không có quyền thu tiền.";
+                }
                 // 1. Khóa dòng hóa đơn để đảm bảo tính tuần tự khi có nhiều request thanh toán đồng thời
-                String lockSql = "SELECT total_amount, status FROM invoices WITH (UPDLOCK, HOLDLOCK) WHERE invoice_id = ?";
+                String lockSql = "SELECT i.total_amount, i.status, b.status booking_status, j.status job_status,j.job_id "
+                        + "FROM invoices i WITH (UPDLOCK,HOLDLOCK) JOIN bookings b WITH (UPDLOCK,HOLDLOCK) ON b.booking_id=i.booking_id "
+                        + "JOIN job_cards j WITH (UPDLOCK,HOLDLOCK) ON j.booking_id=b.booking_id WHERE i.invoice_id=?";
                 BigDecimal totalAmount;
                 String currentStatusStr;
                 try (PreparedStatement stmt = conn.prepareStatement(lockSql)) {
@@ -126,6 +131,14 @@ public class PaymentDAO extends DBContext {
                         }
                         totalAmount = rs.getBigDecimal("total_amount");
                         currentStatusStr = rs.getString("status");
+                        JobDAO jobs = new JobDAO();
+                        int jobId = rs.getInt("job_id");
+                        if (!"IN_PROGRESS".equals(rs.getString("booking_status"))
+                                || !"QC_PASSED".equals(rs.getString("job_status"))
+                                || !"PASSED".equals(jobs.findLatestQcStatus(conn, jobId))
+                                || jobs.hasUnfinishedItems(conn, jobId) || jobs.hasPendingRequests(conn, jobId)) {
+                            rollback(conn); return "Xe chưa đủ điều kiện QC để thu tiền.";
+                        }
                     }
                 }
 
@@ -204,6 +217,8 @@ public class PaymentDAO extends DBContext {
                     stmt.executeUpdate();
                 }
 
+                ActorDAO.audit(conn, actorUserId, "PAYMENT_RECEIVED", "INVOICE", invoiceId,
+                        java.util.Map.of("amount", amount, "method", method.name(), "reference", normalizedRef == null ? "" : normalizedRef));
                 commit(conn);
                 return null;
             } catch (SQLException e) {

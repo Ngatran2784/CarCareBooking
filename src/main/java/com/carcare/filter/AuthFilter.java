@@ -29,7 +29,10 @@ public class AuthFilter implements Filter {
 
         String uri = req.getRequestURI();
         String contextPath = req.getContextPath();
-        String path = uri.substring(contextPath.length());
+        // Tomcat strips path parameters when resolving the servlet. Authorize that same path;
+        // /staff;anything.css must not inherit the public-resource exemption.
+        String path = req.getServletPath();
+        if (path == null || path.isEmpty()) path = uri.substring(contextPath.length());
 
         // 1. Bỏ qua kiểm tra đối với các tài nguyên tĩnh công khai (CSS, JS, Fonts, Images)
         if (isStaticResource(path)) {
@@ -60,11 +63,18 @@ public class AuthFilter implements Filter {
         }
 
         // Kiểm tra trực tiếp từ CSDL xem tài khoản có bị khóa/ngừng hoạt động trong lúc phiên còn sống không
-        if (currentUser.isLocked() || userDAO.isLockedOrInactive(currentUser.getUserId())) {
+        try {
+            currentUser = userDAO.authorizationById(currentUser.getUserId());
+        } catch (java.sql.SQLException e) {
+            res.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Không thể xác minh quyền truy cập.");
+            return;
+        }
+        if (currentUser == null || !currentUser.isActive()) {
             session.invalidate();
             res.sendRedirect(contextPath + "/auth?action=login&error=locked");
             return;
         }
+        session.setAttribute("currentUser", currentUser);
 
         // Khởi tạo CSRF Token trong session nếu chưa có
         if (session != null) {
@@ -86,14 +96,7 @@ public class AuthFilter implements Filter {
      * Xác định xem đường dẫn có thuộc tài nguyên tĩnh công khai không.
      */
     private boolean isStaticResource(String path) {
-        if (path.startsWith("/assets/")) {
-            return true;
-        }
-        String lower = path.toLowerCase();
-        return lower.endsWith(".css") || lower.endsWith(".js")
-                || lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-                || lower.endsWith(".gif") || lower.endsWith(".svg") || lower.endsWith(".ico")
-                || lower.endsWith(".woff") || lower.endsWith(".woff2") || lower.endsWith(".ttf");
+        return path.startsWith("/assets/") || path.equals("/favicon.ico");
     }
 
     /**

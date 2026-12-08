@@ -47,6 +47,7 @@
                     </div>
                 </c:if>
                 <form action="${pageContext.request.contextPath}/auth" method="post" autocomplete="off">
+                <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
                     <input type="hidden" name="action" value="reset">
                     <input type="hidden" name="token" value="<c:out value='${token}' />">
                     <div class="mb-3">

@@ -121,6 +121,14 @@ public class PaymentServlet extends HttpServlet {
         String amountStr = request.getParameter("amount");
         String transactionRef = request.getParameter("transactionReference");
 
+        if ("CASH".equalsIgnoreCase(paymentMethod)) {
+            String requestId = request.getParameter("paymentRequestId");
+            if (requestId == null || !requestId.matches("[a-f0-9-]{36}")) {
+                response.sendError(400, "Vui lòng tải lại biểu mẫu thanh toán.");
+                return;
+            }
+            transactionRef = "CASH-" + requestId;
+        }
         BigDecimal amount = parseAmount(amountStr);
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
@@ -132,7 +140,7 @@ public class PaymentServlet extends HttpServlet {
         }
 
         Invoice before = invoiceId > 0 ? invoiceDAO.findById(invoiceId) : null;
-        InvoiceService.ServiceResult result = invoiceService.recordPayment(invoiceId, paymentMethod, amount, transactionRef);
+        InvoiceService.ServiceResult result = invoiceService.recordPayment(invoiceId, paymentMethod, amount, transactionRef, currentUser.getUserId());
         if (result.isSuccess()) {
             Invoice after = result.getInvoice();
             auditLogService.recordSuccess(request, currentUser, "BILLING", "PAYMENT_RECORD", "INVOICE",

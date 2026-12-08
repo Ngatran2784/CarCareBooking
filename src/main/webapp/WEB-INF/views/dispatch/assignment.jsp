@@ -24,12 +24,12 @@
                 </p>
             </div>
             <div class="d-flex gap-2">
-                <form method="post" action="${ctx}/dispatch" class="d-inline">
+                <c:if test="${canDispatch}"><form method="post" action="${ctx}/dispatch" class="d-inline">
                     <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
                     <input type="hidden" name="action" value="autoAssign" />
                     <input type="hidden" name="bookingId" value="${booking.bookingId}" />
                     <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-magic me-1"></i>Tự động điều phối tất cả công đoạn</button>
-                </form>
+                </form></c:if>
                 <a href="${ctx}/dispatch" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Quay lại bảng điều phối</a>
             </div>
         </div>
@@ -54,7 +54,7 @@
                             <p class="small text-muted mb-3">
                                 Khung giờ công đoạn dự kiến: <strong><c:out value="${st.startDisplay}" /></strong> → <strong><c:out value="${st.endDisplay}" /></strong>
                             </p>
-                            <form method="post" action="${ctx}/dispatch" class="vstack gap-3">
+                            <c:if test="${canDispatch}"><form method="post" action="${ctx}/dispatch" class="vstack gap-3">
                                 <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
                                 <input type="hidden" name="action" value="assign" />
                                 <input type="hidden" name="bookingId" value="${booking.bookingId}" />
@@ -96,7 +96,7 @@
                                     </div>
                                 </div>
                                 <button type="submit" class="btn btn-primary"><i class="bi bi-check2-square me-1"></i>Phân công công đoạn này</button>
-                            </form>
+                            </form></c:if>
                         </div>
                     </div>
                 </div>
@@ -134,7 +134,7 @@
                                     <c:if test="${asg.status == 'ASSIGNED' || asg.status == 'IN_PROGRESS'}">
                                         <details>
                                             <summary class="small text-primary fw-semibold" style="cursor:pointer;">Chuyển đổi khoang hoặc kỹ thuật viên</summary>
-                                            <form method="post" action="${ctx}/dispatch" class="row g-2 mt-2 align-items-end">
+                                            <c:if test="${canDispatch}"><form method="post" action="${ctx}/dispatch" class="row g-2 mt-2 align-items-end">
                                                 <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
                                                 <input type="hidden" name="action" value="reassign" />
                                                 <input type="hidden" name="bookingId" value="${booking.bookingId}" />
@@ -169,7 +169,7 @@
                                                 <div class="col-md-2">
                                                     <button type="submit" class="btn btn-outline-primary btn-sm w-100">Lưu chuyển đổi</button>
                                                 </div>
-                                            </form>
+                                            </form></c:if>
                                         </details>
                                     </c:if>
                                 </div>

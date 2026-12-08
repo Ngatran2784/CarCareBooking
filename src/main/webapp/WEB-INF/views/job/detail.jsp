@@ -1,7 +1,7 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
-<c:set var="pageTitle" value="Tiếp nhận và công việc - CarCareBooking" />
+<c:set var="pageTitle" value="${routePath == '/quality-checks' ? 'Kiểm định chất lượng - CarCareBooking' : 'Tiếp nhận và công việc - CarCareBooking'}" />
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 <main id="main-content" class="content-wrapper"><div class="container-fluid py-3">
@@ -20,7 +20,8 @@
         </p>
         <span class="badge bg-primary"><c:out value="${stateLabels[job.status]}"/></span>
     </div>
-    <a href="${ctx}/jobs" class="btn btn-outline-secondary align-self-start">Danh sách công việc</a>
+    <c:url var="backToList" value="${routePath}"><c:param name="status" value="${statusFilter}"/><c:param name="q" value="${listQuery}"/><c:param name="page" value="${listPage}"/></c:url>
+    <a href="<c:out value='${backToList}'/>" class="btn btn-outline-secondary align-self-start">${routePath == '/quality-checks' ? 'Danh sách QC' : 'Danh sách công việc'}</a>
 </div>
 <div class="row g-4"><div class="col-xl-8">
 <div class="card shadow-sm mb-4">
@@ -43,14 +44,14 @@
     <p class="mb-2">
         <c:out value="${item.result}"/>
     </p>
-    </c:if><c:if test="${canWork && job.status == 'IN_SERVICE' && item.status != 'COMPLETED'}">
+    </c:if><c:if test="${item.can_complete && job.status == 'IN_SERVICE' && item.status != 'COMPLETED'}">
     <form method="post" action="${ctx}/jobs" class="d-flex flex-wrap gap-2">
         <input type="hidden" name="csrfToken" value="${csrfToken}"><input type="hidden" name="jobId" value="${job.job_id}"><input type="hidden" name="itemId" value="${item.job_service_id}"><input name="result" maxlength="4000" class="form-control" placeholder="Kết quả thực hiện hạng mục" aria-label="Kết quả thực hiện" required><button name="action" value="completeItem" class="btn btn-outline-success btn-sm">Hoàn thành hạng mục</button>
     </form>
     </c:if>
 </div>
 </c:forEach>
-<c:if test="${canWork && job.status == 'IN_SERVICE'}">
+<c:if test="${canSubmitQc}">
 <form method="post" action="${ctx}/jobs">
     <input type="hidden" name="csrfToken" value="${csrfToken}"><input type="hidden" name="jobId" value="${job.job_id}"><button name="action" value="submitQC" class="btn btn-success">Gửi kiểm định chất lượng</button>
 </form>
@@ -85,7 +86,7 @@
     </div>
     </c:forEach>
 </div>
-<c:if test="${job.status != 'QC_PASSED' && job.status != 'DONE'}">
+<c:if test="${canUpload}">
 <form method="post" action="${ctx}/inspections" enctype="multipart/form-data" class="mt-3 row g-2">
     <input type="hidden" name="csrfToken" value="${csrfToken}"><input type="hidden" name="jobId" value="${job.job_id}"><input type="hidden" name="action" value="upload">
     <div class="col-md-4">
@@ -107,15 +108,9 @@
 </c:if>
 </div></div>
 <div id="qcSection" class="card shadow-sm mb-4"><div class="card-header fw-bold">Kiểm định chất lượng</div><div class="card-body">
-<c:if test="${canWork && job.status == 'QC_PENDING'}">
+<c:if test="${canQc}">
 <form method="post" action="${ctx}/quality-checks" class="vstack gap-3">
-    <input type="hidden" name="csrfToken" value="${csrfToken}"><input type="hidden" name="jobId" value="${job.job_id}"><input type="hidden" name="action" value="review"><label class="form-label">Nhân sự kiểm định<select name="checkerId" class="form-select" required>
-    <option value="">Chọn nhân sự</option>
-    <c:forEach var="st" items="${staffList}">
-    <option value="${st.staff_id}">
-        <c:out value="${st.full_name}"/>
-    </option>
-    </c:forEach></select></label>
+    <input type="hidden" name="csrfToken" value="${csrfToken}"><input type="hidden" name="jobId" value="${job.job_id}"><input type="hidden" name="action" value="review"><label class="form-label">Nhân sự kiểm định<input class="form-control" value="<c:out value='${sessionScope.currentUser.fullName}'/>" readonly></label>
 <p class="small text-muted mb-0">Xác nhận đã kiểm tra từng hạng mục. Hạng mục không tích Đạt sẽ được trả về làm lại.</p>
 <c:forEach var="i" items="${items}">
 <div class="border rounded p-2">

@@ -46,17 +46,11 @@
 <c:if test="${empty bookings}"><tr><td colspan="3" class="text-muted text-center py-4">Không tìm thấy lịch phù hợp.</td></tr></c:if>
 </tbody></table></div></div></div>
 <div class="col-xl-6"><div class="card shadow-sm"><div class="card-header fw-bold">Biên bản tiếp nhận</div><div class="card-body">
-<c:choose><c:when test="${not empty param.bookingId}">
+<c:choose><c:when test="${not empty selectedBooking}">
 <form method="post" action="${ctx}/checkin" enctype="multipart/form-data" class="vstack gap-3">
 <input type="hidden" name="action" value="receive"><input type="hidden" name="csrfToken" value="${csrfToken}"><input type="hidden" name="bookingId" value="<c:out value='${param.bookingId}'/>">
 <p class="mb-0">Lịch được chọn: <strong>#<c:out value="${param.bookingId}"/></strong></p>
-<label class="form-label">Nhân sự kiểm tra<select name="inspectorId" class="form-select" required>
-<option value="">Chọn nhân sự</option>
-<c:forEach items="${staffList}" var="st">
-<option value="${st.staff_id}">
-    <c:out value="${st.full_name}"/>
-</option>
-</c:forEach></select></label>
+<label class="form-label">Nhân sự tiếp nhận<input class="form-control" value="<c:out value='${sessionScope.currentUser.fullName}'/>" readonly></label>
 <div class="row">
     <label class="col-md-6 form-label">ODO (km)<input name="odometer" type="number" min="0" max="9999999" class="form-control" required></label><label class="col-md-6 form-label">Nhiên liệu<select name="fuel" class="form-select" required>
     <option value="EMPTY">Cạn</option>

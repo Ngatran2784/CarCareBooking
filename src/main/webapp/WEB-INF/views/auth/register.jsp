@@ -95,6 +95,7 @@
             </c:if>
 
             <form action="${pageContext.request.contextPath}/auth" method="post" autocomplete="off" novalidate id="registerForm">
+                <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
                 <input type="hidden" name="action" value="register">
 
                 <div class="mb-3">

@@ -20,7 +20,7 @@ public final class BusinessRuleValidator {
      */
     public static boolean canStartJob(BookingStatus bookingStatus, boolean isCheckInCompleted) {
         if (!isCheckInCompleted) return false;
-        return bookingStatus == BookingStatus.CONFIRMED || bookingStatus == BookingStatus.CHECKED_IN;
+        return bookingStatus == BookingStatus.CHECKED_IN || bookingStatus == BookingStatus.IN_PROGRESS;
     }
 
     /**

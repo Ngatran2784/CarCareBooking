@@ -103,7 +103,8 @@ public class DispatchDAO extends DBContext {
                 + "JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
                 + "LEFT JOIN booking_services bs ON bs.booking_id = b.booking_id "
                 + "LEFT JOIN services s ON s.service_id = bs.service_id "
-                + "WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') ");
+                + "WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') "
+                + "AND NOT EXISTS (SELECT 1 FROM job_cards jq WHERE jq.booking_id=b.booking_id AND jq.status IN ('QC_PENDING','QC_PASSED','DONE')) ");
         if (dateFilter != null) {
             sql.append("AND CAST(b.booking_time AS date) = ? ");
         }
@@ -343,6 +344,11 @@ public class DispatchDAO extends DBContext {
                                              LocalDateTime startTime, LocalDateTime endTime,
                                              String requiredBayType, List<Integer> stageServiceIds,
                                              int actorUserId) throws SQLException {
+        if (!ActorDAO.frontDesk(conn, actorUserId)) return "Bạn không có quyền điều phối.";
+        if (!JobDAO.rows(conn, "SELECT job_id FROM job_cards WITH (UPDLOCK,HOLDLOCK) "
+                + "WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId).isEmpty()) {
+            return "Không được đổi điều phối sau khi gửi QC.";
+        }
         // Khóa khoang và KTV theo thứ tự ổn định tránh deadlock
         String bayType;
         String bayStatus;
@@ -613,6 +619,13 @@ public class DispatchDAO extends DBContext {
             conn.setAutoCommit(false);
             try {
                 String bookingStatus;
+                if (!ActorDAO.frontDesk(conn, actorUserId)) {
+                    conn.rollback(); return "Bạn không có quyền điều phối.";
+                }
+                if (!JobDAO.rows(conn, "SELECT job_id FROM job_cards WITH (UPDLOCK,HOLDLOCK) "
+                        + "WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId).isEmpty()) {
+                    conn.rollback(); return "Không được điều phối sau khi gửi QC.";
+                }
                 try (PreparedStatement ps = conn.prepareStatement(
                         "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
                     ps.setInt(1, bookingId);

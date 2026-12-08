@@ -120,12 +120,12 @@ public class InvoicePaymentReviewReportTest {
         assertFalse(BusinessRuleValidator.canRecordPayment(InvoiceStatus.CANCELLED, total, BigDecimal.ZERO, new BigDecimal("1000")));
 
         // Chuyển khoản thiếu mã tham chiếu -> chặn ở InvoiceService
-        InvoiceService.ServiceResult missingRef = invoiceService.recordPayment(1, "BANK_TRANSFER", new BigDecimal("100000"), "   ");
+        InvoiceService.ServiceResult missingRef = invoiceService.recordPayment(1, "BANK_TRANSFER", new BigDecimal("100000"), "   ", 3);
         assertFalse(missingRef.isSuccess());
         assertTrue(missingRef.getMessage().contains("mã giao dịch"));
 
         // Phương thức không hợp lệ -> chặn
-        InvoiceService.ServiceResult invalidMethod = invoiceService.recordPayment(1, "CRYPTO", new BigDecimal("100000"), "REF1");
+        InvoiceService.ServiceResult invalidMethod = invoiceService.recordPayment(1, "CRYPTO", new BigDecimal("100000"), "REF1", 3);
         assertFalse(invalidMethod.isSuccess());
     }
 
@@ -231,7 +231,7 @@ public class InvoicePaymentReviewReportTest {
             }
 
             // A. Phải CHẶN lập hóa đơn khi chưa đạt QC
-            InvoiceService.ServiceResult beforeQc = invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"));
+            InvoiceService.ServiceResult beforeQc = invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"), 3);
             assertFalse(beforeQc.isSuccess(), "Phải chặn lập hóa đơn khi chưa đạt QC");
 
             // Cập nhật Job Card -> QC_PASSED và thêm QualityCheck -> PASSED
@@ -245,8 +245,13 @@ public class InvoicePaymentReviewReportTest {
                 ps.executeUpdate();
             }
 
+            assertFalse(invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"), 3).isSuccess(), "Pending extras must block billing even with stale PASSED flags");
+            com.carcare.dal.JobDAO.execute(conn, "UPDATE additional_service_requests SET customer_approved='REJECTED' WHERE job_id=? AND customer_approved='PENDING'", jobId);
+
+            com.carcare.dal.JobDAO.execute(conn, "INSERT INTO job_card_services(job_id,service_id,final_price,status) VALUES (?,1,200000,'COMPLETED')",jobId);
+            com.carcare.dal.JobDAO.execute(conn, "INSERT INTO job_card_services(job_id,service_id,additional_request_id,final_price,status) SELECT job_id,service_id,request_id,estimated_cost,'COMPLETED' FROM additional_service_requests WHERE job_id=? AND customer_approved='APPROVED'",jobId);
             // B. Lập hóa đơn thành công sau QC
-            InvoiceService.ServiceResult created = invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"));
+            InvoiceService.ServiceResult created = invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"), 3);
             assertTrue(created.isSuccess(), "Lập hóa đơn sau QC phải thành công: " + created.getMessage());
             Invoice inv = created.getInvoice();
             assertNotNull(inv);
@@ -259,7 +264,7 @@ public class InvoicePaymentReviewReportTest {
             assertEquals(0, new BigDecimal("486000.00").compareTo(inv.getTotalAmount()));
 
             // C. Chặn lập trùng hóa đơn cho cùng booking
-            InvoiceService.ServiceResult duplicateInv = invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"));
+            InvoiceService.ServiceResult duplicateInv = invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"), 3);
             assertFalse(duplicateInv.isSuccess(), "Không được phép lập trùng hóa đơn");
 
             // D. Chặn bàn giao xe khi hóa đơn chưa thanh toán
@@ -267,23 +272,23 @@ public class InvoicePaymentReviewReportTest {
             assertFalse(earlyHandover.isSuccess(), "Phải chặn bàn giao khi chưa thanh toán đủ");
 
             // E. Thanh toán 1 phần (200.000 tiền mặt) -> PARTIALLY_PAID
-            InvoiceService.ServiceResult pay1 = invoiceService.recordPayment(invoiceId, "CASH", new BigDecimal("200000.00"), null);
+            InvoiceService.ServiceResult pay1 = invoiceService.recordPayment(invoiceId, "CASH", new BigDecimal("200000.00"), null, 3);
             assertTrue(pay1.isSuccess(), pay1.getMessage());
             assertEquals("PARTIALLY_PAID", pay1.getInvoice().getStatus());
             assertEquals(0, new BigDecimal("286000.00").compareTo(pay1.getInvoice().getRemainingBalance()));
 
             // F. Chặn thanh toán vượt số dư (300.000 > 286.000)
-            InvoiceService.ServiceResult overPay = invoiceService.recordPayment(invoiceId, "CASH", new BigDecimal("300000.00"), null);
+            InvoiceService.ServiceResult overPay = invoiceService.recordPayment(invoiceId, "CASH", new BigDecimal("300000.00"), null, 3);
             assertFalse(overPay.isSuccess(), "Phải chặn thanh toán vượt số dư");
 
             // G. Thanh toán phần còn lại (286.000 chuyển khoản) -> PAID
-            InvoiceService.ServiceResult pay2 = invoiceService.recordPayment(invoiceId, "BANK_TRANSFER", new BigDecimal("286000.00"), uniqueRef);
+            InvoiceService.ServiceResult pay2 = invoiceService.recordPayment(invoiceId, "BANK_TRANSFER", new BigDecimal("286000.00"), uniqueRef, 3);
             assertTrue(pay2.isSuccess(), pay2.getMessage());
             assertEquals("PAID", pay2.getInvoice().getStatus());
             assertEquals(0, BigDecimal.ZERO.compareTo(pay2.getInvoice().getRemainingBalance()));
 
             // H. Chặn thanh toán trùng khi đã PAID
-            InvoiceService.ServiceResult dupPay = invoiceService.recordPayment(invoiceId, "BANK_TRANSFER", new BigDecimal("10000.00"), uniqueRef);
+            InvoiceService.ServiceResult dupPay = invoiceService.recordPayment(invoiceId, "BANK_TRANSFER", new BigDecimal("10000.00"), uniqueRef, 3);
             assertFalse(dupPay.isSuccess(), "Phải chặn thanh toán khi hóa đơn đã PAID / trùng mã giao dịch");
 
             // I. Xác nhận bàn giao xe -> booking COMPLETED, job DONE
@@ -328,6 +333,7 @@ public class InvoicePaymentReviewReportTest {
                         }
                     }
                     if (jobId > 0) {
+                        com.carcare.dal.JobDAO.execute(conn,"DELETE FROM job_card_services WHERE job_id=?",jobId);
                         try (PreparedStatement ps = conn.prepareStatement("DELETE FROM quality_checks WHERE job_id = ?")) {
                             ps.setInt(1, jobId);
                             ps.executeUpdate();

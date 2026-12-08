@@ -248,6 +248,7 @@
                             <c:choose>
                                 <c:when test="${canRecordPayment}">
                                     <form method="post" action="${ctx}/payments" id="paymentForm" novalidate>
+<input type="hidden" name="paymentRequestId" value="${paymentRequestId}">
                                         <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
                                         <input type="hidden" name="invoiceId" value="${invoice.invoiceId}">
 

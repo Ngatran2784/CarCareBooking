@@ -177,7 +177,13 @@ public class OperationsDAO extends DBContext {
             } else {
                 List<Map<String,Object>> oldRows = rows(c, "SELECT * FROM work_shifts WITH (UPDLOCK, HOLDLOCK) WHERE shift_id=?", id);
                 if (oldRows.isEmpty()) throw new IllegalArgumentException("Không tìm thấy ca làm việc.");
-                if ("ABSENT".equals(status)) requireShiftWithoutAssignments(c, id);
+                Map<String,Object> previous = oldRows.get(0);
+                if ("ABSENT".equals(status) || ((Number) previous.get("staff_id")).intValue() != staff
+                        || !String.valueOf(previous.get("shift_date")).equals(date.toString())
+                        || !LocalTime.parse(String.valueOf(previous.get("start_time"))).equals(start)
+                        || !LocalTime.parse(String.valueOf(previous.get("end_time"))).equals(end)) {
+                    requireShiftWithoutAssignments(c, id);
+                }
                 execute(c,"UPDATE work_shifts SET staff_id=?,shift_date=?,start_time=?,end_time=?,status=? WHERE shift_id=?",staff,date,start,end,status,id);
                 Map<String,Object> old = oldRows.get(0);
                 auditLogService.recordSuccess(c, req, actor, "OPERATIONS", "SHIFT_UPDATE", "SHIFT", id,

@@ -51,6 +51,7 @@
             </c:when>
             <c:otherwise>
                 <form action="${pageContext.request.contextPath}/auth" method="post">
+                <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
                     <input type="hidden" name="action" value="forgot">
                     <div class="mb-3">
                         <label for="email" class="form-label fw-semibold text-dark">Địa chỉ Email đã đăng ký</label>

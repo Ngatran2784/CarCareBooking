@@ -58,6 +58,10 @@ public class OperationsServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        User currentUser = SecurityUtil.getCurrentUser(request);
+        if (!com.carcare.service.WorkflowAccess.supervisor(currentUser)) {
+            response.sendError(403); return;
+        }
         if (!CsrfUtil.validateToken(request)) {
             response.sendError(403, "Phiên biểu mẫu không hợp lệ. Vui lòng tải lại trang.");
             return;

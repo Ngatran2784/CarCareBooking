@@ -334,6 +334,7 @@ public class InvoiceDAO extends DBContext {
                 "FROM additional_service_requests asr " +
                 "JOIN services s ON s.service_id = asr.service_id " +
                 "WHERE asr.job_id = ? AND asr.customer_approved = 'APPROVED' " +
+                "AND EXISTS (SELECT 1 FROM job_card_services x WHERE x.additional_request_id=asr.request_id AND x.job_id=asr.job_id AND x.status='COMPLETED') " +
                 "ORDER BY asr.request_id ASC";
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setInt(1, jobId);
@@ -405,7 +406,7 @@ public class InvoiceDAO extends DBContext {
                         "       b.status AS booking_status, jc.job_id, jc.status AS job_status " +
                         "FROM invoices i WITH (UPDLOCK, HOLDLOCK) " +
                         "JOIN bookings b WITH (UPDLOCK, HOLDLOCK) ON b.booking_id = i.booking_id " +
-                        "LEFT JOIN job_cards jc ON jc.booking_id = b.booking_id " +
+                        "LEFT JOIN job_cards jc WITH (UPDLOCK,HOLDLOCK) ON jc.booking_id = b.booking_id " +
                         "WHERE i.invoice_id = ?";
 
                 int bookingId;
@@ -440,6 +441,23 @@ public class InvoiceDAO extends DBContext {
 
                 InvoiceStatus invoiceStatus = parseInvoiceStatus(invoiceStatusStr);
                 JobCardStatus jobStatus = parseJobCardStatus(jobStatusStr);
+
+                if (!ActorDAO.frontDesk(conn, actorUserId)) {
+                    rollback(conn); return "Bạn không có quyền bàn giao xe.";
+                }
+                if (!"IN_PROGRESS".equals(bookingStatusStr) || jobId <= 0
+                        || !new JobDAO().hasItems(conn, jobId)
+                        || !"PASSED".equals(new JobDAO().findLatestQcStatus(conn, jobId))
+                        || new JobDAO().hasUnfinishedItems(conn, jobId)
+                        || new JobDAO().hasPendingRequests(conn, jobId)) {
+                    rollback(conn); return "Xe chưa đủ điều kiện QC và hạng mục để bàn giao.";
+                }
+                java.util.Map<String, Object> balance = JobDAO.one(conn,
+                        "SELECT i.total_amount, (SELECT COALESCE(SUM(p.amount),0) FROM payments p WITH (HOLDLOCK) "
+                        + "WHERE p.invoice_id=i.invoice_id) paid FROM invoices i WHERE i.invoice_id=?", invoiceId);
+                if (((BigDecimal) balance.get("paid")).compareTo((BigDecimal) balance.get("total_amount")) != 0) {
+                    rollback(conn); return "Hóa đơn chưa được thanh toán đủ theo giao dịch thực thu.";
+                }
 
                 if (!BusinessRuleValidator.canCompleteBooking(jobStatus, invoiceStatus)) {
                     rollback(conn);

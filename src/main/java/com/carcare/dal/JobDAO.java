@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Truy cập dữ liệu cho Thẻ công việc (Job Card): tiếp nhận xe, thi công, dịch vụ phát sinh, QC.
@@ -155,62 +156,74 @@ public class JobDAO extends DBContext {
     private static final String ASSIGNED_TO_USER = "EXISTS (SELECT 1 FROM assignments ax JOIN staff sx ON sx.staff_id=ax.technician_id "
             + "WHERE ax.booking_id=j.booking_id AND sx.user_id=? AND ax.status<>'REASSIGNED')";
 
-    /**
-     * Danh sách Job Card cho từng menu (/jobs, /additional-services, /quality-checks).
-     *
-     * @param technicianUserId null nếu là lễ tân/quản lý (xem tất cả); ngược lại chỉ lấy việc của kỹ thuật viên này
-     * @param routePath        menu đang mở, quyết định điều kiện mặc định và thứ tự sắp xếp
-     * @param statusFilter     trạng thái cần lọc; rỗng hoặc "ALL" là không lọc
-     */
+    private static final String CHECKED_BY_USER = "EXISTS (SELECT 1 FROM quality_checks qv JOIN staff sv ON sv.staff_id=qv.checker_id "
+            + "WHERE qv.job_id=j.job_id AND sv.user_id=?)";
+    private static final String VISIBLE_TO_TECHNICIAN = "(j.status='QC_PENDING' OR " + ASSIGNED_TO_USER + " OR " + CHECKED_BY_USER + ")";
+    public static final int JOB_PAGE_SIZE = 10;
+
+    public record JobPage(List<Map<String, Object>> jobs, int page, int pageCount, int total) {}
+
+    /** Lists and details share exactly the same technician read scope. Work/QC write rights remain separate. */
+    public boolean visibleToTechnician(Connection c, Object jobId, int userId) throws SQLException {
+        return !rows(c, "SELECT j.job_id FROM job_cards j WHERE j.job_id=? AND " + VISIBLE_TO_TECHNICIAN,
+                jobId, userId, userId).isEmpty();
+    }
+
     public List<Map<String, Object>> findJobs(Integer technicianUserId, String routePath, String statusFilter) throws SQLException {
+        return queryJobPage(technicianUserId, routePath, statusFilter, "", null).jobs();
+    }
+
+    public JobPage findJobPage(Integer technicianUserId, String routePath, String statusFilter, String query, int page) throws SQLException {
+        return queryJobPage(technicianUserId, routePath, statusFilter, query, page);
+    }
+
+    private JobPage queryJobPage(Integer technicianUserId, String routePath, String statusFilter, String query, Integer requestedPage) throws SQLException {
         boolean qualityMenu = "/quality-checks".equals(routePath);
         boolean additionalMenu = "/additional-services".equals(routePath);
-        boolean noFilter = statusFilter == null || statusFilter.isBlank();
-
+        boolean noFilter = statusFilter == null || statusFilter.isBlank() || "ALL".equals(statusFilter);
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
-
         if (technicianUserId != null) {
-            if (qualityMenu) {
-                // Kỹ thuật viên thấy việc của mình và mọi việc đang chờ QC (để kiểm định chéo)
-                where.append(" AND (j.status='QC_PENDING' OR ").append(ASSIGNED_TO_USER).append(") ");
-            } else {
-                where.append(" AND ").append(ASSIGNED_TO_USER).append(" ");
-            }
-            params.add(technicianUserId);
+            where.append(" AND ").append(VISIBLE_TO_TECHNICIAN);
+            params.add(technicianUserId); params.add(technicianUserId);
         }
-
-        if (additionalMenu && noFilter) {
+        if (qualityMenu) {
+            where.append(" AND (j.status='QC_PENDING' OR EXISTS (SELECT 1 FROM quality_checks qscope WHERE qscope.job_id=j.job_id)) ");
+        } else if (additionalMenu && noFilter) {
             where.append(" AND (EXISTS (SELECT 1 FROM additional_service_requests arx WHERE arx.job_id=j.job_id) "
                     + "OR j.status IN ('CREATED','INSPECTING','IN_SERVICE')) ");
-        } else if (qualityMenu && noFilter) {
-            where.append(" AND (j.status IN ('QC_PENDING','QC_PASSED','DONE') "
-                    + "OR EXISTS (SELECT 1 FROM quality_checks qcx WHERE qcx.job_id=j.job_id)) ");
         }
-
-        if (!noFilter && !"ALL".equalsIgnoreCase(statusFilter)) {
-            if ("REWORK_REQUIRED".equalsIgnoreCase(statusFilter)) {
-                // Lần QC mới nhất yêu cầu làm lại
+        if (!noFilter) {
+            if (Set.of("PASSED", "FAILED", "REWORK_REQUIRED").contains(statusFilter)) {
                 where.append(" AND EXISTS (SELECT 1 FROM quality_checks qcr WHERE qcr.job_id=j.job_id "
-                        + "AND qcr.qc_id=(SELECT MAX(qc2.qc_id) FROM quality_checks qc2 WHERE qc2.job_id=j.job_id) "
-                        + "AND qcr.status='REWORK_REQUIRED') ");
+                        + "AND qcr.qc_id=(SELECT MAX(qc2.qc_id) FROM quality_checks qc2 WHERE qc2.job_id=j.job_id) AND qcr.status=?) ");
             } else {
                 where.append(" AND j.status=? ");
-                params.add(statusFilter.trim().toUpperCase(Locale.ROOT));
+            }
+            params.add(statusFilter);
+        }
+        if (query != null && !query.isBlank()) {
+            if (query.matches("(?i)JOB-[1-9][0-9]*")) {
+                where.append(" AND CONCAT('JOB-',j.job_id)=? "); params.add(query.toUpperCase(Locale.ROOT));
+            } else {
+                where.append(" AND EXISTS (SELECT 1 FROM bookings bq JOIN vehicles vq ON vq.vehicle_id=bq.vehicle_id "
+                        + "JOIN customers cq ON cq.customer_id=bq.customer_id WHERE bq.booking_id=j.booking_id "
+                        + "AND (bq.booking_code LIKE ? OR vq.license_plate LIKE ? OR cq.full_name LIKE ?)) ");
+                for (int i=0;i<3;i++) params.add("%"+query+"%");
             }
         }
-
-        String orderBy;
-        if (qualityMenu) {
-            orderBy = " ORDER BY CASE WHEN j.status='QC_PENDING' THEN 0 ELSE 1 END, j.job_id DESC OFFSET 0 ROWS FETCH NEXT 200 ROWS ONLY";
-        } else if (additionalMenu) {
-            orderBy = " ORDER BY pending_additional_count DESC, j.job_id DESC OFFSET 0 ROWS FETCH NEXT 200 ROWS ONLY";
-        } else {
-            orderBy = " ORDER BY j.job_id DESC OFFSET 0 ROWS FETCH NEXT 200 ROWS ONLY";
-        }
-
+        String orderBy = qualityMenu ? " ORDER BY CASE WHEN j.status='QC_PENDING' THEN 0 ELSE 1 END, j.job_id DESC "
+                : additionalMenu ? " ORDER BY pending_additional_count DESC,j.job_id DESC " : " ORDER BY j.job_id DESC ";
         try (Connection c = getConnection()) {
-            return rows(c, JOB_SELECT + where + orderBy, params.toArray());
+            int total = number(one(c, "SELECT COUNT(*) total FROM job_cards j" + where, params.toArray()), "total");
+            int pageCount = Math.max(1,(total + JOB_PAGE_SIZE - 1)/JOB_PAGE_SIZE);
+            int page = requestedPage == null ? 1 : Math.max(1,Math.min(requestedPage,pageCount));
+            String sql = JOB_SELECT + where + orderBy;
+            if (requestedPage != null) {
+                sql += " OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+                params.add((page-1)*JOB_PAGE_SIZE); params.add(JOB_PAGE_SIZE);
+            }
+            return new JobPage(rows(c, sql, params.toArray()), page, pageCount, total);
         }
     }
 
@@ -229,7 +242,7 @@ public class JobDAO extends DBContext {
 
     public List<Map<String, Object>> findItems(int jobId) throws SQLException {
         try (Connection c = getConnection()) {
-            return rows(c, "SELECT x.*,s.service_name FROM job_card_services x JOIN services s ON s.service_id=x.service_id "
+            return rows(c, "SELECT x.*,s.service_name,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x JOIN services s ON s.service_id=x.service_id "
                     + "WHERE x.job_id=? ORDER BY x.job_service_id", jobId);
         }
     }
@@ -294,6 +307,23 @@ public class JobDAO extends DBContext {
                 + "WHERE s.user_id=? AND s.status<>'OFF_DUTY' AND u.status='ACTIVE'", userId), "staff_id");
     }
 
+    public int activeStaffIdOrZero(Connection c, int userId) throws SQLException {
+        List<Map<String, Object>> staff = rows(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id "
+                + "WHERE s.user_id=? AND s.status<>'OFF_DUTY' AND u.status='ACTIVE'", userId);
+        return staff.isEmpty() ? 0 : number(staff.get(0), "staff_id");
+    }
+
+    /** Include replaced assignments: changing the assignee must never enable self-QC. */
+    public boolean participated(Connection c, Object bookingId, int staffId) throws SQLException {
+        return !rows(c, "SELECT assignment_id FROM assignments WITH (UPDLOCK,HOLDLOCK) "
+                + "WHERE booking_id=? AND technician_id=?", bookingId, staffId).isEmpty()
+                || !rows(c, "SELECT al.audit_id FROM audit_logs al JOIN staff s ON s.user_id=al.actor_user_id "
+                + "JOIN job_cards j ON CONVERT(varchar(64),j.job_id)=al.entity_id "
+                + "WHERE j.booking_id=? AND s.staff_id=? AND al.entity_type='JOB_CARD' "
+                + "AND al.action_name IN ('WORK_STARTED','ITEM_COMPLETED','JOB_START','JOB_ITEM_COMPLETE') AND al.status='SUCCESS'",
+                bookingId, staffId).isEmpty();
+    }
+
     /** Báo lỗi nếu staff_id không phải nhân viên đang hoạt động. */
     public void requireActiveStaff(Connection c, int staffId) throws SQLException {
         one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id "
@@ -308,6 +338,12 @@ public class JobDAO extends DBContext {
     /** technician_id của các công đoạn còn hiệu lực trong lịch (không khóa). */
     public List<Map<String, Object>> findAssignedTechnicians(Connection c, Object bookingId) throws SQLException {
         return rows(c, "SELECT a.technician_id FROM assignments a WHERE a.booking_id=? AND a.status<>'REASSIGNED'", bookingId);
+    }
+
+    /** Read access survives QC completion; this grants no permission to perform work. */
+    public boolean hasQualityCheckByUser(Connection c, Object jobId, int userId) throws SQLException {
+        return !rows(c, "SELECT q.qc_id FROM quality_checks q JOIN staff s ON s.staff_id=q.checker_id "
+                + "WHERE q.job_id=? AND s.user_id=?", jobId, userId).isEmpty();
     }
 
     // =====================================================================
@@ -457,7 +493,18 @@ public class JobDAO extends DBContext {
 
     /** Mở lại công đoạn đã hoàn tất khi QC yêu cầu làm lại. */
     public void reopenAssignment(Connection c, Object assignmentId) throws SQLException {
-        execute(c, "UPDATE assignments SET status='IN_PROGRESS',actual_end_time=NULL WHERE assignment_id=?", assignmentId);
+        execute(c, "UPDATE assignments SET status='ASSIGNED',actual_end_time=NULL WHERE assignment_id=?", assignmentId);
+    }
+
+    public void requireStageAvailable(Connection c, Map<String, Object> stage) throws SQLException {
+        one(c, "SELECT bay_id FROM service_bays WITH (UPDLOCK,HOLDLOCK) WHERE bay_id=? AND status<>'MAINTENANCE'", stage.get("bay_id"));
+        if (!rows(c, "SELECT assignment_id FROM assignments WITH (UPDLOCK,HOLDLOCK) "
+                + "WHERE assignment_id<>? AND status='IN_PROGRESS' AND (bay_id=? OR technician_id=?)",
+                stage.get("assignment_id"), stage.get("bay_id"), stage.get("technician_id")).isEmpty()
+                || !rows(c, "SELECT maintenance_id FROM bay_maintenance_schedules WITH (HOLDLOCK) WHERE bay_id=? "
+                + "AND status IN ('SCHEDULED','IN_PROGRESS') AND start_time<=CURRENT_TIMESTAMP AND end_time>CURRENT_TIMESTAMP", stage.get("bay_id")).isEmpty()) {
+            throw new IllegalArgumentException("Khoang hoặc kỹ thuật viên đang bận; cần điều phối lại trước khi thi công.");
+        }
     }
 
     /** Đánh dấu khoang đang dùng (chỉ khi đang trống). */
@@ -500,7 +547,7 @@ public class JobDAO extends DBContext {
 
     /** Hạng mục đã hoàn thành và (nếu là phát sinh) đã được khách duyệt, dùng để lập hóa đơn. */
     public List<Map<String, Object>> findBillableItems(Connection c, Object jobId) throws SQLException {
-        return rows(c, "SELECT x.*,s.service_name FROM job_card_services x JOIN services s ON s.service_id=x.service_id "
+        return rows(c, "SELECT x.*,s.service_name,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x JOIN services s ON s.service_id=x.service_id "
                 + "LEFT JOIN additional_service_requests r ON r.request_id=x.additional_request_id "
                 + "WHERE x.job_id=? AND x.status='COMPLETED' AND (x.additional_request_id IS NULL OR r.customer_approved='APPROVED') "
                 + "ORDER BY x.job_service_id", jobId);

@@ -146,6 +146,12 @@ public class DispatchServlet extends HttpServlet {
             stageModels.add(m);
         }
 
+        try (java.sql.Connection c = com.carcare.dal.DBContext.getConnection()) {
+            request.setAttribute("canDispatch", java.util.Set.of("CONFIRMED", "CHECKED_IN", "IN_PROGRESS").contains(booking.getStatus())
+                    && com.carcare.dal.JobDAO.rows(c, "SELECT job_id FROM job_cards WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId).isEmpty());
+        } catch (java.sql.SQLException e) {
+            throw new ServletException("Không xác minh được trạng thái điều phối", e);
+        }
         request.setAttribute("booking", booking);
         request.setAttribute("stages", stageModels);
         request.setAttribute("assignments", assignments);

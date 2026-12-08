@@ -225,7 +225,7 @@
                                         <c:otherwise><c:out value="${displayLabels[asg.status]}" default="—" /></c:otherwise>
                                     </c:choose>
                                 </span></td>
-                                <td class="text-end"><a href="${ctx}/dispatch?action=assign&amp;bookingId=${asg.bookingId}" class="btn btn-sm btn-outline-primary">Chuyển đổi</a></td>
+                                <td class="text-end"><a href="${ctx}/dispatch?action=assign&amp;bookingId=${asg.bookingId}" class="btn btn-sm btn-outline-primary">Chi tiết</a></td>
                             </tr>
                         </c:forEach>
                         <c:if test="${empty dayAssignments}">

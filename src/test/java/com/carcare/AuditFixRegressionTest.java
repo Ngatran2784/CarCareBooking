@@ -111,7 +111,7 @@ class AuditFixRegressionTest {
                 String err = dispatchDAO.assignOrReassignStage(bookingA, null, bayId, techId, start, end, "WASHING", List.of(serviceId), actorId);
                 assertNull(err, "Initial dispatch should succeed: " + err);
 
-                assertTrue(bookingDAO.transitionStatus(bookingA, "cancel", actorId, "Khách hủy kiểm thử"));
+                assertTrue(bookingDAO.transitionStatus(bookingA, "cancel", number(one(c, "SELECT user_id FROM customers WHERE customer_id=?", custId), "user_id"), "Khách hủy kiểm thử"));
                 assertEquals("CANCELLED", one(c, "SELECT status FROM bookings WHERE booking_id=?", bookingA).get("status"));
                 List<Map<String, Object>> asgs = rows(c, "SELECT status FROM assignments WHERE booking_id=?", bookingA);
                 assertEquals(1, asgs.size(), "Assignment history must be preserved");
@@ -239,7 +239,7 @@ class AuditFixRegressionTest {
             int adminUserId = number(adminRow, "user_id");
             User adminUser = new UserDAO().findById(adminUserId);
 
-            List<Map<String, Object>> techs = rows(c, "SELECT s.staff_id, s.user_id FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' AND s.status<>'OFF_DUTY' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 2 ROWS ONLY");
+            List<Map<String, Object>> techs = rows(c, "SELECT s.staff_id, s.user_id FROM staff s JOIN users u ON u.user_id=s.user_id JOIN user_roles ur ON ur.user_id=u.user_id JOIN roles r ON r.role_id=ur.role_id WHERE r.role_name='TECHNICIAN' AND u.status='ACTIVE' AND s.status<>'OFF_DUTY' AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.technician_id=s.staff_id AND a.status='IN_PROGRESS') ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 2 ROWS ONLY");
             assertTrue(techs.size() >= 1);
             int tech1Staff = number(techs.get(0), "staff_id");
             User tech1User = new UserDAO().findById(number(techs.get(0), "user_id"));
@@ -247,8 +247,8 @@ class AuditFixRegressionTest {
             Map<String, Object> veh = one(c, "SELECT vehicle_id, customer_id FROM vehicles ORDER BY vehicle_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             Map<String, Object> washSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND COALESCE(bay_type,'WASHING')='WASHING' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             Map<String, Object> detSrv = one(c, "SELECT service_id, base_price FROM services WHERE status='ACTIVE' AND bay_type='DETAILING' ORDER BY service_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
-            Map<String, Object> washBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
-            Map<String, Object> detBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='DETAILING' AND status='AVAILABLE' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> washBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.bay_id=service_bays.bay_id AND a.status='IN_PROGRESS') ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
+            Map<String, Object> detBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='DETAILING' AND status='AVAILABLE' AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.bay_id=service_bays.bay_id AND a.status='IN_PROGRESS') ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             Map<String, Object> mechBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='MECHANICAL' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             Map<String, Object> inspector = one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id WHERE s.staff_id<>? AND s.status<>'OFF_DUTY' AND u.status='ACTIVE' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY", tech1Staff);
 
@@ -266,7 +266,7 @@ class AuditFixRegressionTest {
                 asgUnused = insertKey(c, "INSERT INTO assignments(booking_id,bay_id,technician_id,start_time,estimated_end_time,status) VALUES (?,?,?,?,?,'ASSIGNED')",
                         bookingId, mechBay.get("bay_id"), tech1Staff, t0.plusMinutes(75), t0.plusMinutes(105));
 
-                jobId = wo.checkIn(bookingId, number(inspector, "staff_id"), 12345, "HALF", "Bình thường", "Không", List.of(), "BEFORE", "Ảnh đầu vào", adminUser);
+                jobId = wo.checkIn(bookingId, wo.actorStaffId(adminUser), 12345, "HALF", "Bình thường", "Không", List.of(), "BEFORE", "Ảnh đầu vào", adminUser);
                 wo.start(jobId, tech1User);
                 assertEquals("IN_PROGRESS", one(c, "SELECT status FROM assignments WHERE assignment_id=?", asg1).get("status"));
                 assertEquals("ASSIGNED", one(c, "SELECT status FROM assignments WHERE assignment_id=?", asg2).get("status"));
@@ -285,7 +285,7 @@ class AuditFixRegressionTest {
                 assertThrows(IllegalArgumentException.class, () -> wo.qc(jid, tech1Staff, itemIds, itemIds, "Tự QC", tech1User));
 
                 // Independent checker passes QC
-                wo.qc(jobId, number(inspector, "staff_id"), itemIds, itemIds, "Đạt chuẩn", adminUser);
+                wo.qc(jobId, wo.actorStaffId(adminUser), itemIds, itemIds, "Đạt chuẩn", adminUser);
                 assertEquals("COMPLETED", one(c, "SELECT status FROM assignments WHERE assignment_id=?", asg1).get("status"));
                 assertEquals("COMPLETED", one(c, "SELECT status FROM assignments WHERE assignment_id=?", asg2).get("status"));
                 assertEquals("ASSIGNED", one(c, "SELECT status FROM assignments WHERE assignment_id=?", asgUnused).get("status"),

@@ -108,6 +108,10 @@ public class WorkOrderServlet extends HttpServlet {
             }
             request.setAttribute("csrfToken", CsrfUtil.getToken(request.getSession()));
             request.setAttribute("stateLabels", STATE_LABELS);
+            request.setAttribute("routePath", path);
+            request.setAttribute("statusFilter", WorkOrderService.jobStatusFilter(request.getParameter("status")));
+            request.setAttribute("listQuery", WorkOrderRules.text(request.getParameter("q"), 80, false));
+            request.setAttribute("listPage", readPage(request));
 
             if ("/checkin".equals(path)) {
                 showCheckIn(request, response);
@@ -129,13 +133,15 @@ public class WorkOrderServlet extends HttpServlet {
     private void showCheckIn(HttpServletRequest request, HttpServletResponse response)
             throws SQLException, ServletException, IOException {
         request.setAttribute("bookings", workOrderService.search(request.getParameter("q")));
-        request.setAttribute("staffList", workOrderService.staffList());
+        if (request.getParameter("bookingId") != null) {
+            request.setAttribute("selectedBooking", workOrderService.checkInBooking(readId(request, "bookingId")));
+        }
         forward(request, response, "checkin");
     }
 
     private void showJobList(HttpServletRequest request, HttpServletResponse response, User user, String path)
             throws SQLException, ServletException, IOException {
-        String statusFilter = request.getParameter("status");
+        String statusFilter = WorkOrderService.jobStatusFilter(request.getParameter("status"));
         request.setAttribute("routePath", path);
         request.setAttribute("statusFilter", statusFilter);
         switch (path) {
@@ -156,7 +162,12 @@ public class WorkOrderServlet extends HttpServlet {
                 request.setAttribute("pageSubheading", "Theo dõi tiếp nhận, tiến độ thi công từng công đoạn và kiểm định chất lượng.");
                 break;
         }
-        request.setAttribute("jobs", workOrderService.jobsByRoute(user, path, statusFilter));
+        com.carcare.dal.JobDAO.JobPage page = workOrderService.jobPage(user, path, statusFilter,
+                request.getParameter("q"), readPage(request));
+        request.setAttribute("jobs", page.jobs());
+        request.setAttribute("listPage", page.page());
+        request.setAttribute("pageCount", page.pageCount());
+        request.setAttribute("totalJobs", page.total());
         forward(request, response, "list");
     }
 
@@ -177,7 +188,10 @@ public class WorkOrderServlet extends HttpServlet {
         request.setAttribute("qualityChecks", workOrderService.quality(jobId, user));
         request.setAttribute("staffList", staffList);
         request.setAttribute("services", workOrderService.serviceList());
-        request.setAttribute("canWork", workOrderService.supervisor(user) || user.hasRole("TECHNICIAN"));
+        request.setAttribute("canWork", job.get("can_work"));
+        request.setAttribute("canQc", job.get("can_qc"));
+        request.setAttribute("canUpload", job.get("can_upload"));
+        request.setAttribute("canSubmitQc", job.get("can_submit_qc"));
         forward(request, response, "detail");
     }
 
@@ -265,8 +279,14 @@ public class WorkOrderServlet extends HttpServlet {
                 auditLogService.recordSuccess(request, user, "WORK_ORDER", audit.action, audit.entityType,
                         audit.entityId, audit.summary, audit.oldValue, audit.newValue);
                 committed = true;
-                SecurityUtil.setFlashMessage(request, "success", "Đã lưu kết quả thành công.");
-                String target = user.hasRole("CUSTOMER") ? "/additional-services" : "/jobs?jobId=" + jobId;
+                boolean qcNavigation = "/quality-checks".equals(path) || "submitQC".equals(action);
+                String message = "/quality-checks".equals(path) ? "Đã lưu kết quả QC thành công."
+                        : "submitQC".equals(action) ? "Đã gửi phiếu kiểm định chất lượng." : "Đã lưu kết quả thành công.";
+                SecurityUtil.setFlashMessage(request, "success", message);
+                boolean customerDecision = "/additional-services".equals(path) && ("approve".equals(action) || "reject".equals(action));
+                String target = qcNavigation ? "/quality-checks?jobId=" + jobId + "&status=ALL&q=JOB-" + jobId + "#qcSection"
+                        : customerDecision ? "/additional-services"
+                        : ("/checkin".equals(path) ? "/jobs" : path) + "?jobId=" + jobId;
                 response.sendRedirect(request.getContextPath() + target);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 Object failedEntity = audit.entityId;
@@ -305,7 +325,7 @@ public class WorkOrderServlet extends HttpServlet {
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("ODO không hợp lệ.");
         }
-        int inspectorId = readId(request, "inspectorId");
+        int inspectorId = workOrderService.actorStaffId(user);
         String fuel = request.getParameter("fuel");
         List<String> photoNames = savePhotos(request, storedFiles);
 
@@ -313,6 +333,7 @@ public class WorkOrderServlet extends HttpServlet {
                 request.getParameter("exterior"), request.getParameter("belongings"), photoNames,
                 request.getParameter("photoStage"), request.getParameter("photoCaption"), user);
 
+        storedFiles.clear(); // Database commit owns these files now.
         audit.entityId = jobId;
         audit.summary = "Check-in Booking #" + bookingId + " -> Job Card #" + jobId;
         audit.oldValue = AuditLogService.mapOf("bookingStatus", "CONFIRMED");
@@ -337,6 +358,7 @@ public class WorkOrderServlet extends HttpServlet {
         String photoCaption = request.getParameter("photoCaption");
         List<String> photoNames = savePhotos(request, storedFiles);
         workOrderService.addPhotos(jobId, photoNames, photoStage, photoCaption, user);
+        storedFiles.clear();
         audit.summary = "Tải lên " + photoNames.size() + " ảnh kiểm tra Job Card #" + jobId;
         audit.newValue = AuditLogService.mapOf("jobId", jobId, "photoCount", photoNames.size(),
                 "photoStage", photoStage, "caption", photoCaption, "files", photoNames);
@@ -420,7 +442,7 @@ public class WorkOrderServlet extends HttpServlet {
         audit.entityType = "QC";
         int jobId = readId(request, "jobId");
         audit.entityId = jobId;
-        int checkerId = readId(request, "checkerId");
+        int checkerId = workOrderService.actorStaffId(user);
         Set<Integer> passed = readIdSet(request, "passed");
         Set<Integer> reviewed = readIdSet(request, "reviewed");
         String notes = request.getParameter("notes");
@@ -587,6 +609,13 @@ public class WorkOrderServlet extends HttpServlet {
             // rơi xuống thông báo lỗi bên dưới
         }
         throw new IllegalArgumentException("Mã dữ liệu không hợp lệ: " + name);
+    }
+
+    private int readPage(HttpServletRequest request) {
+        String raw = request.getParameter("page");
+        if (raw == null || raw.isBlank()) return 1;
+        try { return Math.max(1, Integer.parseInt(raw)); }
+        catch (NumberFormatException e) { throw new IllegalArgumentException("Số trang không hợp lệ."); }
     }
 
     /** Đọc danh sách mã hạng mục (checkbox) thành tập số nguyên. */

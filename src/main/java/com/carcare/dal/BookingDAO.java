@@ -101,6 +101,11 @@ public class BookingDAO extends DBContext {
                     default -> false;
                 };
                 if (!allowed) { conn.rollback(); return false; }
+                boolean staffActor = ActorDAO.frontDesk(conn, changedBy);
+                if (("cancel".equals(action) && (staffActor || !ActorDAO.bookingOwner(conn, bookingId, changedBy)))
+                        || (!"cancel".equals(action) && !staffActor)) {
+                    conn.rollback(); return false;
+                }
 
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE bookings SET status = ? WHERE booking_id = ? AND status = ?")) {
@@ -773,6 +778,10 @@ public class BookingDAO extends DBContext {
                 if (!"PENDING".equalsIgnoreCase(oldStatus) && !"CONFIRMED".equalsIgnoreCase(oldStatus)) {
                     conn.rollback();
                     return "Chỉ được đổi lịch khi lịch hẹn ở trạng thái Chờ xác nhận hoặc Đã xác nhận.";
+                }
+                if (!ActorDAO.frontDesk(conn, changedByUserId) && !ActorDAO.bookingOwner(conn, bookingId, changedByUserId)) {
+                    conn.rollback();
+                    return "Bạn không có quyền đổi lịch hẹn này.";
                 }
 
                 List<Integer> serviceIds = new ArrayList<>();

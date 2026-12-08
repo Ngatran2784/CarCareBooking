@@ -51,7 +51,30 @@ public class WorkOrderService {
 
     /** Quản lý hoặc quản trị: được thao tác thay kỹ thuật viên. */
     public boolean supervisor(User user) {
-        return user.hasRole("ADMIN") || user.hasRole("MANAGER");
+        return WorkflowAccess.supervisor(user);
+    }
+
+    public int actorStaffId(User user) throws SQLException {
+        try (Connection c = DBContext.getConnection()) {
+            return jobDAO.findActiveStaffIdByUser(c, user.getUserId());
+        }
+    }
+
+    /** Presentation decisions use the same rules as commands; POST always rechecks under locks. */
+    private void accessFlags(Connection c, Map<String, Object> job, User user) throws SQLException {
+        int self = jobDAO.activeStaffIdOrZero(c, user.getUserId());
+        List<Map<String, Object>> assignments = jobDAO.lockActiveAssignments(c, job.get("booking_id"));
+        boolean liveBooking = Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status"));
+        boolean canWork = liveBooking && WorkflowAccess.canWork(user, self, assignments);
+        int jobId = JobDAO.number(job, "job_id");
+        boolean qcReady = jobDAO.hasItems(c, jobId) && !jobDAO.hasUnfinishedItems(c, jobId)
+                && !jobDAO.hasPendingRequests(c, jobId);
+        job.put("can_work", canWork);
+        job.put("actor_staff_id", self);
+        job.put("can_qc", qcReady && "IN_PROGRESS".equals(job.get("booking_status")) && WorkflowAccess.canQc(user, self,
+                jobDAO.participated(c, job.get("booking_id"), self), String.valueOf(job.get("status"))));
+        job.put("can_upload", liveBooking && (frontDesk(user) || canWork) && WORKABLE_STATUSES.contains(job.get("status")));
+        job.put("can_submit_qc", canWork && "IN_SERVICE".equals(job.get("status")) && qcReady);
     }
 
     /** Có công đoạn nào trong danh sách do nhân viên này phụ trách không? */
@@ -70,6 +93,7 @@ public class WorkOrderService {
      * Đồng thời gắn lại Job Card với công đoạn đầu tiên nếu liên kết cũ không còn hiệu lực.
      */
     private List<Map<String, Object>> requireAssigned(Connection c, Map<String, Object> job, User user) throws SQLException {
+        require(Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status")), "Lịch hẹn không còn cho phép thi công.");
         List<Map<String, Object>> assignments = jobDAO.lockActiveAssignments(c, job.get("booking_id"));
         require(!assignments.isEmpty(), "Công việc chưa được phân công khoang và kỹ thuật viên.");
 
@@ -97,23 +121,20 @@ public class WorkOrderService {
 
     /**
      * Kiểm tra quyền xem Job Card: lễ tân xem tất cả, khách hàng chỉ xem xe của mình,
-     * kỹ thuật viên xem việc được phân công hoặc việc đang chờ QC (để kiểm định chéo).
+     * kỹ thuật viên xem việc được phân công, việc đang chờ QC hoặc phiếu mình đã kiểm định.
      */
     private void requireVisible(Connection c, Map<String, Object> job, User user) throws SQLException {
         if (frontDesk(user)) {
+            return;
+        }
+        if (user.hasRole("TECHNICIAN") && jobDAO.visibleToTechnician(c, job.get("job_id"), user.getUserId())) {
             return;
         }
         if (user.hasRole("CUSTOMER")) {
             jobDAO.requireCustomerOwner(c, job.get("customer_id"), user.getUserId());
             return;
         }
-        require(user.hasRole("TECHNICIAN"), NOT_ASSIGNED);
-        if ("QC_PENDING".equals(job.get("status"))) {
-            return;
-        }
-        int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
-        List<Map<String, Object>> assignments = jobDAO.findAssignedTechnicians(c, job.get("booking_id"));
-        require(hasTechnician(assignments, selfStaffId), NOT_ASSIGNED);
+        require(false, NOT_ASSIGNED);
     }
 
     // =====================================================================
@@ -132,6 +153,18 @@ public class WorkOrderService {
         return jobDAO.searchOpenBookings(text(query, 50, false));
     }
 
+    public Map<String, Object> checkInBooking(int bookingId) throws SQLException {
+        try (Connection c = DBContext.beginTransaction()) {
+            try {
+                Map<String, Object> booking = jobDAO.lockBooking(c, bookingId);
+                boolean eligible = "CONFIRMED".equals(booking.get("status"))
+                        && !jobDAO.hasJobCard(c, bookingId) && jobDAO.hasBookingServices(c, bookingId);
+                DBContext.commit(c);
+                return eligible ? booking : null;
+            } catch (SQLException | RuntimeException e) { DBContext.rollback(c); throw e; }
+        }
+    }
+
     /** Danh sách công việc theo menu; kỹ thuật viên chỉ thấy việc của mình. */
     public List<Map<String, Object>> jobsByRoute(User user, String routePath, String statusFilter) throws SQLException {
         Integer technicianUserId = null;
@@ -139,7 +172,20 @@ public class WorkOrderService {
             require(user.hasRole("TECHNICIAN"), "Bạn không có quyền xem công việc.");
             technicianUserId = user.getUserId();
         }
-        return jobDAO.findJobs(technicianUserId, routePath, statusFilter);
+        return jobDAO.findJobs(technicianUserId, routePath, jobStatusFilter(statusFilter));
+    }
+
+    public static String jobStatusFilter(String value) {
+        String status = value == null || value.isBlank() ? "ALL" : value.trim().toUpperCase(java.util.Locale.ROOT);
+        require(Set.of("ALL","CREATED","INSPECTING","IN_SERVICE","QC_PENDING","QC_PASSED","DONE",
+                "PASSED","FAILED","REWORK_REQUIRED").contains(status), "Bộ lọc trạng thái không hợp lệ.");
+        return status;
+    }
+
+    public JobDAO.JobPage jobPage(User user, String routePath, String status, String query, int page) throws SQLException {
+        require(frontDesk(user) || user.hasRole("TECHNICIAN"), "Bạn không có quyền xem công việc.");
+        return jobDAO.findJobPage(frontDesk(user) ? null : user.getUserId(), routePath,
+                jobStatusFilter(status), text(query,80,false), page);
     }
 
     /** Chi tiết Job Card sau khi kiểm tra quyền xem (khóa ngắn để đọc nhất quán). */
@@ -149,6 +195,7 @@ public class WorkOrderService {
                 Map<String, Object> locked = jobDAO.lockJob(c, jobId);
                 requireVisible(c, locked, user);
                 Map<String, Object> job = jobDAO.findJobDetail(c, jobId);
+                accessFlags(c, job, user);
                 DBContext.commit(c);
                 return job;
             } catch (SQLException | RuntimeException e) {
@@ -164,8 +211,16 @@ public class WorkOrderService {
     }
 
     public List<Map<String, Object>> items(int jobId, User user) throws SQLException {
-        detail(jobId, user);
-        return jobDAO.findItems(jobId);
+        Map<String, Object> job = detail(jobId, user);
+        List<Map<String, Object>> items = jobDAO.findItems(jobId);
+        List<Map<String, Object>> assignments = jobDAO.findAssignments(JobDAO.number(job, "booking_id"));
+        int self = ((Number) job.get("actor_staff_id")).intValue();
+        for (Map<String, Object> item : items) {
+            item.put("can_complete", Boolean.TRUE.equals(job.get("can_work"))
+                    && assignments.stream().anyMatch(a -> String.valueOf(a.get("bay_type")).equalsIgnoreCase(String.valueOf(item.get("bay_type")))
+                    && (supervisor(user) || JobDAO.number(a, "technician_id") == self)));
+        }
+        return items;
     }
 
     public List<Map<String, Object>> inspections(int jobId, User user) throws SQLException {
@@ -245,13 +300,16 @@ public class WorkOrderService {
         String goods = text(belongings, 2000, false);
         String storedCaption = formatPhotoCaption(photoStage, photoCaption);
 
+        require(photoStage == null || "BEFORE".equalsIgnoreCase(photoStage), "Ảnh tiếp nhận phải là ảnh BEFORE.");
+
         try (Connection c = DBContext.beginTransaction()) {
             try {
                 Map<String, Object> booking = jobDAO.lockBooking(c, bookingId);
                 require("CONFIRMED".equals(booking.get("status")), "Chỉ tiếp nhận lịch đã xác nhận và chưa check-in.");
                 require(!jobDAO.hasJobCard(c, bookingId), "Lịch đã có thẻ công việc.");
                 require(jobDAO.hasBookingServices(c, bookingId), "Lịch chưa có hạng mục dịch vụ.");
-                jobDAO.requireActiveStaff(c, inspectorId);
+                int actorStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
+                require(inspectorId == actorStaffId, "Sai nhân sự tiếp nhận.");
 
                 int jobId = jobDAO.insertJobCard(c, bookingId);
                 Object firstAssignmentId = jobDAO.findFirstAssignmentId(c, bookingId);
@@ -267,6 +325,7 @@ public class WorkOrderService {
                 jobDAO.insertBookingHistory(c, bookingId, "CONFIRMED", "CHECKED_IN", user.getUserId(),
                         "Tiếp nhận xe và lập biên bản kiểm tra");
 
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "CHECKIN", "JOB_CARD", jobId, "CHECKIN", null, null);
                 DBContext.commit(c);
                 return jobId;
             } catch (SQLException | RuntimeException e) {
@@ -284,7 +343,8 @@ public class WorkOrderService {
         try (Connection c = DBContext.beginTransaction()) {
             try {
                 Map<String, Object> job = jobDAO.lockJob(c, jobId);
-                require(!Set.of("QC_PASSED", "DONE").contains(job.get("status")), "Công việc đã nghiệm thu.");
+                require(WORKABLE_STATUSES.contains(job.get("status")), "Chỉ bổ sung ảnh trước khi gửi QC.");
+                require(Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status")), "Lịch hẹn không còn cho phép bổ sung ảnh.");
                 if (!frontDesk(user)) {
                     requireAssigned(c, job, user);
                 }
@@ -292,6 +352,7 @@ public class WorkOrderService {
                 for (String path : paths) {
                     jobDAO.insertPhoto(c, inspectionId, path, storedCaption);
                 }
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "PHOTOS_ADDED", "JOB_CARD", jobId, "PHOTOS_ADDED", null, null);
                 DBContext.commit(c);
             } catch (SQLException | RuntimeException e) {
                 DBContext.rollback(c);
@@ -319,6 +380,8 @@ public class WorkOrderService {
                 require(BusinessRuleValidator.canStartJob(bookingStatus, checkedIn), "Xe chưa được tiếp nhận hợp lệ.");
                 String jobStatus = String.valueOf(job.get("status"));
                 require(WORKABLE_STATUSES.contains(jobStatus), "Trạng thái không cho phép bắt đầu.");
+                require("IN_SERVICE".equals(jobStatus) || "CHECKED_IN".equals(job.get("booking_status")),
+                        "Trạng thái lịch và thẻ công việc không nhất quán.");
 
                 // Kỹ thuật viên bắt đầu công đoạn của chính mình; quản lý bắt đầu công đoạn ASSIGNED đầu tiên
                 Integer selfStaffId = supervisor(user) ? null : jobDAO.findActiveStaffIdByUser(c, user.getUserId());
@@ -342,9 +405,11 @@ public class WorkOrderService {
                             user.getUserId(), "Kỹ thuật viên bắt đầu thi công Job Card #" + jobId);
                 }
                 if (stageToStart != null) {
+                    jobDAO.requireStageAvailable(c, stageToStart);
                     jobDAO.startAssignment(c, stageToStart.get("assignment_id"));
                     jobDAO.occupyBay(c, stageToStart.get("bay_id"));
                 }
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "WORK_STARTED", "JOB_CARD", jobId, "WORK_STARTED", null, null);
                 DBContext.commit(c);
             } catch (SQLException | RuntimeException e) {
                 DBContext.rollback(c);
@@ -376,11 +441,14 @@ public class WorkOrderService {
                 String itemBayType = String.valueOf(item.get("bay_type"));
                 List<Map<String, Object>> stageAssignments = new ArrayList<>();
                 for (Map<String, Object> assignment : assignments) {
-                    if (itemBayType.equalsIgnoreCase(String.valueOf(assignment.get("bay_type")))) {
+                    if (itemBayType.equalsIgnoreCase(String.valueOf(assignment.get("bay_type")))
+                            && (supervisor(user) || JobDAO.number(assignment, "technician_id")
+                            == jobDAO.findActiveStaffIdByUser(c, user.getUserId()))) {
                         stageAssignments.add(assignment);
                     }
                 }
-                if (!supervisor(user) && !stageAssignments.isEmpty()) {
+                require(!stageAssignments.isEmpty(), "Hạng mục chưa được điều phối công đoạn phù hợp.");
+                if (!supervisor(user)) {
                     int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
                     require(hasTechnician(stageAssignments, selfStaffId),
                             "Hạng mục thuộc công đoạn " + itemBayType + " do kỹ thuật viên khác phụ trách.");
@@ -389,6 +457,7 @@ public class WorkOrderService {
                 // Công đoạn chưa bắt đầu thì bắt đầu luôn
                 for (Map<String, Object> stage : stageAssignments) {
                     if ("ASSIGNED".equals(stage.get("status"))) {
+                        jobDAO.requireStageAvailable(c, stage);
                         jobDAO.startAssignment(c, stage.get("assignment_id"));
                         jobDAO.occupyBay(c, stage.get("bay_id"));
                     }
@@ -403,6 +472,7 @@ public class WorkOrderService {
                         jobDAO.releaseBay(c, stage.get("bay_id"));
                     }
                 }
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ITEM_COMPLETED", "JOB_CARD", jobId, "ITEM_COMPLETED", null, null);
                 DBContext.commit(c);
             } catch (SQLException | RuntimeException e) {
                 DBContext.rollback(c);
@@ -422,6 +492,7 @@ public class WorkOrderService {
                 require(!jobDAO.hasUnfinishedItems(c, jobId), "Còn hạng mục chưa hoàn thành.");
                 require(!jobDAO.hasPendingRequests(c, jobId), "Còn dịch vụ phát sinh chờ khách hàng phản hồi.");
                 jobDAO.updateJobStatus(c, jobId, "QC_PENDING");
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "QC_SENT", "JOB_CARD", jobId, "QC_SENT", null, null);
                 DBContext.commit(c);
             } catch (SQLException | RuntimeException e) {
                 DBContext.rollback(c);
@@ -447,6 +518,7 @@ public class WorkOrderService {
                 jobDAO.requireActiveService(c, serviceId);
                 require(!jobDAO.hasOpenRequest(c, jobId, serviceId), "Dịch vụ đã được đề xuất.");
                 jobDAO.insertAdditionalRequest(c, jobId, serviceId, note, cost);
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ADDITIONAL_PROPOSED", "JOB_CARD", jobId, "ADDITIONAL_PROPOSED", null, null);
                 DBContext.commit(c);
             } catch (SQLException | RuntimeException e) {
                 DBContext.rollback(c);
@@ -465,6 +537,7 @@ public class WorkOrderService {
                 Map<String, Object> job = jobDAO.lockJob(c, jobDAO.findRequestJobId(c, requestId));
                 jobDAO.requireCustomerOwner(c, job.get("customer_id"), user.getUserId());
                 Map<String, Object> request = jobDAO.lockAdditionalRequest(c, requestId);
+                require(Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status")), "Lịch hẹn không còn nhận phản hồi phát sinh.");
                 require("PENDING".equals(request.get("customer_approved")), "Yêu cầu đã được phản hồi.");
                 require(WORKABLE_STATUSES.contains(job.get("status")), "Công việc không còn nhận dịch vụ phát sinh.");
 
@@ -472,6 +545,7 @@ public class WorkOrderService {
                 if (approved) {
                     jobDAO.insertApprovedItem(c, job.get("job_id"), request.get("service_id"), requestId, request.get("estimated_cost"));
                 }
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ADDITIONAL_DECIDED", "JOB_CARD", job.get("job_id"), "ADDITIONAL_DECIDED", null, null);
                 DBContext.commit(c);
             } catch (SQLException | RuntimeException e) {
                 DBContext.rollback(c);
@@ -499,22 +573,16 @@ public class WorkOrderService {
             try {
                 Map<String, Object> job = jobDAO.lockJob(c, jobId);
                 require(supervisor(user) || user.hasRole("TECHNICIAN"), "Bạn không có quyền kiểm định.");
+                require("IN_PROGRESS".equals(job.get("booking_status")), "Lịch hẹn không ở bước thi công và kiểm định.");
 
                 // Chống Self-QC: người kiểm định không được là kỹ thuật viên của bất kỳ công đoạn nào
                 List<Map<String, Object>> assignments = jobDAO.lockActiveAssignments(c, job.get("booking_id"));
-                Set<Integer> assignedTechnicians = new HashSet<>();
-                for (Map<String, Object> assignment : assignments) {
-                    assignedTechnicians.add(JobDAO.number(assignment, "technician_id"));
-                }
-                if (!supervisor(user)) {
-                    int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
-                    require(!assignedTechnicians.contains(selfStaffId),
-                            "Kỹ thuật viên thi công không được tự kiểm định (Self-QC) công việc của mình.");
-                    require(checkerId == selfStaffId, "Sai nhân sự kiểm định.");
-                }
-                require(!assignedTechnicians.contains(checkerId), "Người kiểm định chất lượng phải khác kỹ thuật viên trực tiếp thi công.");
-                jobDAO.requireActiveStaff(c, checkerId);
-                require("QC_PENDING".equals(job.get("status")), "Chỉ kiểm định công việc đang chờ QC.");
+                int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
+                require(checkerId == selfStaffId, "Sai nhân sự kiểm định.");
+                require(WorkflowAccess.canQc(user, selfStaffId,
+                        jobDAO.participated(c, job.get("booking_id"), selfStaffId), String.valueOf(job.get("status"))),
+                        "Chỉ nhân sự độc lập được kiểm định công việc đang chờ QC (không được Self-QC).");
+                require(!jobDAO.hasPendingRequests(c, jobId), "Còn phát sinh chờ duyệt.");
 
                 // Phải kiểm đủ mọi hạng mục, và mọi hạng mục phải đã hoàn thành
                 List<Map<String, Object>> items = jobDAO.lockItems(c, jobId);
@@ -569,6 +637,7 @@ public class WorkOrderService {
                         }
                     }
                 }
+                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "QC_RESULT", "JOB_CARD", jobId, "QC_RESULT", null, null);
                 DBContext.commit(c);
             } catch (SQLException | RuntimeException e) {
                 DBContext.rollback(c);

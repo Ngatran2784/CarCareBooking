@@ -133,7 +133,7 @@ public class ReviewServlet extends HttpServlet {
         review.setRating(rating);
         review.setComment(comment != null ? comment : "");
 
-        if (reviewDAO.insert(review)) {
+        if (reviewDAO.insertForUser(review, currentUser.getUserId())) {
             auditLogService.recordSuccess(request, currentUser, "REVIEW", "REVIEW_CREATE", "BOOKING",
                     bookingId, "Đánh giá Booking #" + bookingId + " (" + rating + " sao)", null,
                     AuditLogService.mapOf("bookingId", bookingId, "rating", rating, "comment", review.getComment()));
