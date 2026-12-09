@@ -6,7 +6,6 @@ import model.dao.ReportDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -19,16 +18,9 @@ import java.time.ZoneId;
  * Mapping: /home
  */
 @WebServlet(name = "HomeServlet", urlPatterns = {"/home"})
-public class HomeServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class HomeServlet extends BaseServlet {
 
-    private ReportDAO reportDAO;
-
-    @Override
-    public void init() throws ServletException {
-        super.init();
-        this.reportDAO = new ReportDAO();
-    }
+    private final ReportDAO reportDAO = new ReportDAO();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -69,7 +61,7 @@ public class HomeServlet extends HttpServlet {
         }
 
         // Chuyển tiếp tới giao diện Dashboard
-        request.getRequestDispatcher("/WEB-INF/views/dashboard/index.jsp").forward(request, response);
+        view(request, response, "dashboard/index.jsp");
     }
 
     /** Chọn Dashboard hiển thị theo vai trò. */

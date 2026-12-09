@@ -7,7 +7,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
@@ -54,8 +53,7 @@ public class BookingHistoryDAO extends DBContext {
         int changedBy = rs.getInt("changed_by");
         item.setChangedBy(rs.wasNull() ? null : changedBy);
         item.setChangedByName(rs.getString("changed_by_name"));
-        Timestamp changedAt = rs.getTimestamp("change_time");
-        if (changedAt != null) item.setChangeTime(changedAt.toLocalDateTime());
+        item.setChangeTime(dateTime(rs, "change_time"));
         item.setComment(rs.getString("comment"));
         return item;
     }

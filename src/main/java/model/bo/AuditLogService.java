@@ -52,14 +52,8 @@ public class AuditLogService {
      */
     public static Map<String, Object> mapOf(Object... kvPairs) {
         Map<String, Object> map = new LinkedHashMap<>();
-        if (kvPairs == null) {
-            return map;
-        }
-        for (int i = 0; i + 1 < kvPairs.length; i += 2) {
-            Object k = kvPairs[i];
-            if (k != null) {
-                map.put(String.valueOf(k), kvPairs[i + 1]);
-            }
+        for (int i = 0; kvPairs != null && i + 1 < kvPairs.length; i += 2) {
+            if (kvPairs[i] != null) map.put(String.valueOf(kvPairs[i]), kvPairs[i + 1]);
         }
         return map;
     }
@@ -98,8 +92,7 @@ public class AuditLogService {
 
     public void recordFailure(HttpServletRequest req, User actor, String actorUsernameFallback,
                               String moduleName, String actionName,
-                              String entityType, Object entityId, String targetSummary,
-                              String errorMessage) {
+                              String entityType, Object entityId, String targetSummary, String errorMessage) {
         record(req, actor, actorUsernameFallback, moduleName, actionName, entityType, entityId,
                 targetSummary, null, null, false, errorMessage);
     }
@@ -107,8 +100,7 @@ public class AuditLogService {
     public void record(HttpServletRequest req, User actor, String actorUsernameFallback,
                        String moduleName, String actionName,
                        String entityType, Object entityId, String targetSummary,
-                       Map<String, ?> oldMap, Map<String, ?> newMap,
-                       boolean success, String errorMessage) {
+                       Map<String, ?> oldMap, Map<String, ?> newMap, boolean success, String errorMessage) {
         AuditLog log = buildLog(req, actor, actorUsernameFallback, moduleName, actionName,
                 entityType, entityId, targetSummary, oldMap, newMap, success, errorMessage);
         auditLogDAO.insert(log);
@@ -117,8 +109,7 @@ public class AuditLogService {
     public AuditLog buildLog(HttpServletRequest req, User actor, String actorUsernameFallback,
                              String moduleName, String actionName,
                              String entityType, Object entityId, String targetSummary,
-                             Map<String, ?> oldMap, Map<String, ?> newMap,
-                             boolean success, String errorMessage) {
+                             Map<String, ?> oldMap, Map<String, ?> newMap, boolean success, String errorMessage) {
         AuditLog log = new AuditLog();
         if (actor != null) {
             if (actor.getUserId() > 0) {
@@ -181,33 +172,13 @@ public class AuditLogService {
         writer.write("ID,Thời gian,Tài khoản,Vai trò,Phân hệ,Hành động,Đối tượng,Mã bản ghi,Tóm tắt,Trạng thái,Giá trị cũ,Giá trị mới,Thông báo lỗi,IP\r\n");
         for (AuditLog log : logs) {
             String timeStr = log.getCreatedAt() != null ? fmt.format(log.getCreatedAt()) : "";
-            writer.write(csvCell(String.valueOf(log.getAuditId())));
-            writer.write(',');
-            writer.write(csvCell(timeStr));
-            writer.write(',');
-            writer.write(csvCell(log.getActorUsername()));
-            writer.write(',');
-            writer.write(csvCell(log.getActorRole()));
-            writer.write(',');
-            writer.write(csvCell(log.getModuleName()));
-            writer.write(',');
-            writer.write(csvCell(log.getActionName()));
-            writer.write(',');
-            writer.write(csvCell(log.getEntityType()));
-            writer.write(',');
-            writer.write(csvCell(log.getEntityId()));
-            writer.write(',');
-            writer.write(csvCell(log.getTargetSummary()));
-            writer.write(',');
-            writer.write(csvCell(log.getStatus()));
-            writer.write(',');
-            writer.write(csvCell(log.getOldValue()));
-            writer.write(',');
-            writer.write(csvCell(log.getNewValue()));
-            writer.write(',');
-            writer.write(csvCell(log.getErrorMessage()));
-            writer.write(',');
-            writer.write(csvCell(log.getIpAddress()));
+            String[] cells = {String.valueOf(log.getAuditId()), timeStr, log.getActorUsername(), log.getActorRole(),
+                    log.getModuleName(), log.getActionName(), log.getEntityType(), log.getEntityId(), log.getTargetSummary(),
+                    log.getStatus(), log.getOldValue(), log.getNewValue(), log.getErrorMessage(), log.getIpAddress()};
+            for (int i = 0; i < cells.length; i++) {
+                if (i > 0) writer.write(',');
+                writer.write(csvCell(cells[i]));
+            }
             writer.write("\r\n");
         }
         writer.flush();
@@ -235,12 +206,9 @@ public class AuditLogService {
             appendJsonMap((Map<String, ?>) nestedMap, sb);
         } else if (value instanceof Collection<?> col) {
             sb.append('[');
-            boolean first = true;
+            int i = 0;
             for (Object item : col) {
-                if (!first) {
-                    sb.append(", ");
-                }
-                first = false;
+                if (i++ > 0) sb.append(", ");
                 appendJsonValue(item, sb);
             }
             sb.append(']');
@@ -251,23 +219,15 @@ public class AuditLogService {
 
     private static void appendJsonMap(Map<String, ?> map, StringBuilder sb) {
         sb.append('{');
-        boolean first = true;
+        int i = 0;
         for (Map.Entry<?, ?> entry : map.entrySet()) {
-            if (entry.getKey() == null) {
-                continue;
-            }
+            if (entry.getKey() == null) continue;
             String key = String.valueOf(entry.getKey());
-            if (!first) {
-                sb.append(", ");
-            }
-            first = false;
+            if (i++ > 0) sb.append(", ");
             appendJsonString(key, sb);
             sb.append(": ");
-            if (isSensitiveKey(key)) {
-                appendJsonString("***REDACTED***", sb);
-            } else {
-                appendJsonValue(entry.getValue(), sb);
-            }
+            // Khóa nhạy cảm (mật khẩu, token...) luôn bị che giá trị
+            appendJsonValue(isSensitiveKey(key) ? "***REDACTED***" : entry.getValue(), sb);
         }
         sb.append('}');
     }
@@ -297,14 +257,9 @@ public class AuditLogService {
     }
 
     public static boolean isSensitiveKey(String key) {
-        if (key == null) {
-            return false;
-        }
+        if (key == null) return false;
         String normalized = key.trim().toLowerCase(Locale.ROOT).replace("-", "").replace("_", "");
-        if (SENSITIVE_KEYS.contains(normalized)) {
-            return true;
-        }
-        return normalized.contains("password")
+        return SENSITIVE_KEYS.contains(normalized) || normalized.contains("password")
                 || normalized.contains("token")
                 || normalized.contains("secret")
                 || normalized.equals("otp")
@@ -333,40 +288,22 @@ public class AuditLogService {
                 ip = req.getRemoteAddr();
             }
         }
-        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
-            return "127.0.0.1";
-        }
-        if (ip != null && ip.length() > 64) {
-            return ip.substring(0, 64);
-        }
-        return ip;
+        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) return "127.0.0.1";
+        return ip != null && ip.length() > 64 ? ip.substring(0, 64) : ip;
     }
 
     public static String extractUserAgent(HttpServletRequest req) {
-        if (req == null) {
-            return null;
-        }
-        String ua = req.getHeader("User-Agent");
-        if (!nonBlank(ua)) {
-            return null;
-        }
-        String trimmed = ua.trim();
-        return trimmed.length() <= 255 ? trimmed : trimmed.substring(0, 255);
+        String ua = req == null ? null : req.getHeader("User-Agent");
+        if (!nonBlank(ua)) return null;
+        ua = ua.trim();
+        return ua.length() <= 255 ? ua : ua.substring(0, 255);
     }
 
     static String csvCell(String raw) {
-        if (raw == null) {
-            return "\"\"";
-        }
-        String val = raw;
-        if (!val.isEmpty()) {
-            char first = val.charAt(0);
-            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
-                val = "'" + val;
-            }
-        }
-        val = val.replace("\"", "\"\"");
-        return "\"" + val + "\"";
+        if (raw == null) return "\"\"";
+        // Chặn CSV injection: ô bắt đầu bằng ký tự công thức được thêm dấu ' phía trước
+        String val = !raw.isEmpty() && "=+-@\t\r".indexOf(raw.charAt(0)) >= 0 ? "'" + raw : raw;
+        return "\"" + val.replace("\"", "\"\"") + "\"";
     }
 
     private static boolean nonBlank(String s) {

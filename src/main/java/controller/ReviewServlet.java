@@ -1,7 +1,6 @@
 package controller;
 
 import common.BusinessRuleValidator;
-import common.CsrfUtil;
 import common.SecurityUtil;
 import common.ValidationUtil;
 import model.bean.Review;
@@ -13,7 +12,6 @@ import model.dao.ReviewDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -26,27 +24,17 @@ import java.util.Map;
  * Mapping: /reviews
  */
 @WebServlet(name = "ReviewServlet", urlPatterns = {"/reviews"})
-public class ReviewServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class ReviewServlet extends BaseServlet {
 
-    private ReviewDAO reviewDAO;
-    private AuditLogService auditLogService;
-
-    @Override
-    public void init() throws ServletException {
-        this.reviewDAO = new ReviewDAO();
-        this.auditLogService = new AuditLogService();
-    }
+    private final ReviewDAO reviewDAO = new ReviewDAO();
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
 
-        String action = request.getParameter("action");
-        if (action == null || action.isBlank()) {
-            action = "list";
-        }
+        String action = action(request, "list");
 
         if ("create".equalsIgnoreCase(action) || "form".equalsIgnoreCase(action)) {
             handleCreateForm(request, response, currentUser);
@@ -58,27 +46,21 @@ public class ReviewServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
 
         if (!currentUser.hasRole("CUSTOMER")) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
-        if (!CsrfUtil.validateToken(request)) {
-            SecurityUtil.setFlash(request, "errorMessage", "Mã bảo mật CSRF không hợp lệ. Vui lòng thử lại.");
-            response.sendRedirect(request.getContextPath() + "/reviews");
-            return;
-        }
-
-        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
-        int rating = ValidationUtil.parseInt(request.getParameter("rating"), 0);
+        int bookingId = intParam(request, "bookingId");
+        int rating = intParam(request, "rating");
         String comment = request.getParameter("comment");
 
         if (rating < 1 || rating > 5) {
             SecurityUtil.setFlash(request, "errorMessage", "Vui lòng chọn số sao đánh giá hợp lệ từ 1 đến 5.");
-            response.sendRedirect(request.getContextPath() + "/reviews?action=create&bookingId=" + bookingId);
+            redirect(request, response, "/reviews?action=create&bookingId=" + bookingId);
             return;
         }
 
@@ -86,7 +68,7 @@ public class ReviewServlet extends HttpServlet {
             comment = comment.trim();
             if (comment.length() > 1000) {
                 SecurityUtil.setFlash(request, "errorMessage", "Nội dung nhận xét không được vượt quá 1.000 ký tự.");
-                response.sendRedirect(request.getContextPath() + "/reviews?action=create&bookingId=" + bookingId);
+                redirect(request, response, "/reviews?action=create&bookingId=" + bookingId);
                 return;
             }
         }
@@ -94,14 +76,14 @@ public class ReviewServlet extends HttpServlet {
         Map<String, Object> ctx = reviewDAO.getBookingReviewContext(bookingId);
         if (ctx == null) {
             SecurityUtil.setFlash(request, "errorMessage", "Không tìm thấy lịch hẹn cần đánh giá.");
-            response.sendRedirect(request.getContextPath() + "/reviews");
+            redirect(request, response, "/reviews");
             return;
         }
 
         int ownerUserId = (int) ctx.get("customerUserId");
         if (ownerUserId != currentUser.getUserId()) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
@@ -115,7 +97,7 @@ public class ReviewServlet extends HttpServlet {
             } else {
                 SecurityUtil.setFlash(request, "errorMessage", "Chỉ được đánh giá sau khi lịch hẹn đã hoàn tất bàn giao xe và hóa đơn đã thanh toán đầy đủ.");
             }
-            response.sendRedirect(request.getContextPath() + "/reviews");
+            redirect(request, response, "/reviews");
             return;
         }
 
@@ -136,7 +118,7 @@ public class ReviewServlet extends HttpServlet {
                     "Không thể lưu đánh giá.");
             SecurityUtil.setFlash(request, "errorMessage", "Không thể lưu đánh giá. Lịch hẹn có thể đã được đánh giá trước đó.");
         }
-        response.sendRedirect(request.getContextPath() + "/reviews");
+        redirect(request, response, "/reviews");
     }
 
     private void handleList(HttpServletRequest request, HttpServletResponse response, User currentUser)
@@ -162,13 +144,10 @@ public class ReviewServlet extends HttpServlet {
         List<Review> reviews = reviewDAO.findFiltered(ratingFilter, keyword);
         Map<String, Object> summary = reviewDAO.getReviewSummary();
 
-        request.setAttribute("reviews", reviews);
-        request.setAttribute("summary", summary);
-        request.setAttribute("keyword", keyword != null ? keyword : "");
-        request.setAttribute("selectedRating", ratingFilter != null ? String.valueOf(ratingFilter) : "ALL");
-        request.setAttribute("isCustomerView", isCustomer);
+        attrs(request, "reviews", reviews, "summary", summary, "keyword", keyword != null ? keyword : "",
+                "selectedRating", ratingFilter != null ? String.valueOf(ratingFilter) : "ALL", "isCustomerView", isCustomer);
 
-        request.getRequestDispatcher("/WEB-INF/views/review/list.jsp").forward(request, response);
+        view(request, response, "review/list.jsp");
     }
 
     private void handleCreateForm(HttpServletRequest request, HttpServletResponse response, User currentUser)
@@ -177,22 +156,22 @@ public class ReviewServlet extends HttpServlet {
 
         if (!currentUser.hasRole("CUSTOMER")) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
-        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
+        int bookingId = intParam(request, "bookingId");
         Map<String, Object> ctx = reviewDAO.getBookingReviewContext(bookingId);
         if (ctx == null) {
             SecurityUtil.setFlash(request, "errorMessage", "Không tìm thấy lịch hẹn cần đánh giá.");
-            response.sendRedirect(request.getContextPath() + "/reviews");
+            redirect(request, response, "/reviews");
             return;
         }
 
         int ownerUserId = (int) ctx.get("customerUserId");
         if (ownerUserId != currentUser.getUserId()) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
@@ -206,12 +185,12 @@ public class ReviewServlet extends HttpServlet {
             } else {
                 SecurityUtil.setFlash(request, "errorMessage", "Chưa đủ điều kiện đánh giá: lịch hẹn phải hoàn tất và hóa đơn đã thanh toán.");
             }
-            response.sendRedirect(request.getContextPath() + "/reviews");
+            redirect(request, response, "/reviews");
             return;
         }
 
         request.setAttribute("bookingContext", ctx);
-        request.getRequestDispatcher("/WEB-INF/views/review/form.jsp").forward(request, response);
+        view(request, response, "review/form.jsp");
     }
 
     private boolean isStaff(User user) {

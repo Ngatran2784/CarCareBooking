@@ -1,421 +1,265 @@
 package controller;
 
-import common.CsrfUtil;
 import common.SecurityUtil;
 import common.ValidationUtil;
 import model.bean.Customer;
 import model.bean.User;
-import model.bean.Vehicle;
 import model.bo.AuditLogService;
 import model.dao.CustomerDAO;
 import model.dao.VehicleDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Controller quản lý hồ sơ khách hàng (tự cập nhật hồ sơ cá nhân và tra cứu/cập nhật cho nhân sự).
- * URL Mapping: /customers
+ * Hồ sơ khách hàng: khách hàng tự xem/sửa hồ sơ, nhân viên tra cứu và quản lý mọi khách hàng.
+ * URL: /customers
  */
 @WebServlet(name = "CustomerServlet", urlPatterns = {"/customers"})
-public class CustomerServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class CustomerServlet extends BaseServlet {
 
     private static final Pattern PHONE_PATTERN = Pattern.compile("^0\\d{9,10}$");
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[\\w-\\.]+@([\\w-]+\\.)+[\\w-]{2,6}$");
-    private static final java.util.Set<String> ALLOWED_MEMBERSHIPS = java.util.Set.of("STANDARD", "SILVER", "GOLD", "PLATINUM");
+    private static final Set<String> ALLOWED_MEMBERSHIPS = Set.of("STANDARD", "SILVER", "GOLD", "PLATINUM");
+    private static final String LIST_URL = "/customers?action=list";
 
-    private CustomerDAO customerDAO;
-    private VehicleDAO vehicleDAO;
-    private AuditLogService auditLogService;
-
-    @Override
-    public void init() throws ServletException {
-        this.customerDAO = new CustomerDAO();
-        this.vehicleDAO = new VehicleDAO();
-        this.auditLogService = new AuditLogService();
-    }
+    private final CustomerDAO customerDAO = new CustomerDAO();
+    private final VehicleDAO vehicleDAO = new VehicleDAO();
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User user = currentUser(request);
+        String action = action(request, "");
 
-        String action = request.getParameter("action");
-        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
-
-        // Khách hàng mặc định vào trang hồ sơ cá nhân
-        if (!isStaff) {
-            if (action == null || action.isBlank() || "profile".equalsIgnoreCase(action) || "detail".equalsIgnoreCase(action)) {
-                handleCustomerProfile(request, response, currentUser);
-                return;
+        // Khách hàng chỉ có trang hồ sơ của chính mình
+        if (!SecurityUtil.isFrontDesk(user)) {
+            if (action.isEmpty() || action.equals("profile") || action.equals("detail")) {
+                showOwnProfile(request, response, user);
+            } else {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền truy cập chức năng này.");
             }
-            // Khách hàng không được phép truy cập action list hoặc của staff
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Bạn không có quyền truy cập chức năng này.");
             return;
         }
 
-        // Dành cho nhân viên (ADMIN, MANAGER, RECEPTIONIST)
-        if (action == null || action.isBlank() || "list".equalsIgnoreCase(action)) {
-            handleStaffList(request, response);
-        } else if ("detail".equalsIgnoreCase(action)) {
-            handleStaffDetail(request, response);
-        } else if ("add".equalsIgnoreCase(action) || "form".equalsIgnoreCase(action)) {
-            handleStaffAddForm(request, response);
-        } else if ("edit".equalsIgnoreCase(action)) {
-            handleStaffEditForm(request, response);
-        } else if ("delete".equalsIgnoreCase(action)) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Không hỗ trợ xóa bằng GET.");
-        } else {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list");
+        switch (action) {
+            case "", "list" -> showList(request, response);
+            case "detail", "edit" -> showDetail(request, response);
+            case "add", "form" -> {
+                Customer customer = new Customer();
+                customer.setMembershipLevel("STANDARD");
+                showForm(request, response, customer, false, null);
+            }
+            case "delete" -> response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Không hỗ trợ xóa bằng GET.");
+            default -> redirect(request, response, LIST_URL);
         }
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
-        if (!CsrfUtil.validateToken(request)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Token bảo mật không hợp lệ.");
-            return;
-        }
+        User user = currentUser(request);
+        String action = action(request, "");
+        boolean staff = SecurityUtil.isFrontDesk(user);
 
-        String action = request.getParameter("action");
-        boolean isStaff = SecurityUtil.isFrontDesk(currentUser);
-
-        if ("updateProfile".equalsIgnoreCase(action)) {
-            handleUpdateProfile(request, response, currentUser);
-        } else if (isStaff && "save".equalsIgnoreCase(action)) {
-            handleStaffSave(request, response, currentUser);
-        } else if (isStaff && "update".equalsIgnoreCase(action)) {
-            handleStaffUpdate(request, response, currentUser);
-        } else if (isStaff && "delete".equalsIgnoreCase(action)) {
-            handleStaffDelete(request, response, currentUser);
+        if (action.equals("updateprofile")) {
+            updateOwnProfile(request, response, user);
+        } else if (staff && action.equals("save")) {
+            save(request, response, user, true);
+        } else if (staff && action.equals("update")) {
+            save(request, response, user, false);
+        } else if (staff && action.equals("delete")) {
+            delete(request, response, user);
         } else {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Hành động không hợp lệ.");
         }
     }
 
-    // ==========================================
-    // CÁC HÀM XỬ LÝ KHÁCH HÀNG (CUSTOMER)
-    // ==========================================
+    // ==================== Khách hàng tự quản lý hồ sơ ====================
 
-    private void handleCustomerProfile(HttpServletRequest request, HttpServletResponse response, User currentUser)
+    private void showOwnProfile(HttpServletRequest request, HttpServletResponse response, User user)
             throws ServletException, IOException {
-        Customer customer = customerDAO.findOrCreateByUser(currentUser);
+        Customer customer = customerDAO.findOrCreateByUser(user);
         if (customer == null || customer.getCustomerId() <= 0) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Không thể tải hoặc khởi tạo hồ sơ khách hàng.");
             return;
         }
-        List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
-
-        request.setAttribute("customer", customer);
-        request.setAttribute("vehicles", vehicles);
-        request.setAttribute("isSelfProfile", true);
-        request.setAttribute("pageTitle", "Hồ sơ của tôi - CarCareBooking");
-        request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
+        showForm(request, response, customer, true, null);
     }
 
-    private void handleUpdateProfile(HttpServletRequest request, HttpServletResponse response, User currentUser)
+    private void updateOwnProfile(HttpServletRequest request, HttpServletResponse response, User user)
             throws ServletException, IOException {
-        Customer customer = customerDAO.findByUserId(currentUser.getUserId());
+        Customer customer = customerDAO.findByUserId(user.getUserId());
         if (customer == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "Không tìm thấy thông tin hồ sơ khách hàng.");
             return;
         }
+        Map<String, Object> oldData = snapshot(customer);
+        readForm(request, customer, false);
 
-        String fullName = request.getParameter("fullName");
-        String phone = request.getParameter("phone");
-        String email = request.getParameter("email");
-        String address = request.getParameter("address");
-
-        fullName = fullName != null ? fullName.trim() : "";
-        phone = phone != null ? phone.trim() : "";
-        email = email != null ? email.trim() : "";
-        address = address != null ? address.trim() : "";
-
-        // Kiểm tra hợp lệ phía Server
-        StringBuilder errors = new StringBuilder();
-        if (fullName.isEmpty() || fullName.length() < 2 || fullName.length() > 100) {
-            errors.append("Họ và tên phải từ 2 đến 100 ký tự. ");
+        String errors = validate(customer, customer.getCustomerId());
+        if (errors.isEmpty() && !customerDAO.updateProfile(customer.getCustomerId(), customer.getFullName(),
+                customer.getPhone(), customer.getEmail(), customer.getAddress())) {
+            errors = "Không thể lưu hồ sơ. Vui lòng thử lại sau.";
         }
-
-        if (!PHONE_PATTERN.matcher(phone).matches()) {
-            errors.append("Số điện thoại không hợp lệ (10–11 chữ số, bắt đầu bằng số 0). ");
-        } else {
-            // Kiểm tra trùng SĐT với khách hàng khác
-            Customer existingWithPhone = customerDAO.findByPhone(phone);
-            if (existingWithPhone != null && existingWithPhone.getCustomerId() != customer.getCustomerId()) {
-                errors.append("Số điện thoại này đã được sử dụng bởi khách hàng khác. ");
-            }
-        }
-
-        if (!email.isEmpty()) {
-            if (!EMAIL_PATTERN.matcher(email).matches()) {
-                errors.append("Định dạng email không hợp lệ. ");
-            } else if (customerDAO.existsByEmail(email, customer.getCustomerId())) {
-                errors.append("Email này đã được sử dụng bởi khách hàng khác. ");
-            }
-        }
-
-        if (errors.length() > 0) {
-            customer.setFullName(fullName);
-            customer.setPhone(phone);
-            customer.setEmail(email);
-            customer.setAddress(address);
-
-            List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
-            request.setAttribute("customer", customer);
-            request.setAttribute("vehicles", vehicles);
-            request.setAttribute("isSelfProfile", true);
-            request.setAttribute("errorMessage", errors.toString());
-            request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
+        if (!errors.isEmpty()) {
+            showForm(request, response, customer, true, errors);
             return;
         }
 
-        Map<String, Object> oldProfile = AuditLogService.mapOf(
-                "fullName", customer.getFullName(),
-                "phone", customer.getPhone(),
-                "email", customer.getEmail(),
-                "address", customer.getAddress()
-        );
-        boolean ok = customerDAO.updateProfile(customer.getCustomerId(), fullName, phone, email, address);
-        if (ok) {
-            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "SELF_PROFILE_UPDATE", "CUSTOMER",
-                    customer.getCustomerId(), fullName + " (" + phone + ")", oldProfile,
-                    AuditLogService.mapOf("fullName", fullName, "phone", phone, "email", email, "address", address));
-            // Cập nhật thông tin phiên đăng nhập
-            currentUser.setFullName(fullName);
-            currentUser.setPhone(phone);
-            currentUser.setEmail(email);
-            HttpSession session = request.getSession(false);
-            if (session != null) {
-                session.setAttribute("currentUser", currentUser);
-            }
-            response.sendRedirect(request.getContextPath() + "/customers?action=profile&msg=" + ValidationUtil.urlEncode("Cập nhật hồ sơ thành công!"));
-        } else {
-            request.setAttribute("customer", customer);
-            request.setAttribute("isSelfProfile", true);
-            request.setAttribute("errorMessage", "Không thể lưu hồ sơ. Vui lòng thử lại sau.");
-            request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
-        }
+        auditLogService.recordSuccess(request, user, "CUSTOMER", "SELF_PROFILE_UPDATE", "CUSTOMER",
+                customer.getCustomerId(), summary(customer), oldData, snapshot(customer));
+        // Cập nhật thông tin hiển thị trong phiên đăng nhập
+        user.setFullName(customer.getFullName());
+        user.setPhone(customer.getPhone());
+        user.setEmail(customer.getEmail());
+        request.getSession().setAttribute("currentUser", user);
+        redirectMsg(request, response, "/customers?action=profile", "Cập nhật hồ sơ thành công!");
     }
 
-    // ==========================================
-    // CÁC HÀM XỬ LÝ NHÂN VIÊN (STAFF)
-    // ==========================================
+    // ==================== Nhân viên quản lý khách hàng ====================
 
-    private void handleStaffList(HttpServletRequest request, HttpServletResponse response)
+    private void showList(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         String keyword = request.getParameter("keyword");
-        List<Customer> customerList;
-        if (keyword != null && !keyword.isBlank()) {
-            customerList = customerDAO.search(keyword.trim());
-        } else {
-            customerList = customerDAO.findAll();
-        }
-
-        request.setAttribute("customerList", customerList);
-        request.setAttribute("keyword", keyword);
-        request.setAttribute("pageTitle", "Quản lý khách hàng - CarCareBooking");
-        request.getRequestDispatcher("/WEB-INF/views/customer/list.jsp").forward(request, response);
+        attrs(request, "customerList", customerDAO.search(keyword), "keyword", keyword,
+                "pageTitle", "Quản lý khách hàng - CarCareBooking");
+        view(request, response, "customer/list.jsp");
     }
 
-    private void handleStaffDetail(HttpServletRequest request, HttpServletResponse response)
+    private void showDetail(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        int id = ValidationUtil.parseInt(request.getParameter("id"), 0);
-        Customer customer = customerDAO.findById(id);
+        Customer customer = customerDAO.findById(intParam(request, "id"));
         if (customer == null) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Khách hàng không tồn tại."));
-            return;
+            redirectError(request, response, LIST_URL, "Khách hàng không tồn tại.");
+        } else {
+            showForm(request, response, customer, false, null);
         }
-
-        List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
-        request.setAttribute("customer", customer);
-        request.setAttribute("vehicles", vehicles);
-        request.setAttribute("isSelfProfile", false);
-        request.setAttribute("pageTitle", "Chi tiết khách hàng: " + customer.getFullName());
-        request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
     }
 
-    private void handleStaffAddForm(HttpServletRequest request, HttpServletResponse response)
+    private void save(HttpServletRequest request, HttpServletResponse response, User user, boolean isNew)
             throws ServletException, IOException {
         Customer customer = new Customer();
-        customer.setMembershipLevel("STANDARD");
-        request.setAttribute("customer", customer);
-        request.setAttribute("isNew", true);
-        request.setAttribute("isSelfProfile", false);
-        request.setAttribute("pageTitle", "Thêm mới khách hàng - CarCareBooking");
-        request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
+        Integer customerId = null;
+        Map<String, Object> oldData = null;
+        if (!isNew) {
+            customerId = intParam(request, "customerId");
+            customer = customerDAO.findById(customerId);
+            if (customer == null) {
+                redirectError(request, response, LIST_URL, "Khách hàng không tồn tại.");
+                return;
+            }
+            oldData = snapshot(customer);
+        }
+        readForm(request, customer, true);
+
+        String auditAction = isNew ? "CUSTOMER_CREATE" : "CUSTOMER_UPDATE";
+        String errors = validate(customer, customerId);
+        if (errors.isEmpty()) {
+            boolean ok;
+            if (isNew) {
+                customerId = customerDAO.insert(customer);
+                ok = customerId > 0;
+            } else {
+                ok = customerDAO.update(customer);
+            }
+            if (ok) {
+                auditLogService.recordSuccess(request, user, "CUSTOMER", auditAction, "CUSTOMER",
+                        customerId, summary(customer), oldData, snapshot(customer));
+                redirectMsg(request, response, "/customers?action=detail&id=" + customerId,
+                        isNew ? "Thêm khách hàng thành công!" : "Cập nhật thông tin khách hàng thành công!");
+                return;
+            }
+            errors = isNew ? "Không thể thêm khách hàng. Vui lòng kiểm tra lại." : "Không thể cập nhật khách hàng.";
+        }
+        auditLogService.recordFailure(request, user, user.getUsername(), "CUSTOMER", auditAction, "CUSTOMER",
+                isNew ? null : customerId, summary(customer), errors);
+        showForm(request, response, customer, false, errors);
     }
 
-    private void handleStaffEditForm(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        int id = ValidationUtil.parseInt(request.getParameter("id"), 0);
-        Customer customer = customerDAO.findById(id);
-        if (customer == null) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Khách hàng không tồn tại."));
-            return;
-        }
-
-        List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
-        request.setAttribute("customer", customer);
-        request.setAttribute("vehicles", vehicles);
-        request.setAttribute("isNew", false);
-        request.setAttribute("isSelfProfile", false);
-        request.setAttribute("pageTitle", "Chỉnh sửa khách hàng: " + customer.getFullName());
-        request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
-    }
-
-    private void handleStaffSave(HttpServletRequest request, HttpServletResponse response, User currentUser)
-            throws ServletException, IOException {
-        Customer customer = readCustomerForm(request);
-        String errors = validateCustomerForm(customer, null);
-        if (!errors.isEmpty()) {
-            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
-                    "CUSTOMER", "CUSTOMER_CREATE", "CUSTOMER", null, customer.getFullName() + " (" + customer.getPhone() + ")", errors);
-            request.setAttribute("customer", customer);
-            request.setAttribute("isNew", true);
-            request.setAttribute("isSelfProfile", false);
-            request.setAttribute("errorMessage", errors);
-            request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
-            return;
-        }
-
-        int genId = customerDAO.insert(customer);
-        if (genId > 0) {
-            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "CUSTOMER_CREATE", "CUSTOMER",
-                    genId, customer.getFullName() + " (" + customer.getPhone() + ")", null,
-                    AuditLogService.mapOf("fullName", customer.getFullName(), "phone", customer.getPhone(),
-                            "email", customer.getEmail(), "address", customer.getAddress(),
-                            "membershipLevel", customer.getMembershipLevel()));
-            response.sendRedirect(request.getContextPath() + "/customers?action=detail&id=" + genId + "&msg=" + ValidationUtil.urlEncode("Thêm khách hàng thành công!"));
-        } else {
-            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
-                    "CUSTOMER", "CUSTOMER_CREATE", "CUSTOMER", null, customer.getFullName() + " (" + customer.getPhone() + ")", "Không thể thêm khách hàng.");
-            request.setAttribute("customer", customer);
-            request.setAttribute("isNew", true);
-            request.setAttribute("isSelfProfile", false);
-            request.setAttribute("errorMessage", "Không thể thêm khách hàng. Vui lòng kiểm tra lại.");
-            request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
-        }
-    }
-
-    private void handleStaffUpdate(HttpServletRequest request, HttpServletResponse response, User currentUser)
-            throws ServletException, IOException {
-        int customerId = ValidationUtil.parseInt(request.getParameter("customerId"), 0);
-        Customer customer = customerDAO.findById(customerId);
-        if (customer == null) {
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Khách hàng không tồn tại."));
-            return;
-        }
-        Map<String, Object> oldSnapshot = AuditLogService.mapOf(
-                "fullName", customer.getFullName(),
-                "phone", customer.getPhone(),
-                "email", customer.getEmail(),
-                "address", customer.getAddress(),
-                "membershipLevel", customer.getMembershipLevel()
-        );
-
-        Customer form = readCustomerForm(request);
-        customer.setFullName(form.getFullName());
-        customer.setPhone(form.getPhone());
-        customer.setEmail(form.getEmail());
-        customer.setAddress(form.getAddress());
-        customer.setMembershipLevel(form.getMembershipLevel());
-
-        String errors = validateCustomerForm(customer, customerId);
-        if (!errors.isEmpty()) {
-            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
-                    "CUSTOMER", "CUSTOMER_UPDATE", "CUSTOMER", customerId, customer.getFullName() + " (" + customer.getPhone() + ")", errors);
-            List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
-            request.setAttribute("customer", customer);
-            request.setAttribute("vehicles", vehicles);
-            request.setAttribute("isSelfProfile", false);
-            request.setAttribute("errorMessage", errors);
-            request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
-            return;
-        }
-
-        boolean ok = customerDAO.update(customer);
-        if (ok) {
-            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "CUSTOMER_UPDATE", "CUSTOMER",
-                    customerId, customer.getFullName() + " (" + customer.getPhone() + ")", oldSnapshot,
-                    AuditLogService.mapOf("fullName", customer.getFullName(), "phone", customer.getPhone(),
-                            "email", customer.getEmail(), "address", customer.getAddress(),
-                            "membershipLevel", customer.getMembershipLevel()));
-            response.sendRedirect(request.getContextPath() + "/customers?action=detail&id=" + customerId + "&msg=" + ValidationUtil.urlEncode("Cập nhật thông tin khách hàng thành công!"));
-        } else {
-            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
-                    "CUSTOMER", "CUSTOMER_UPDATE", "CUSTOMER", customerId, customer.getFullName() + " (" + customer.getPhone() + ")", "Không thể cập nhật khách hàng.");
-            List<Vehicle> vehicles = vehicleDAO.findByCustomerId(customer.getCustomerId());
-            request.setAttribute("customer", customer);
-            request.setAttribute("vehicles", vehicles);
-            request.setAttribute("isSelfProfile", false);
-            request.setAttribute("errorMessage", "Không thể cập nhật khách hàng.");
-            request.getRequestDispatcher("/WEB-INF/views/customer/form.jsp").forward(request, response);
-        }
-    }
-
-    private void handleStaffDelete(HttpServletRequest request, HttpServletResponse response, User currentUser)
-            throws ServletException, IOException {
-        int id = ValidationUtil.parseInt(request.getParameter("id"), 0);
+    private void delete(HttpServletRequest request, HttpServletResponse response, User user)
+            throws IOException {
+        int id = intParam(request, "id");
         Customer target = customerDAO.findById(id);
-        Map<String, Object> oldSnapshot = target != null ? AuditLogService.mapOf(
-                "fullName", target.getFullName(), "phone", target.getPhone(), "email", target.getEmail(),
-                "membershipLevel", target.getMembershipLevel()) : null;
-        String summary = target != null ? target.getFullName() + " (" + target.getPhone() + ")" : "Customer #" + id;
-        boolean ok = customerDAO.delete(id);
-        if (ok) {
-            auditLogService.recordSuccess(request, currentUser, "CUSTOMER", "CUSTOMER_DELETE", "CUSTOMER",
-                    id, summary, oldSnapshot, null);
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&msg=" + ValidationUtil.urlEncode("Đã xóa khách hàng thành công."));
+        Map<String, Object> oldData = target != null ? snapshot(target) : null;
+        String summary = target != null ? summary(target) : "Customer #" + id;
+        if (customerDAO.delete(id)) {
+            auditLogService.recordSuccess(request, user, "CUSTOMER", "CUSTOMER_DELETE", "CUSTOMER",
+                    id, summary, oldData, null);
+            redirectMsg(request, response, LIST_URL, "Đã xóa khách hàng thành công.");
         } else {
-            auditLogService.recordFailure(request, currentUser, currentUser.getUsername(),
-                    "CUSTOMER", "CUSTOMER_DELETE", "CUSTOMER", id, summary, "Không thể xóa khách hàng do có dữ liệu liên quan.");
-            response.sendRedirect(request.getContextPath() + "/customers?action=list&error=" + ValidationUtil.urlEncode("Không thể xóa khách hàng này do đã phát sinh xe hoặc giao dịch liên quan."));
+            auditLogService.recordFailure(request, user, user.getUsername(), "CUSTOMER", "CUSTOMER_DELETE",
+                    "CUSTOMER", id, summary, "Không thể xóa khách hàng do có dữ liệu liên quan.");
+            redirectError(request, response, LIST_URL,
+                    "Không thể xóa khách hàng này do đã phát sinh xe hoặc giao dịch liên quan.");
         }
     }
 
-    private Customer readCustomerForm(HttpServletRequest request) {
-        Customer c = new Customer();
+    // ==================== Tiện ích ====================
+
+    /** Mở form hồ sơ. Khách hàng mới (chưa có id) thì không có danh sách xe. */
+    private void showForm(HttpServletRequest request, HttpServletResponse response, Customer customer,
+                          boolean selfProfile, String errorMessage) throws ServletException, IOException {
+        boolean isNew = customer.getCustomerId() <= 0;
+        if (!isNew) {
+            request.setAttribute("vehicles", vehicleDAO.findByCustomerId(customer.getCustomerId()));
+        }
+        attrs(request, "customer", customer, "isNew", isNew, "isSelfProfile", selfProfile, "errorMessage", errorMessage);
+        request.setAttribute("pageTitle", selfProfile ? "Hồ sơ của tôi - CarCareBooking"
+                : isNew ? "Thêm mới khách hàng - CarCareBooking"
+                : "Khách hàng: " + customer.getFullName());
+        view(request, response, "customer/form.jsp");
+    }
+
+    /** Đọc form vào customer; hạng thành viên chỉ nhân viên được sửa. */
+    private void readForm(HttpServletRequest request, Customer c, boolean withMembership) {
         c.setFullName(ValidationUtil.trim(request.getParameter("fullName")));
         c.setPhone(ValidationUtil.trim(request.getParameter("phone")));
         c.setEmail(ValidationUtil.trim(request.getParameter("email")));
         c.setAddress(ValidationUtil.trim(request.getParameter("address")));
-        String level = ValidationUtil.trim(request.getParameter("membershipLevel")).toUpperCase();
-        c.setMembershipLevel(level.isEmpty() ? "STANDARD" : level);
-        return c;
+        if (withMembership) {
+            String level = ValidationUtil.trim(request.getParameter("membershipLevel")).toUpperCase();
+            c.setMembershipLevel(level.isEmpty() ? "STANDARD" : level);
+        }
     }
 
-    private String validateCustomerForm(Customer c, Integer excludeId) {
+    /** excludeId: id khách hàng đang sửa (bỏ qua khi kiểm tra trùng), null nếu thêm mới. */
+    private String validate(Customer c, Integer excludeId) {
         StringBuilder errors = new StringBuilder();
-        if (c.getFullName().isEmpty() || c.getFullName().length() < 2) {
-            errors.append("Họ tên không được để trống. ");
+        if (c.getFullName().length() < 2 || c.getFullName().length() > 100) {
+            errors.append("Họ và tên phải từ 2 đến 100 ký tự. ");
         }
         if (!PHONE_PATTERN.matcher(c.getPhone()).matches()) {
-            errors.append("Số điện thoại không hợp lệ (10–11 số, bắt đầu bằng 0). ");
+            errors.append("Số điện thoại không hợp lệ (10–11 chữ số, bắt đầu bằng số 0). ");
         } else if (customerDAO.existsByPhone(c.getPhone(), excludeId)) {
-            errors.append(excludeId == null ? "Số điện thoại này đã được sử dụng. " : "Số điện thoại này đã được sử dụng bởi khách hàng khác. ");
+            errors.append("Số điện thoại này đã được sử dụng bởi khách hàng khác. ");
         }
         if (!c.getEmail().isEmpty()) {
             if (!EMAIL_PATTERN.matcher(c.getEmail()).matches()) {
-                errors.append("Email không đúng định dạng. ");
+                errors.append("Định dạng email không hợp lệ. ");
             } else if (customerDAO.existsByEmail(c.getEmail(), excludeId)) {
                 errors.append("Email này đã được sử dụng bởi khách hàng khác. ");
             }
         }
-        if (!ALLOWED_MEMBERSHIPS.contains(c.getMembershipLevel())) {
+        if (c.getMembershipLevel() != null && !ALLOWED_MEMBERSHIPS.contains(c.getMembershipLevel())) {
             errors.append("Hạng thành viên không hợp lệ (chỉ chấp nhận STANDARD, SILVER, GOLD, PLATINUM). ");
         }
         return errors.toString().trim();
+    }
+
+    private static Map<String, Object> snapshot(Customer c) {
+        return AuditLogService.mapOf("fullName", c.getFullName(), "phone", c.getPhone(), "email", c.getEmail(),
+                "address", c.getAddress(), "membershipLevel", c.getMembershipLevel());
+    }
+
+    private static String summary(Customer c) {
+        return c.getFullName() + " (" + c.getPhone() + ")";
     }
 }

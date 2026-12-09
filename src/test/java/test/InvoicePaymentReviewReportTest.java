@@ -246,10 +246,10 @@ public class InvoicePaymentReviewReportTest {
             }
 
             assertFalse(invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"), 3).isSuccess(), "Pending extras must block billing even with stale PASSED flags");
-            model.dao.JobDAO.execute(conn, "UPDATE additional_service_requests SET customer_approved='REJECTED' WHERE job_id=? AND customer_approved='PENDING'", jobId);
+            DBContext.execute(conn, "UPDATE additional_service_requests SET customer_approved='REJECTED' WHERE job_id=? AND customer_approved='PENDING'", jobId);
 
-            model.dao.JobDAO.execute(conn, "INSERT INTO job_card_services(job_id,service_id,final_price,status) VALUES (?,1,200000,'COMPLETED')",jobId);
-            model.dao.JobDAO.execute(conn, "INSERT INTO job_card_services(job_id,service_id,additional_request_id,final_price,status) SELECT job_id,service_id,request_id,estimated_cost,'COMPLETED' FROM additional_service_requests WHERE job_id=? AND customer_approved='APPROVED'",jobId);
+            DBContext.execute(conn, "INSERT INTO job_card_services(job_id,service_id,final_price,status) VALUES (?,1,200000,'COMPLETED')",jobId);
+            DBContext.execute(conn, "INSERT INTO job_card_services(job_id,service_id,additional_request_id,final_price,status) SELECT job_id,service_id,request_id,estimated_cost,'COMPLETED' FROM additional_service_requests WHERE job_id=? AND customer_approved='APPROVED'",jobId);
             // B. Lập hóa đơn thành công sau QC
             InvoiceService.ServiceResult created = invoiceService.createInvoiceForBooking(bookingId, new BigDecimal("0.08"), 3);
             assertTrue(created.isSuccess(), "Lập hóa đơn sau QC phải thành công: " + created.getMessage());
@@ -333,7 +333,7 @@ public class InvoicePaymentReviewReportTest {
                         }
                     }
                     if (jobId > 0) {
-                        model.dao.JobDAO.execute(conn,"DELETE FROM job_card_services WHERE job_id=?",jobId);
+                        DBContext.execute(conn,"DELETE FROM job_card_services WHERE job_id=?",jobId);
                         try (PreparedStatement ps = conn.prepareStatement("DELETE FROM quality_checks WHERE job_id = ?")) {
                             ps.setInt(1, jobId);
                             ps.executeUpdate();

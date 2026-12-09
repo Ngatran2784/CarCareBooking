@@ -3,14 +3,9 @@ package model.dao;
 import common.DBContext;
 import model.bean.Service;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public class ServiceDAO extends DBContext {
@@ -22,18 +17,8 @@ public class ServiceDAO extends DBContext {
     private static final Logger LOGGER = Logger.getLogger(ServiceDAO.class.getName());
 
     public List<Service> findAll() {
-        List<Service> list = new ArrayList<>();
         String sql = SELECT_SERVICES + " ORDER BY service_id ASC";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                list.add(mapRow(rs));
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[ServiceDAO] findAll error: " + e.getMessage(), e);
-        }
-        return list;
+        return select(sql, rs -> mapRow(rs));
     }
 
     private Service mapRow(ResultSet rs) throws SQLException {
@@ -45,10 +30,7 @@ public class ServiceDAO extends DBContext {
         s.setEstimatedDurationMinutes(rs.getInt("estimated_duration_minutes"));
         s.setBayType(rs.getString("bay_type"));
         s.setStatus(rs.getString("status"));
-        Timestamp ts = rs.getTimestamp("created_at");
-        if (ts != null) {
-            s.setCreatedAt(ts.toLocalDateTime());
-        }
+        s.setCreatedAt(dateTime(rs, "created_at"));
         return s;
     }
 }

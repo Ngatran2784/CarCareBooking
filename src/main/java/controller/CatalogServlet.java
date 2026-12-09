@@ -1,6 +1,5 @@
 package controller;
 
-import common.CsrfUtil;
 import common.SecurityUtil;
 import model.bean.User;
 import model.bo.AuditLogService;
@@ -9,7 +8,6 @@ import model.dao.CatalogDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -25,8 +23,7 @@ import java.util.Map;
  * Khách hàng chỉ xem bảng giá dịch vụ đang hoạt động; quản trị/quản lý được thêm, sửa, ngừng dùng.
  */
 @WebServlet(name = "CatalogServlet", urlPatterns = {"/services", "/bays"})
-public class CatalogServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class CatalogServlet extends BaseServlet {
     private static final String SUCCESS_KEY = "successMessage";
 
     private final CatalogDAO dao = new CatalogDAO();
@@ -117,10 +114,6 @@ public class CatalogServlet extends HttpServlet {
             response.sendError(403);
             return;
         }
-        if (!CsrfUtil.validateToken(request)) {
-            response.sendError(403, "Vui lòng tải lại biểu mẫu.");
-            return;
-        }
         Map<String, String> form = new HashMap<>();
         for (Map.Entry<String, String[]> param : request.getParameterMap().entrySet()) {
             form.put(param.getKey(), param.getValue()[0]);
@@ -130,7 +123,7 @@ public class CatalogServlet extends HttpServlet {
         try {
             dao.save(form, isServicePage(request), actor.getUserId(), actor, request);
             SecurityUtil.setFlash(request, SUCCESS_KEY, "Đã lưu thay đổi thành công.");
-            response.sendRedirect(request.getContextPath() + request.getServletPath());
+            redirect(request, response, request.getServletPath());
             return;
         } catch (DateTimeException e) {
             recordFailure(request, actor, form, "Ngày giờ bảo trì không hợp lệ.");

@@ -51,8 +51,7 @@ public final class BusinessRuleValidator {
      */
     public static boolean canRecordPayment(InvoiceStatus currentInvoiceStatus,
                                            BigDecimal totalAmount,
-                                           BigDecimal alreadyPaidAmount,
-                                           BigDecimal paymentAmount) {
+                                           BigDecimal alreadyPaidAmount, BigDecimal paymentAmount) {
         if (currentInvoiceStatus == InvoiceStatus.PAID || currentInvoiceStatus == InvoiceStatus.CANCELLED) {
             return false;
         }

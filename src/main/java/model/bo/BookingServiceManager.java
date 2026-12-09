@@ -55,8 +55,7 @@ public class BookingServiceManager {
         }
 
         try {
-            String timeErr = validateBookingTimeAndDuration(
-                    booking.getBookingTime(), booking.getServices());
+            String timeErr = validateBookingTimeAndDuration(booking.getBookingTime(), booking.getServices());
             if (timeErr != null) {
                 return timeErr;
             }
@@ -71,8 +70,7 @@ public class BookingServiceManager {
      * Đổi lịch hẹn sang khung giờ mới sau khi kiểm tra quy tắc vận hành và sức chứa khoang.
      * Trả về null nếu thành công, ngược lại trả thông báo lỗi cụ thể.
      */
-    public String rescheduleBooking(int bookingId, LocalDateTime newBookingTime,
-                                    int changedByUserId, String reason) {
+    public String rescheduleBooking(int bookingId, LocalDateTime newBookingTime, int changedByUserId, String reason) {
         if (bookingId <= 0 || newBookingTime == null) {
             return "Thông tin đổi lịch không hợp lệ.";
         }

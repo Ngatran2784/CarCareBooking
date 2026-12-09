@@ -7,7 +7,6 @@ import model.dao.CustomerDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -18,8 +17,7 @@ import java.util.Map;
 
 /** Customer booking tracking and history; staff can use it to review bookings. */
 @WebServlet(name = "BookingHistoryServlet", urlPatterns = {"/booking-history"})
-public class BookingHistoryServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class BookingHistoryServlet extends BaseServlet {
 
     private final BookingDAO bookingDAO = new BookingDAO();
     private final CustomerDAO customerDAO = new CustomerDAO();
@@ -67,20 +65,10 @@ public class BookingHistoryServlet extends HttpServlet {
 
         request.setAttribute("historyList", historyList == null
                 ? new ArrayList<>() : historyList);
-        request.setAttribute("isCustomer", !staff);
-        request.setAttribute("keyword", keyword);
-        request.setAttribute("selectedDate", date);
-        request.setAttribute("selectedStatus", status);
-        request.setAttribute("moduleName", "BookingHistory");
-        request.setAttribute("pageTitle", "Theo dõi và lịch sử đặt lịch - CarCareBooking");
+        attrs(request, "isCustomer", !staff, "keyword", keyword, "selectedDate", date, "selectedStatus", status,
+                "moduleName", "BookingHistory", "pageTitle", "Theo dõi và lịch sử đặt lịch - CarCareBooking");
         request.getRequestDispatcher("/WEB-INF/views/booking/history.jsp")
                 .forward(request, response);
-    }
-
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
     private boolean isStaff(User user) {

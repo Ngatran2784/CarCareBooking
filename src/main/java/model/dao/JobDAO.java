@@ -1,15 +1,10 @@
 package model.dao;
 
 import common.DBContext;
-import common.FormatUtil;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.sql.Timestamp;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -27,105 +22,26 @@ import java.util.Set;
 public class JobDAO extends DBContext {
 
     // =====================================================================
-    // Hàm tiện ích JDBC dùng chung (cũng được các DAO khác và JUnit sử dụng)
-    // =====================================================================
-
-    /** Chạy câu SELECT, trả về danh sách dòng dạng Map (tên cột -> giá trị). Cột ngày giờ có thêm khóa "_display". */
-    public static List<Map<String, Object>> rows(Connection c, String sql, Object... args) throws SQLException {
-        List<Map<String, Object>> result = queryForList(c, sql, args);
-        for (Map<String, Object> row : result) {
-            // Duyệt trên bản sao danh sách cột vì vòng lặp thêm khóa mới vào chính Map đó
-            for (String label : new ArrayList<>(row.keySet())) {
-                Object value = row.get(label);
-                if (value instanceof LocalDateTime dateTime) {
-                    row.put(label + "_display", FormatUtil.formatDateTime(dateTime));
-                } else if (value instanceof Timestamp timestamp) {
-                    row.put(label + "_display", FormatUtil.formatDateTime(timestamp.toLocalDateTime()));
-                }
-            }
-        }
-        return result;
-    }
-
-    /** Như {@link #rows} nhưng bắt buộc có ít nhất một dòng; không có thì báo lỗi nghiệp vụ. */
-    public static Map<String, Object> one(Connection c, String sql, Object... args) throws SQLException {
-        List<Map<String, Object>> list = rows(c, sql, args);
-        if (list.isEmpty()) {
-            throw new IllegalArgumentException("Không tìm thấy dữ liệu phù hợp.");
-        }
-        return list.get(0);
-    }
-
-    /** Chạy INSERT/UPDATE/DELETE, trả về số dòng bị ảnh hưởng. */
-    public static int execute(Connection c, String sql, Object... args) throws SQLException {
-        try (PreparedStatement ps = prepare(c, sql, args)) {
-            return ps.executeUpdate();
-        }
-    }
-
-    /** Chạy INSERT và trả về khóa chính tự tăng vừa được tạo. */
-    public static int insertKey(Connection c, String sql, Object... args) throws SQLException {
-        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            bind(ps, args);
-            ps.executeUpdate();
-            try (ResultSet keys = ps.getGeneratedKeys()) {
-                if (keys.next()) {
-                    return keys.getInt(1);
-                }
-            }
-            throw new SQLException("Missing generated key");
-        }
-    }
-
-    /** Đọc một cột số nguyên từ dòng dạng Map. */
-    public static int number(Map<String, Object> row, String key) {
-        return ((Number) row.get(key)).intValue();
-    }
-
-    private static PreparedStatement prepare(Connection c, String sql, Object[] args) throws SQLException {
-        PreparedStatement ps = c.prepareStatement(sql);
-        try {
-            bind(ps, args);
-            return ps;
-        } catch (SQLException e) {
-            ps.close();
-            throw e;
-        }
-    }
-
-    private static void bind(PreparedStatement ps, Object[] args) throws SQLException {
-        for (int i = 0; i < args.length; i++) {
-            ps.setObject(i + 1, args[i]);
-        }
-    }
-
-    // =====================================================================
     // Danh mục dùng trên màn hình (chỉ đọc, tự mở kết nối)
     // =====================================================================
 
     public List<Map<String, Object>> findActiveStaff() throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT s.staff_id,s.user_id,u.full_name FROM staff s JOIN users u ON u.user_id=s.user_id "
-                    + "WHERE s.status<>'OFF_DUTY' AND u.status='ACTIVE' ORDER BY u.full_name");
-        }
+        return rows("SELECT s.staff_id,s.user_id,u.full_name FROM staff s JOIN users u ON u.user_id=s.user_id "
+                + "WHERE s.status<>'OFF_DUTY' AND u.status='ACTIVE' ORDER BY u.full_name");
     }
 
     public List<Map<String, Object>> findActiveServices() throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT service_id,service_name FROM services WHERE status='ACTIVE' ORDER BY service_name");
-        }
+        return rows("SELECT service_id,service_name FROM services WHERE status='ACTIVE' ORDER BY service_name");
     }
 
     /** Tìm lịch hẹn đang chờ/đang làm theo mã lịch hoặc biển số (màn hình Check-in). */
     public List<Map<String, Object>> searchOpenBookings(String term) throws SQLException {
         String pattern = "%" + term + "%";
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT b.*,v.license_plate,c.full_name,j.job_id FROM bookings b "
-                    + "JOIN vehicles v ON v.vehicle_id=b.vehicle_id JOIN customers c ON c.customer_id=b.customer_id "
-                    + "LEFT JOIN job_cards j ON j.booking_id=b.booking_id "
-                    + "WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') AND (b.booking_code LIKE ? OR v.license_plate LIKE ?) "
-                    + "ORDER BY b.booking_time DESC OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY", pattern, pattern);
-        }
+        return rows("SELECT b.*,v.license_plate,c.full_name,j.job_id FROM bookings b "
+                + "JOIN vehicles v ON v.vehicle_id=b.vehicle_id JOIN customers c ON c.customer_id=b.customer_id "
+                + "LEFT JOIN job_cards j ON j.booking_id=b.booking_id "
+                + "WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') AND (b.booking_code LIKE ? OR v.license_plate LIKE ?) "
+                + "ORDER BY b.booking_time DESC OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY", pattern, pattern);
     }
 
     // =====================================================================
@@ -234,59 +150,45 @@ public class JobDAO extends DBContext {
     }
 
     public List<Map<String, Object>> findAssignments(int bookingId) throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT a.*,sb.bay_name,sb.bay_type,u.full_name technician_name FROM assignments a "
-                    + "JOIN service_bays sb ON sb.bay_id=a.bay_id JOIN staff s ON s.staff_id=a.technician_id "
-                    + "JOIN users u ON u.user_id=s.user_id "
-                    + "WHERE a.booking_id=? AND a.status<>'REASSIGNED' ORDER BY a.start_time ASC, a.assignment_id ASC", bookingId);
-        }
+        return rows("SELECT a.*,sb.bay_name,sb.bay_type,u.full_name technician_name FROM assignments a "
+                + "JOIN service_bays sb ON sb.bay_id=a.bay_id JOIN staff s ON s.staff_id=a.technician_id "
+                + "JOIN users u ON u.user_id=s.user_id "
+                + "WHERE a.booking_id=? AND a.status<>'REASSIGNED' ORDER BY a.start_time ASC, a.assignment_id ASC", bookingId);
     }
 
     public List<Map<String, Object>> findItems(int jobId) throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT x.*,s.service_name,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x JOIN services s ON s.service_id=x.service_id "
-                    + "WHERE x.job_id=? ORDER BY x.job_service_id", jobId);
-        }
+        return rows("SELECT x.*,s.service_name,UPPER(COALESCE(s.bay_type,'WASHING')) bay_type FROM job_card_services x JOIN services s ON s.service_id=x.service_id "
+                + "WHERE x.job_id=? ORDER BY x.job_service_id", jobId);
     }
 
     public List<Map<String, Object>> findInspections(int jobId) throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT i.*,u.full_name inspector_name FROM vehicle_inspections i "
-                    + "JOIN staff s ON s.staff_id=i.inspector_id JOIN users u ON u.user_id=s.user_id "
-                    + "WHERE i.job_id=? ORDER BY i.inspection_id", jobId);
-        }
+        return rows("SELECT i.*,u.full_name inspector_name FROM vehicle_inspections i "
+                + "JOIN staff s ON s.staff_id=i.inspector_id JOIN users u ON u.user_id=s.user_id "
+                + "WHERE i.job_id=? ORDER BY i.inspection_id", jobId);
     }
 
     public List<Map<String, Object>> findPhotos(int jobId) throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT p.* FROM inspection_photos p JOIN vehicle_inspections i ON i.inspection_id=p.inspection_id "
-                    + "WHERE i.job_id=? ORDER BY p.photo_id", jobId);
-        }
+        return rows("SELECT p.* FROM inspection_photos p JOIN vehicle_inspections i ON i.inspection_id=p.inspection_id "
+                + "WHERE i.job_id=? ORDER BY p.photo_id", jobId);
     }
 
     public List<Map<String, Object>> findAdditionalRequests(int jobId) throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT r.*,s.service_name FROM additional_service_requests r JOIN services s ON s.service_id=r.service_id "
-                    + "WHERE r.job_id=? ORDER BY r.request_id DESC", jobId);
-        }
+        return rows("SELECT r.*,s.service_name FROM additional_service_requests r JOIN services s ON s.service_id=r.service_id "
+                + "WHERE r.job_id=? ORDER BY r.request_id DESC", jobId);
     }
 
     /** Các yêu cầu dịch vụ phát sinh thuộc xe của khách hàng (theo user_id đăng nhập). */
     public List<Map<String, Object>> findCustomerRequests(int customerUserId) throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT r.*,s.service_name,b.booking_code,v.license_plate FROM additional_service_requests r "
-                    + "JOIN services s ON s.service_id=r.service_id JOIN job_cards j ON j.job_id=r.job_id "
-                    + "JOIN bookings b ON b.booking_id=j.booking_id JOIN customers cu ON cu.customer_id=b.customer_id "
-                    + "JOIN vehicles v ON v.vehicle_id=b.vehicle_id WHERE cu.user_id=? ORDER BY r.request_id DESC", customerUserId);
-        }
+        return rows("SELECT r.*,s.service_name,b.booking_code,v.license_plate FROM additional_service_requests r "
+                + "JOIN services s ON s.service_id=r.service_id JOIN job_cards j ON j.job_id=r.job_id "
+                + "JOIN bookings b ON b.booking_id=j.booking_id JOIN customers cu ON cu.customer_id=b.customer_id "
+                + "JOIN vehicles v ON v.vehicle_id=b.vehicle_id WHERE cu.user_id=? ORDER BY r.request_id DESC", customerUserId);
     }
 
     public List<Map<String, Object>> findQualityChecks(int jobId) throws SQLException {
-        try (Connection c = getConnection()) {
-            return rows(c, "SELECT q.*,u.full_name checker_name FROM quality_checks q "
-                    + "JOIN staff s ON s.staff_id=q.checker_id JOIN users u ON u.user_id=s.user_id "
-                    + "WHERE q.job_id=? ORDER BY q.qc_id DESC", jobId);
-        }
+        return rows("SELECT q.*,u.full_name checker_name FROM quality_checks q "
+                + "JOIN staff s ON s.staff_id=q.checker_id JOIN users u ON u.user_id=s.user_id "
+                + "WHERE q.job_id=? ORDER BY q.qc_id DESC", jobId);
     }
 
     public Map<String, Object> findPhoto(Connection c, int photoId) throws SQLException {

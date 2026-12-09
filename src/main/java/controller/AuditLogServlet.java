@@ -1,6 +1,5 @@
 package controller;
 
-import common.SecurityUtil;
 import common.ValidationUtil;
 import model.bean.AuditLog;
 import model.bean.User;
@@ -8,7 +7,6 @@ import model.bo.AuditLogService;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -25,26 +23,19 @@ import java.util.Locale;
  * Mapping: /audit-logs
  */
 @WebServlet(name = "AuditLogServlet", urlPatterns = {"/audit-logs"})
-public class AuditLogServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class AuditLogServlet extends BaseServlet {
     private static final int DEFAULT_PAGE_SIZE = 20;
 
-    private AuditLogService auditLogService;
-
-    @Override
-    public void init() throws ServletException {
-        super.init();
-        this.auditLogService = new AuditLogService();
-    }
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
         // Bảo vệ hai lớp (ngoài AuthFilter) để chắc chắn chỉ ADMIN mới đọc/xuất nhật ký toàn hệ thống
         if (!currentUser.hasRole("ADMIN")) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
@@ -64,12 +55,6 @@ public class AuditLogServlet extends HttpServlet {
     /**
      * Chặn mọi yêu cầu ghi/sửa/xóa qua HTTP POST nhằm giữ tính bất biến của dữ liệu truy vết.
      */
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
-                "Nhật ký hoạt động là dữ liệu bất biến, không hỗ trợ thêm/sửa/xóa trực tiếp.");
-    }
 
     private void handleList(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
@@ -88,30 +73,21 @@ public class AuditLogServlet extends HttpServlet {
         List<String> distinctModules = auditLogService.getDistinctModules(false);
         List<String> distinctActions = auditLogService.getDistinctActions(false);
 
-        request.setAttribute("summary", overallSummary);
-        request.setAttribute("logs", logs);
-        request.setAttribute("totalFiltered", totalFiltered);
-        request.setAttribute("currentPage", page);
-        request.setAttribute("pageSize", pageSize);
-        request.setAttribute("totalPages", totalPages);
-        request.setAttribute("distinctModules", distinctModules);
-        request.setAttribute("distinctActions", distinctActions);
-        request.setAttribute("filterKeyword", filter.getKeyword());
-        request.setAttribute("filterRole", filter.getActorRole());
-        request.setAttribute("filterModule", filter.getModuleName());
-        request.setAttribute("filterAction", filter.getActionName());
-        request.setAttribute("filterStatus", filter.getStatus());
-        request.setAttribute("filterDateFrom", filter.getDateFrom());
-        request.setAttribute("filterDateTo", filter.getDateTo());
+        attrs(request, "summary", overallSummary, "logs", logs, "totalFiltered", totalFiltered, "currentPage", page,
+                "pageSize", pageSize, "totalPages", totalPages, "distinctModules", distinctModules,
+                "distinctActions", distinctActions, "filterKeyword", filter.getKeyword(), "filterRole", filter.getActorRole(),
+                "filterModule", filter.getModuleName(), "filterAction", filter.getActionName(),
+                "filterStatus", filter.getStatus(), "filterDateFrom", filter.getDateFrom(),
+                "filterDateTo", filter.getDateTo());
 
-        request.getRequestDispatcher("/WEB-INF/views/audit-log/list.jsp").forward(request, response);
+        view(request, response, "audit-log/list.jsp");
     }
 
     private void handleDetail(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         long auditId = ValidationUtil.parsePositiveLong(request.getParameter("id"), 0L);
         if (auditId <= 0L) {
-            response.sendRedirect(request.getContextPath() + "/audit-logs");
+            redirect(request, response, "/audit-logs");
             return;
         }
         AuditLog log = auditLogService.getById(auditId);
@@ -120,7 +96,7 @@ public class AuditLogServlet extends HttpServlet {
             return;
         }
         request.setAttribute("auditLog", log);
-        request.getRequestDispatcher("/WEB-INF/views/audit-log/detail.jsp").forward(request, response);
+        view(request, response, "audit-log/detail.jsp");
     }
 
     private void handleExportCsv(HttpServletRequest request, HttpServletResponse response)

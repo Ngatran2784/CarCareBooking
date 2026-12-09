@@ -1,6 +1,5 @@
 package controller;
 
-import common.CsrfUtil;
 import common.SecurityUtil;
 import model.bean.User;
 import model.bo.AuditLogService;
@@ -8,7 +7,6 @@ import model.dao.OperationsDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -25,7 +23,7 @@ import java.util.Map;
  * Mọi thao tác ghi đều đi qua OperationsDAO.save (transaction) và ghi nhật ký hoạt động.
  */
 @WebServlet(name = "OperationsServlet", urlPatterns = {"/staff", "/settings"})
-public class OperationsServlet extends HttpServlet {
+public class OperationsServlet extends BaseServlet {
     private static final String SUCCESS_KEY = "successMessage";
 
     private final OperationsDAO dao = new OperationsDAO();
@@ -59,13 +57,9 @@ public class OperationsServlet extends HttpServlet {
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
         if (!model.bo.WorkflowAccess.supervisor(currentUser)) {
             response.sendError(403); return;
-        }
-        if (!CsrfUtil.validateToken(request)) {
-            response.sendError(403, "Phiên biểu mẫu không hợp lệ. Vui lòng tải lại trang.");
-            return;
         }
         Map<String, String> form = new HashMap<>();
         for (Map.Entry<String, String[]> param : request.getParameterMap().entrySet()) {
@@ -78,7 +72,7 @@ public class OperationsServlet extends HttpServlet {
         try {
             dao.save(form, isStaffPage(request), actor, request);
             SecurityUtil.setFlash(request, SUCCESS_KEY, "Đã lưu thay đổi thành công.");
-            response.sendRedirect(request.getContextPath() + request.getServletPath());
+            redirect(request, response, request.getServletPath());
             return;
         } catch (DateTimeException e) {
             error = "Ngày hoặc giờ không hợp lệ.";

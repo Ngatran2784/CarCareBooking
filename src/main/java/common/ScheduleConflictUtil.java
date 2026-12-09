@@ -40,8 +40,7 @@ public final class ScheduleConflictUtil {
      */
     public static String resolveBayEffectiveStatus(BayStatus baseStatus,
                                                   boolean hasMaintenance,
-                                                  boolean hasActiveService,
-                                                  boolean hasReservation) {
+                                                  boolean hasActiveService, boolean hasReservation) {
         if (baseStatus == BayStatus.MAINTENANCE || hasMaintenance) {
             return "MAINTENANCE";
         }
