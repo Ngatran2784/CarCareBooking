@@ -8,14 +8,14 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
  * DAO truy vấn và ghi nhận Nhật ký hoạt động (audit_logs).
  */
-public class AuditLogDAO {
+public class AuditLogDAO extends DBContext {
 
     private static final String INSERT_SQL =
             "INSERT INTO audit_logs (actor_user_id, actor_username, actor_role, module_name, action_name, " +
@@ -28,52 +28,39 @@ public class AuditLogDAO {
             "a.old_value, a.new_value, a.status, a.error_message, a.ip_address, a.user_agent, a.created_at " +
             "FROM audit_logs a LEFT JOIN users u ON a.actor_user_id = u.user_id ";
 
-    /**
-     * Ghi nhật ký trong cùng Connection/Transaction của nghiệp vụ để đảm bảo tính nhất quán dữ liệu.
-     */
+    /** Ghi nhật ký trong cùng Connection/Transaction của nghiệp vụ để đảm bảo tính nhất quán dữ liệu. */
     public long insert(Connection conn, AuditLog log) throws SQLException {
         if (conn == null || log == null) {
             return -1L;
         }
+        Object[] args = {
+                log.getActorUserId() != null && log.getActorUserId() > 0 ? log.getActorUserId() : null,
+                truncate(log.getActorUsername(), 50),
+                truncate(defaultIfBlank(log.getActorRole(), "ANONYMOUS"), 30),
+                truncate(defaultIfBlank(log.getModuleName(), "SYSTEM"), 50),
+                truncate(defaultIfBlank(log.getActionName(), "UNKNOWN"), 80),
+                truncate(log.getEntityType(), 60), truncate(log.getEntityId(), 64), truncate(log.getTargetSummary(), 255),
+                log.getOldValue(), log.getNewValue(), "FAILED".equalsIgnoreCase(log.getStatus()) ? "FAILED" : "SUCCESS",
+                truncate(log.getErrorMessage(), 500), truncate(log.getIpAddress(), 64), truncate(log.getUserAgent(), 255)};
         try (PreparedStatement ps = conn.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
-            if (log.getActorUserId() != null && log.getActorUserId() > 0) {
-                ps.setInt(1, log.getActorUserId());
-            } else {
-                ps.setNull(1, Types.INTEGER);
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
             }
-            ps.setString(2, truncate(log.getActorUsername(), 50));
-            ps.setString(3, truncate(defaultIfBlank(log.getActorRole(), "ANONYMOUS"), 30));
-            ps.setString(4, truncate(defaultIfBlank(log.getModuleName(), "SYSTEM"), 50));
-            ps.setString(5, truncate(defaultIfBlank(log.getActionName(), "UNKNOWN"), 80));
-            ps.setString(6, truncate(log.getEntityType(), 60));
-            ps.setString(7, truncate(log.getEntityId(), 64));
-            ps.setString(8, truncate(log.getTargetSummary(), 255));
-            ps.setString(9, log.getOldValue());
-            ps.setString(10, log.getNewValue());
-            ps.setString(11, "FAILED".equalsIgnoreCase(log.getStatus()) ? "FAILED" : "SUCCESS");
-            ps.setString(12, truncate(log.getErrorMessage(), 500));
-            ps.setString(13, truncate(log.getIpAddress(), 64));
-            ps.setString(14, truncate(log.getUserAgent(), 255));
             ps.executeUpdate();
             try (ResultSet rs = ps.getGeneratedKeys()) {
-                if (rs.next()) {
-                    long id = rs.getLong(1);
-                    log.setAuditId(id);
-                    return id;
-                }
+                if (!rs.next()) return -1L;
+                log.setAuditId(rs.getLong(1));
+                return log.getAuditId();
             }
         }
-        return -1L;
     }
 
-    /**
-     * Ghi nhật ký độc lập (dùng cho thao tác không mở transaction riêng hoặc ghi nhận lỗi/từ chối).
-     */
+    /** Ghi nhật ký độc lập (dùng cho thao tác không mở transaction riêng hoặc ghi nhận lỗi/từ chối). */
     public long insert(AuditLog log) {
         if (log == null) {
             return -1L;
         }
-        try (Connection conn = DBContext.getConnection()) {
+        try (Connection conn = getConnection()) {
             return insert(conn, log);
         } catch (SQLException e) {
             e.printStackTrace();
@@ -82,155 +69,65 @@ public class AuditLogDAO {
     }
 
     public AuditLog findById(long auditId) {
-        String sql = BASE_SELECT + "WHERE a.audit_id = ?";
-        try (Connection conn = DBContext.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, auditId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return null;
+        return selectOne(null, BASE_SELECT + "WHERE a.audit_id = ?", this::mapRow, auditId);
     }
 
     public AuditLog.Summary getSummary(AuditLog.Filter filter) {
-        AuditLog.Summary summary = new AuditLog.Summary();
-        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
-        appendWhereClauses(filter, where, params);
-
-        String sql = "SELECT COUNT(*) AS total_cnt, " +
-                "COALESCE(SUM(CASE WHEN a.status = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS success_cnt, " +
-                "COALESCE(SUM(CASE WHEN a.status = 'FAILED' THEN 1 ELSE 0 END), 0) AS failed_cnt " +
-                "FROM audit_logs a " + where;
-
-        try (Connection conn = DBContext.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            bindParams(ps, params);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    summary.setTotalCount(rs.getLong("total_cnt"));
-                    summary.setSuccessCount(rs.getLong("success_cnt"));
-                    summary.setFailedCount(rs.getLong("failed_cnt"));
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return summary;
+        String where = where(filter, params);
+        return selectOne(new AuditLog.Summary(), "SELECT COUNT(*) AS total_cnt, "
+                + "COALESCE(SUM(CASE WHEN a.status = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS success_cnt, "
+                + "COALESCE(SUM(CASE WHEN a.status = 'FAILED' THEN 1 ELSE 0 END), 0) AS failed_cnt "
+                + "FROM audit_logs a " + where, rs -> {
+            AuditLog.Summary summary = new AuditLog.Summary();
+            summary.setTotalCount(rs.getLong("total_cnt"));
+            summary.setSuccessCount(rs.getLong("success_cnt"));
+            summary.setFailedCount(rs.getLong("failed_cnt"));
+            return summary;
+        }, params.toArray());
     }
 
     public int countFiltered(AuditLog.Filter filter) {
-        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
-        appendWhereClauses(filter, where, params);
-        String sql = "SELECT COUNT(*) FROM audit_logs a " + where;
-        try (Connection conn = DBContext.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            bindParams(ps, params);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return rs.getInt(1);
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return 0;
+        String where = where(filter, params);
+        return selectOne(0, "SELECT COUNT(*) FROM audit_logs a " + where, rs -> rs.getInt(1), params.toArray());
     }
 
     public List<AuditLog> findFiltered(AuditLog.Filter filter, int page, int pageSize) {
-        List<AuditLog> list = new ArrayList<>();
-        int safePage = Math.max(1, page);
         int safeSize = Math.max(1, Math.min(200, pageSize));
-        int offset = (safePage - 1) * safeSize;
-
-        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
-        appendWhereClauses(filter, where, params);
-
-        String sql = BASE_SELECT + where + " ORDER BY a.created_at DESC, a.audit_id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
-        try (Connection conn = DBContext.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            int idx = bindParams(ps, params);
-            ps.setInt(idx++, offset);
-            ps.setInt(idx, safeSize);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapRow(rs));
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return list;
+        String sql = BASE_SELECT + where(filter, params) + " ORDER BY a.created_at DESC, a.audit_id DESC OFFSET ? ROWS FETCH NEXT ? ROWS ONLY";
+        params.add((Math.max(1, page) - 1) * safeSize);
+        params.add(safeSize);
+        return select(sql, this::mapRow, params.toArray());
     }
 
     public List<AuditLog> findAllForExport(AuditLog.Filter filter, int maxRows) {
-        List<AuditLog> list = new ArrayList<>();
-        int safeLimit = Math.max(1, Math.min(10000, maxRows));
-
-        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
-        appendWhereClauses(filter, where, params);
-
-        String sql = BASE_SELECT + where + " ORDER BY a.created_at DESC, a.audit_id DESC OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
-        try (Connection conn = DBContext.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            int idx = bindParams(ps, params);
-            ps.setInt(idx, safeLimit);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapRow(rs));
-                }
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return list;
+        String sql = BASE_SELECT + where(filter, params) + " ORDER BY a.created_at DESC, a.audit_id DESC OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY";
+        params.add(Math.max(1, Math.min(10000, maxRows)));
+        return select(sql, this::mapRow, params.toArray());
     }
 
     public List<String> findDistinctActions(boolean excludeSecurityModules) {
-        List<String> list = new ArrayList<>();
-        String sql = "SELECT DISTINCT action_name FROM audit_logs " +
-                (excludeSecurityModules ? "WHERE module_name NOT IN ('AUTH', 'USER') " : "") +
-                "ORDER BY action_name";
-        try (Connection conn = DBContext.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                list.add(rs.getString(1));
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return list;
+        return distinct("action_name", excludeSecurityModules);
     }
 
     public List<String> findDistinctModules(boolean excludeSecurityModules) {
-        List<String> list = new ArrayList<>();
-        String sql = "SELECT DISTINCT module_name FROM audit_logs " +
-                (excludeSecurityModules ? "WHERE module_name NOT IN ('AUTH', 'USER') " : "") +
-                "ORDER BY module_name";
-        try (Connection conn = DBContext.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                list.add(rs.getString(1));
-            }
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-        return list;
+        return distinct("module_name", excludeSecurityModules);
     }
 
-    private void appendWhereClauses(AuditLog.Filter filter, StringBuilder where, List<Object> params) {
+    private List<String> distinct(String column, boolean excludeSecurityModules) {
+        return select("SELECT DISTINCT " + column + " FROM audit_logs "
+                + (excludeSecurityModules ? "WHERE module_name NOT IN ('AUTH', 'USER') " : "")
+                + "ORDER BY " + column, rs -> rs.getString(1));
+    }
+
+    /** Điều kiện lọc " WHERE ..." theo bộ lọc; tham số được thêm vào params theo đúng thứ tự dấu ?. */
+    private String where(AuditLog.Filter filter, List<Object> params) {
+        StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         if (filter == null) {
-            return;
+            return where.toString();
         }
         if (filter.isExcludeSecurityModules()) {
             where.append(" AND a.module_name NOT IN ('AUTH', 'USER') ");
@@ -239,9 +136,7 @@ public class AuditLogDAO {
             String like = "%" + filter.getKeyword().trim() + "%";
             where.append(" AND (a.actor_username LIKE ? OR a.action_name LIKE ? OR a.entity_type LIKE ? " +
                     "OR a.entity_id LIKE ? OR a.target_summary LIKE ? OR a.error_message LIKE ?) ");
-            for (int i = 0; i < 6; i++) {
-                params.add(like);
-            }
+            params.addAll(Collections.nCopies(6, like));
         }
         if (notBlank(filter.getActorRole())) {
             where.append(" AND a.actor_role = ? ");
@@ -267,23 +162,13 @@ public class AuditLogDAO {
             where.append(" AND a.created_at <= ? ");
             params.add(filter.getDateTo().trim() + " 23:59:59");
         }
-    }
-
-    private int bindParams(PreparedStatement ps, List<Object> params) throws SQLException {
-        int idx = 1;
-        for (Object param : params) {
-            ps.setObject(idx++, param);
-        }
-        return idx;
+        return where.toString();
     }
 
     private AuditLog mapRow(ResultSet rs) throws SQLException {
         AuditLog log = new AuditLog();
         log.setAuditId(rs.getLong("audit_id"));
-        int uid = rs.getInt("actor_user_id");
-        if (!rs.wasNull()) {
-            log.setActorUserId(uid);
-        }
+        log.setActorUserId((Integer) rs.getObject("actor_user_id"));
         log.setActorUsername(rs.getString("actor_username"));
         log.setActorFullName(rs.getString("actor_full_name"));
         log.setActorRole(rs.getString("actor_role"));

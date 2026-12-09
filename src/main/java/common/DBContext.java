@@ -7,6 +7,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -160,6 +163,26 @@ public class DBContext {
     /**
      * Rollback Database Transaction an toàn
      */
+    /** Công việc chạy trong một transaction, nhận kết nối đã tắt autoCommit. */
+    @FunctionalInterface
+    public interface TxWork<T> {
+        T run(Connection conn) throws SQLException;
+    }
+
+    /** Chạy work trong transaction: thành công thì commit, lỗi (SQL hoặc vi phạm quy tắc) thì rollback rồi ném lại. */
+    public static <T> T inTransaction(TxWork<T> work) throws SQLException {
+        try (Connection conn = beginTransaction()) {
+            try {
+                T result = work.run(conn);
+                commit(conn);
+                return result;
+            } catch (SQLException | RuntimeException e) {
+                rollback(conn);
+                throw e;
+            }
+        }
+    }
+
     public static void rollback(Connection conn) {
         if (conn != null) {
             try {
@@ -208,6 +231,169 @@ public class DBContext {
             }
         }
         return result;
+    }
+
+    /** Chuyển một dòng kết quả thành đối tượng (dùng cho select/selectOne). */
+    @FunctionalInterface
+    protected interface RowMapper<T> {
+        T map(ResultSet rs) throws SQLException;
+    }
+
+    private static PreparedStatement prepare(Connection conn, String sql, Object... args) throws SQLException {
+        PreparedStatement ps = conn.prepareStatement(sql);
+        for (int i = 0; i < args.length; i++) {
+            ps.setObject(i + 1, args[i]);
+        }
+        return ps;
+    }
+
+    /** SELECT nhiều dòng. Lỗi CSDL được ghi log và trả về danh sách rỗng. */
+    protected static <T> List<T> select(String sql, RowMapper<T> mapper, Object... args) {
+        List<T> list = new ArrayList<>();
+        try (Connection conn = getConnection();
+             PreparedStatement ps = prepare(conn, sql, args);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(mapper.map(rs));
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.WARNING, "Truy vấn thất bại: " + sql, e);
+        }
+        return list;
+    }
+
+    /** SELECT một dòng. Trả về fallback nếu không có dòng nào hoặc lỗi CSDL. */
+    protected static <T> T selectOne(T fallback, String sql, RowMapper<T> mapper, Object... args) {
+        try (Connection conn = getConnection();
+             PreparedStatement ps = prepare(conn, sql, args);
+             ResultSet rs = ps.executeQuery()) {
+            if (rs.next()) {
+                return mapper.map(rs);
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.WARNING, "Truy vấn thất bại: " + sql, e);
+        }
+        return fallback;
+    }
+
+    /** SELECT nhiều dòng trên kết nối đang mở (dùng trong transaction); lỗi được ném ra cho nơi gọi. */
+    protected static <T> List<T> select(Connection conn, String sql, RowMapper<T> mapper, Object... args)
+            throws SQLException {
+        List<T> list = new ArrayList<>();
+        try (PreparedStatement ps = prepare(conn, sql, args);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(mapper.map(rs));
+            }
+        }
+        return list;
+    }
+
+    /** SELECT một dòng trên kết nối đang mở; trả fallback nếu không có dòng nào. */
+    protected static <T> T selectOne(Connection conn, T fallback, String sql, RowMapper<T> mapper, Object... args)
+            throws SQLException {
+        try (PreparedStatement ps = prepare(conn, sql, args);
+             ResultSet rs = ps.executeQuery()) {
+            return rs.next() ? mapper.map(rs) : fallback;
+        }
+    }
+
+    /** INSERT/UPDATE/DELETE. Trả về số dòng bị ảnh hưởng, hoặc -1 nếu lỗi CSDL. */
+    protected static int execute(String sql, Object... args) {
+        try (Connection conn = getConnection();
+             PreparedStatement ps = prepare(conn, sql, args)) {
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            LOGGER.log(Level.WARNING, "Cập nhật thất bại: " + sql, e);
+            return -1;
+        }
+    }
+
+    // =====================================================================
+    // Hàm JDBC dùng trong transaction (nhận Connection đang mở)
+    // =====================================================================
+
+    /** Chạy câu SELECT, trả về danh sách dòng dạng Map (tên cột -> giá trị). Cột ngày giờ có thêm khóa "_display". */
+    public static List<Map<String, Object>> rows(Connection c, String sql, Object... args) throws SQLException {
+        List<Map<String, Object>> result = queryForList(c, sql, args);
+        for (Map<String, Object> row : result) {
+            // Duyệt trên bản sao danh sách cột vì vòng lặp thêm khóa mới vào chính Map đó
+            for (String label : new ArrayList<>(row.keySet())) {
+                Object value = row.get(label);
+                if (value instanceof LocalDateTime dateTime) {
+                    row.put(label + "_display", FormatUtil.formatDateTime(dateTime));
+                } else if (value instanceof Timestamp timestamp) {
+                    row.put(label + "_display", FormatUtil.formatDateTime(timestamp.toLocalDateTime()));
+                }
+            }
+        }
+        return result;
+    }
+
+    /** Như {@link #rows(Connection, String, Object...)} nhưng tự mở và đóng kết nối (chỉ đọc). */
+    public static List<Map<String, Object>> rows(String sql, Object... args) throws SQLException {
+        try (Connection c = getConnection()) {
+            return rows(c, sql, args);
+        }
+    }
+
+    /** Như {@link #rows} nhưng bắt buộc có ít nhất một dòng; không có thì báo lỗi nghiệp vụ. */
+    public static Map<String, Object> one(Connection c, String sql, Object... args) throws SQLException {
+        List<Map<String, Object>> list = rows(c, sql, args);
+        if (list.isEmpty()) {
+            throw new IllegalArgumentException("Không tìm thấy dữ liệu phù hợp.");
+        }
+        return list.get(0);
+    }
+
+    /** Chạy INSERT/UPDATE/DELETE, trả về số dòng bị ảnh hưởng. */
+    public static int execute(Connection c, String sql, Object... args) throws SQLException {
+        try (PreparedStatement ps = prepare(c, sql, args)) {
+            return ps.executeUpdate();
+        }
+    }
+
+    /** Chạy INSERT và trả về khóa chính tự tăng vừa được tạo. */
+    public static int insertKey(Connection c, String sql, Object... args) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
+            }
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+            }
+            throw new SQLException("Missing generated key");
+        }
+    }
+
+    /** Đọc một cột số nguyên từ dòng dạng Map. */
+    public static int number(Map<String, Object> row, String key) {
+        return ((Number) row.get(key)).intValue();
+    }
+
+    /** UPDATE/DELETE bắt buộc trúng ít nhất một dòng; nếu không, dữ liệu đã bị xóa hoặc đổi bởi người khác. */
+    protected static void updateExisting(Connection c, String sql, Object... args) throws SQLException {
+        if (execute(c, sql, args) == 0) {
+            throw new IllegalArgumentException("Dữ liệu không tồn tại hoặc đã được thay đổi. Vui lòng tải lại trang.");
+        }
+    }
+
+    /** Đọc cột ngày giờ thành LocalDateTime (null nếu cột rỗng). */
+    protected static LocalDateTime dateTime(ResultSet rs, String column) throws SQLException {
+        Timestamp value = rs.getTimestamp(column);
+        return value != null ? value.toLocalDateTime() : null;
+    }
+
+    /** Tạo Map giữ thứ tự từ các cặp khóa, giá trị (cho phép giá trị null, khác Map.of). */
+    protected static Map<String, Object> map(Object... keyValues) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i < keyValues.length; i += 2) {
+            map.put((String) keyValues[i], keyValues[i + 1]);
+        }
+        return map;
     }
 
     protected static boolean isDuplicateKey(SQLException error) {

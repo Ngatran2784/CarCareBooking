@@ -4,18 +4,12 @@ import common.DBContext;
 import model.bean.Assignment;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,61 +25,35 @@ public class DispatchDAO extends DBContext {
     private final BookingDAO bookingDAO = new BookingDAO();
 
     public List<Map<String, Object>> getLiveBaysOverview() {
-        List<Map<String, Object>> result = new ArrayList<>();
+        // Phân công đang chạy (ưu tiên IN_PROGRESS rồi tới ASSIGNED sớm nhất) của từng khoang
+        String active = " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
+                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) ";
+        String maintenanceNow = "m.bay_id = sb.bay_id AND m.status IN ('SCHEDULED','IN_PROGRESS') "
+                + "AND m.start_time <= CURRENT_TIMESTAMP AND m.end_time > CURRENT_TIMESTAMP";
         String sql = "SELECT sb.bay_id, sb.bay_name, sb.bay_type, sb.status AS base_status, "
-                + "CASE "
-                + "  WHEN EXISTS (SELECT 1 FROM bay_maintenance_schedules m WHERE m.bay_id = sb.bay_id "
-                + "       AND m.status IN ('SCHEDULED','IN_PROGRESS') AND m.start_time <= CURRENT_TIMESTAMP AND m.end_time > CURRENT_TIMESTAMP) "
+                + "CASE WHEN EXISTS (SELECT 1 FROM bay_maintenance_schedules m WHERE " + maintenanceNow + ") "
                 + "       OR sb.status = 'MAINTENANCE' THEN 'MAINTENANCE' "
-                + "  WHEN EXISTS (SELECT 1 FROM assignments a WHERE a.bay_id = sb.bay_id "
-                + "       AND a.status = 'IN_PROGRESS') OR sb.status = 'OCCUPIED' THEN 'OCCUPIED' "
+                + "  WHEN EXISTS (SELECT 1 FROM assignments a WHERE a.bay_id = sb.bay_id AND a.status = 'IN_PROGRESS') "
+                + "       OR sb.status = 'OCCUPIED' THEN 'OCCUPIED' "
                 + "  ELSE 'AVAILABLE' END AS effective_status, "
-                + "(SELECT b.booking_code FROM assignments a JOIN bookings b ON b.booking_id = a.booking_id "
-                + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_booking_code, "
+                + "(SELECT b.booking_code FROM assignments a JOIN bookings b ON b.booking_id = a.booking_id" + active + "AS active_booking_code, "
                 + "(SELECT v.license_plate FROM assignments a JOIN bookings b ON b.booking_id = a.booking_id "
-                + " JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
-                + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_plate, "
+                + " JOIN vehicles v ON v.vehicle_id = b.vehicle_id" + active + "AS active_plate, "
                 + "(SELECT u.full_name FROM assignments a JOIN staff s ON s.staff_id = a.technician_id "
-                + " JOIN users u ON u.user_id = s.user_id "
-                + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_tech_name, "
-                + "(SELECT a.estimated_end_time FROM assignments a "
-                + " WHERE a.bay_id = sb.bay_id AND a.status IN ('IN_PROGRESS','ASSIGNED') "
-                + " ORDER BY CASE a.status WHEN 'IN_PROGRESS' THEN 1 ELSE 2 END, a.start_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS active_end_time, "
-                + "(SELECT m.reason FROM bay_maintenance_schedules m WHERE m.bay_id = sb.bay_id "
-                + " AND m.status IN ('SCHEDULED','IN_PROGRESS') AND m.start_time <= CURRENT_TIMESTAMP AND m.end_time > CURRENT_TIMESTAMP "
+                + " JOIN users u ON u.user_id = s.user_id" + active + "AS active_tech_name, "
+                + "(SELECT a.estimated_end_time FROM assignments a" + active + "AS active_end_time, "
+                + "(SELECT m.reason FROM bay_maintenance_schedules m WHERE " + maintenanceNow
                 + " ORDER BY m.end_time ASC OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS maintenance_reason "
                 + "FROM service_bays sb ORDER BY sb.bay_type, sb.bay_name";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("bayId", rs.getInt("bay_id"));
-                row.put("bayName", rs.getString("bay_name"));
-                row.put("bayType", rs.getString("bay_type"));
-                row.put("baseStatus", rs.getString("base_status"));
-                row.put("effectiveStatus", rs.getString("effective_status"));
-                row.put("activeBookingCode", rs.getString("active_booking_code"));
-                row.put("activePlate", rs.getString("active_plate"));
-                row.put("activeTechName", rs.getString("active_tech_name"));
-                Timestamp endTs = rs.getTimestamp("active_end_time");
-                row.put("activeEndTime", endTs != null ? endTs.toLocalDateTime() : null);
-                row.put("maintenanceReason", rs.getString("maintenance_reason"));
-                result.add(row);
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[DispatchDAO] getLiveBaysOverview error", e);
-        }
-        return result;
+        return select(sql, rs -> map("bayId", rs.getInt("bay_id"), "bayName", rs.getString("bay_name"),
+                "bayType", rs.getString("bay_type"), "baseStatus", rs.getString("base_status"),
+                "effectiveStatus", rs.getString("effective_status"), "activeBookingCode", rs.getString("active_booking_code"),
+                "activePlate", rs.getString("active_plate"), "activeTechName", rs.getString("active_tech_name"),
+                "activeEndTime", dateTime(rs, "active_end_time"), "maintenanceReason", rs.getString("maintenance_reason")));
     }
 
     public List<Map<String, Object>> getDispatchableBookings(LocalDate dateFilter) {
-        List<Map<String, Object>> result = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(
-                "SELECT b.booking_id, b.booking_code, b.booking_time, b.status, b.notes, "
+        String sql = "SELECT b.booking_id, b.booking_code, b.booking_time, b.status, b.notes, "
                 + "c.full_name AS customer_name, c.phone AS customer_phone, "
                 + "v.license_plate, v.brand, v.model, "
                 + "(SELECT STRING_AGG(CAST(names.service_name AS nvarchar(max)), ', ') "
@@ -106,157 +74,72 @@ public class DispatchDAO extends DBContext {
                 + "LEFT JOIN booking_services bs ON bs.booking_id = b.booking_id "
                 + "LEFT JOIN services s ON s.service_id = bs.service_id "
                 + "WHERE b.status IN ('CONFIRMED','CHECKED_IN','IN_PROGRESS') "
-                + "AND NOT EXISTS (SELECT 1 FROM job_cards jq WHERE jq.booking_id=b.booking_id AND jq.status IN ('QC_PENDING','QC_PASSED','DONE')) ");
-        if (dateFilter != null) {
-            sql.append("AND CAST(b.booking_time AS date) = ? ");
-        }
-        sql.append("GROUP BY b.booking_id, b.booking_code, b.booking_time, b.status, b.notes, "
+                + "AND NOT EXISTS (SELECT 1 FROM job_cards jq WHERE jq.booking_id=b.booking_id AND jq.status IN ('QC_PENDING','QC_PASSED','DONE')) "
+                + (dateFilter != null ? "AND CAST(b.booking_time AS date) = ? " : "")
+                + "GROUP BY b.booking_id, b.booking_code, b.booking_time, b.status, b.notes, "
                 + "c.full_name, c.phone, v.license_plate, v.brand, v.model "
-                + "ORDER BY b.booking_time ASC, b.booking_id ASC");
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
-            if (dateFilter != null) {
-                ps.setDate(1, java.sql.Date.valueOf(dateFilter));
-            }
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("bookingId", rs.getInt("booking_id"));
-                    row.put("bookingCode", rs.getString("booking_code"));
-                    Timestamp bt = rs.getTimestamp("booking_time");
-                    row.put("bookingTime", bt != null ? bt.toLocalDateTime() : null);
-                    row.put("status", rs.getString("status"));
-                    row.put("notes", rs.getString("notes"));
-                    row.put("customerName", rs.getString("customer_name"));
-                    row.put("customerPhone", rs.getString("customer_phone"));
-                    row.put("licensePlate", rs.getString("license_plate"));
-                    row.put("vehicleLabel", rs.getString("brand") + " " + rs.getString("model"));
-                    row.put("serviceNames", rs.getString("service_names"));
-                    String bayTypes = rs.getString("bay_types");
-                    row.put("bayTypes", bayTypes != null ? bayTypes : "WASHING");
-                    row.put("stageCount", bayTypes != null && !bayTypes.isBlank() ? bayTypes.split(",").length : 1);
-                    row.put("totalDuration", rs.getInt("total_duration"));
-                    row.put("activeAssignmentCount", rs.getInt("active_assignment_count"));
-                    result.add(row);
-                }
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[DispatchDAO] getDispatchableBookings error", e);
-        }
-        return result;
+                + "ORDER BY b.booking_time ASC, b.booking_id ASC";
+        return select(sql, rs -> {
+            String bayTypes = rs.getString("bay_types");
+            return map("bookingId", rs.getInt("booking_id"), "bookingCode", rs.getString("booking_code"),
+                    "bookingTime", dateTime(rs, "booking_time"), "status", rs.getString("status"), "notes", rs.getString("notes"),
+                    "customerName", rs.getString("customer_name"), "customerPhone", rs.getString("customer_phone"),
+                    "licensePlate", rs.getString("license_plate"), "vehicleLabel", rs.getString("brand") + " " + rs.getString("model"),
+                    "serviceNames", rs.getString("service_names"), "bayTypes", bayTypes != null ? bayTypes : "WASHING",
+                    "stageCount", bayTypes != null && !bayTypes.isBlank() ? bayTypes.split(",").length : 1,
+                    "totalDuration", rs.getInt("total_duration"), "activeAssignmentCount", rs.getInt("active_assignment_count"));
+        }, dateFilter != null ? new Object[]{java.sql.Date.valueOf(dateFilter)} : new Object[0]);
     }
 
     public List<Map<String, Object>> getAssignmentsByBooking(int bookingId) {
-        List<Map<String, Object>> list = new ArrayList<>();
         String sql = "SELECT a.assignment_id, a.booking_id, a.bay_id, a.technician_id, "
                 + "a.start_time, a.estimated_end_time, a.actual_end_time, a.status, "
                 + "sb.bay_name, sb.bay_type, u.full_name AS tech_name "
-                + "FROM assignments a "
-                + "JOIN service_bays sb ON sb.bay_id = a.bay_id "
-                + "JOIN staff s ON s.staff_id = a.technician_id "
-                + "JOIN users u ON u.user_id = s.user_id "
-                + "WHERE a.booking_id = ? "
-                + "ORDER BY a.start_time ASC, a.assignment_id ASC";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, bookingId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("assignmentId", rs.getInt("assignment_id"));
-                    row.put("bookingId", rs.getInt("booking_id"));
-                    row.put("bayId", rs.getInt("bay_id"));
-                    row.put("technicianId", rs.getInt("technician_id"));
-                    row.put("startTime", rs.getTimestamp("start_time").toLocalDateTime());
-                    row.put("estimatedEndTime", rs.getTimestamp("estimated_end_time").toLocalDateTime());
-                    row.put("status", rs.getString("status"));
-                    row.put("bayName", rs.getString("bay_name"));
-                    row.put("bayType", rs.getString("bay_type"));
-                    row.put("techName", rs.getString("tech_name"));
-                    list.add(row);
-                }
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[DispatchDAO] getAssignmentsByBooking error", e);
-        }
-        return list;
+                + "FROM assignments a JOIN service_bays sb ON sb.bay_id = a.bay_id "
+                + "JOIN staff s ON s.staff_id = a.technician_id JOIN users u ON u.user_id = s.user_id "
+                + "WHERE a.booking_id = ? ORDER BY a.start_time ASC, a.assignment_id ASC";
+        return select(sql, rs -> map("assignmentId", rs.getInt("assignment_id"), "bookingId", rs.getInt("booking_id"),
+                "bayId", rs.getInt("bay_id"), "technicianId", rs.getInt("technician_id"),
+                "startTime", dateTime(rs, "start_time"), "estimatedEndTime", dateTime(rs, "estimated_end_time"),
+                "status", rs.getString("status"), "bayName", rs.getString("bay_name"),
+                "bayType", rs.getString("bay_type"), "techName", rs.getString("tech_name")), bookingId);
     }
 
     public List<Map<String, Object>> getAssignmentsForDate(LocalDate date) {
-        List<Map<String, Object>> list = new ArrayList<>();
         String sql = "SELECT a.assignment_id, a.booking_id, a.bay_id, a.technician_id, "
                 + "a.start_time, a.estimated_end_time, a.status, "
                 + "b.booking_code, v.license_plate, c.full_name AS customer_name, "
                 + "sb.bay_name, sb.bay_type, u.full_name AS tech_name "
-                + "FROM assignments a "
-                + "JOIN bookings b ON b.booking_id = a.booking_id "
-                + "JOIN vehicles v ON v.vehicle_id = b.vehicle_id "
-                + "JOIN customers c ON c.customer_id = b.customer_id "
+                + "FROM assignments a JOIN bookings b ON b.booking_id = a.booking_id "
+                + "JOIN vehicles v ON v.vehicle_id = b.vehicle_id JOIN customers c ON c.customer_id = b.customer_id "
                 + "JOIN service_bays sb ON sb.bay_id = a.bay_id "
-                + "JOIN staff s ON s.staff_id = a.technician_id "
-                + "JOIN users u ON u.user_id = s.user_id "
+                + "JOIN staff s ON s.staff_id = a.technician_id JOIN users u ON u.user_id = s.user_id "
                 + "WHERE CAST(a.start_time AS date) = ? AND a.status <> 'REASSIGNED' "
                 + "ORDER BY a.start_time ASC, sb.bay_name ASC";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDate(1, java.sql.Date.valueOf(date));
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Map<String, Object> row = new LinkedHashMap<>();
-                    row.put("assignmentId", rs.getInt("assignment_id"));
-                    row.put("bookingId", rs.getInt("booking_id"));
-                    row.put("bookingCode", rs.getString("booking_code"));
-                    row.put("licensePlate", rs.getString("license_plate"));
-                    row.put("customerName", rs.getString("customer_name"));
-                    row.put("bayName", rs.getString("bay_name"));
-                    row.put("bayType", rs.getString("bay_type"));
-                    row.put("techName", rs.getString("tech_name"));
-                    row.put("startTime", rs.getTimestamp("start_time").toLocalDateTime());
-                    row.put("estimatedEndTime", rs.getTimestamp("estimated_end_time").toLocalDateTime());
-                    row.put("status", rs.getString("status"));
-                    list.add(row);
-                }
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[DispatchDAO] getAssignmentsForDate error", e);
-        }
-        return list;
+        return select(sql, rs -> map("assignmentId", rs.getInt("assignment_id"), "bookingId", rs.getInt("booking_id"),
+                "bookingCode", rs.getString("booking_code"), "licensePlate", rs.getString("license_plate"),
+                "customerName", rs.getString("customer_name"), "bayName", rs.getString("bay_name"),
+                "bayType", rs.getString("bay_type"), "techName", rs.getString("tech_name"),
+                "startTime", dateTime(rs, "start_time"), "estimatedEndTime", dateTime(rs, "estimated_end_time"),
+                "status", rs.getString("status")), java.sql.Date.valueOf(date));
     }
 
     public List<Map<String, Object>> getActiveTechnicians() {
-        List<Map<String, Object>> list = new ArrayList<>();
         String sql = "SELECT s.staff_id, u.full_name, s.position, s.experience_level, s.status, "
                 + "(SELECT STRING_AGG(CAST(names.service_name AS nvarchar(max)), ', ') "
                 + "WITHIN GROUP (ORDER BY names.service_name) FROM "
                 + "(SELECT DISTINCT ts.staff_id, svc.service_name FROM technician_skills ts "
                 + "JOIN services svc ON svc.service_id=ts.service_id) names WHERE names.staff_id=s.staff_id) AS skills "
-                + "FROM staff s "
-                + "JOIN users u ON u.user_id = s.user_id "
-                + "JOIN user_roles ur ON ur.user_id = u.user_id "
-                + "JOIN roles r ON r.role_id = ur.role_id "
+                + "FROM staff s JOIN users u ON u.user_id = s.user_id "
+                + "JOIN user_roles ur ON ur.user_id = u.user_id JOIN roles r ON r.role_id = ur.role_id "
                 + "LEFT JOIN technician_skills ts ON ts.staff_id = s.staff_id "
                 + "LEFT JOIN services sv ON sv.service_id = ts.service_id "
                 + "WHERE r.role_name = 'TECHNICIAN' AND u.status = 'ACTIVE' AND s.status <> 'OFF_DUTY' "
                 + "GROUP BY s.staff_id, u.full_name, s.position, s.experience_level, s.status "
                 + "ORDER BY u.full_name";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                row.put("staffId", rs.getInt("staff_id"));
-                row.put("fullName", rs.getString("full_name"));
-                row.put("position", rs.getString("position"));
-                row.put("experienceLevel", rs.getString("experience_level"));
-                row.put("status", rs.getString("status"));
-                row.put("skills", rs.getString("skills"));
-                list.add(row);
-            }
-        } catch (SQLException e) {
-            LOGGER.log(Level.SEVERE, "[DispatchDAO] getActiveTechnicians error", e);
-        }
-        return list;
+        return select(sql, rs -> map("staffId", rs.getInt("staff_id"), "fullName", rs.getString("full_name"),
+                "position", rs.getString("position"), "experienceLevel", rs.getString("experience_level"),
+                "status", rs.getString("status"), "skills", rs.getString("skills")));
     }
 
     public List<BookingDAO.StageWindow> getStagesForBooking(int bookingId) {
@@ -269,31 +152,16 @@ public class DispatchDAO extends DBContext {
     }
 
     private List<BookingDAO.StageWindow> getStagesForBooking(Connection conn, int bookingId) throws SQLException {
-        LocalDateTime bookingTime = null;
-        try (PreparedStatement ps = conn.prepareStatement("SELECT booking_time FROM bookings WHERE booking_id = ?")) {
-            ps.setInt(1, bookingId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    bookingTime = rs.getTimestamp("booking_time").toLocalDateTime();
-                }
-            }
-        }
+        LocalDateTime bookingTime = selectOne(conn, null, "SELECT booking_time FROM bookings WHERE booking_id = ?",
+                rs -> dateTime(rs, "booking_time"), bookingId);
         if (bookingTime == null) return List.of();
-
-        List<Integer> serviceIds = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement("SELECT service_id FROM booking_services WHERE booking_id = ?")) {
-            ps.setInt(1, bookingId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) serviceIds.add(rs.getInt("service_id"));
-            }
-        }
+        List<Integer> serviceIds = select(conn, "SELECT service_id FROM booking_services WHERE booking_id = ?", rs -> rs.getInt(1), bookingId);
         int buffer = 15;
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT setting_value FROM operating_settings WHERE setting_key='BUFFER_MINUTES'");
-             ResultSet rs = ps.executeQuery()) {
-            if (rs.next()) buffer = Integer.parseInt(rs.getString(1));
+        try {
+            String value = selectOne(conn, null, "SELECT setting_value FROM operating_settings WHERE setting_key='BUFFER_MINUTES'",
+                    rs -> rs.getString(1));
+            if (value != null) buffer = Integer.parseInt(value);
         } catch (NumberFormatException ignored) {}
-
         return bookingDAO.buildStages(conn, bookingTime, serviceIds, buffer);
     }
 
@@ -306,24 +174,20 @@ public class DispatchDAO extends DBContext {
     public String assignOrReassignStage(int bookingId, Integer existingAssignmentId,
                                         int bayId, int technicianId,
                                         LocalDateTime startTime, LocalDateTime endTime,
-                                        String requiredBayType, List<Integer> stageServiceIds,
-                                        int actorUserId) {
+                                        String requiredBayType, List<Integer> stageServiceIds, int actorUserId) {
         if (bookingId <= 0 || bayId <= 0 || technicianId <= 0
                 || startTime == null || endTime == null || !endTime.isAfter(startTime)) {
             return "Thông tin phân công khoang, kỹ thuật viên hoặc khung giờ không hợp lệ.";
         }
-
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
+        try (Connection conn = beginTransaction()) {
             try {
-                String err = assignOrReassignStageInTx(
-                        conn, bookingId, existingAssignmentId, bayId, technicianId,
+                String err = assignOrReassignStageInTx(conn, bookingId, existingAssignmentId, bayId, technicianId,
                         startTime, endTime, requiredBayType, stageServiceIds, actorUserId);
                 if (err != null) {
-                    conn.rollback();
+                    rollback(conn);
                     return err;
                 }
-                conn.commit();
+                commit(conn);
                 return null;
             } catch (SQLException e) {
                 rollback(conn);
@@ -346,257 +210,129 @@ public class DispatchDAO extends DBContext {
                                              LocalDateTime startTime, LocalDateTime endTime,
                                              String requiredBayType, List<Integer> stageServiceIds,
                                              int actorUserId) throws SQLException {
-        if (!ActorDAO.frontDesk(conn, actorUserId)) return "Bạn không có quyền điều phối.";
-        if (!JobDAO.rows(conn, "SELECT job_id FROM job_cards WITH (UPDLOCK,HOLDLOCK) "
-                + "WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId).isEmpty()) {
-            return "Không được đổi điều phối sau khi gửi QC.";
-        }
-        // Khóa khoang và KTV theo thứ tự ổn định tránh deadlock
-        String bayType;
-        String bayStatus;
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT bay_type, status FROM service_bays WITH (UPDLOCK, HOLDLOCK) WHERE bay_id = ?")) {
-            ps.setInt(1, bayId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return "Khoang dịch vụ không tồn tại.";
-                }
-                bayType = rs.getString("bay_type");
-                bayStatus = rs.getString("status");
-            }
-        }
+        String error = checkBookingDispatchable(conn, bookingId, actorUserId);
+        if (error != null) return error;
+        boolean reassign = existingAssignmentId != null && existingAssignmentId > 0;
+        Timestamp start = Timestamp.valueOf(startTime), end = Timestamp.valueOf(endTime);
 
+        // Khóa khoang và KTV theo thứ tự ổn định tránh deadlock
+        String[] bay = selectOne(conn, null, "SELECT bay_type, status FROM service_bays WITH (UPDLOCK, HOLDLOCK) WHERE bay_id = ?",
+                rs -> new String[]{rs.getString("bay_type"), rs.getString("status")}, bayId);
+        if (bay == null) return "Khoang dịch vụ không tồn tại.";
+        String bayType = bay[0], bayStatus = bay[1];
         if ("MAINTENANCE".equalsIgnoreCase(bayStatus)) {
             return "Khoang đang ở trạng thái Bảo trì, không thể phân công.";
         }
-        if ("OCCUPIED".equalsIgnoreCase(bayStatus)
-                && (existingAssignmentId == null || existingAssignmentId <= 0)
-                && !startTime.isAfter(LocalDateTime.now())) {
+        if ("OCCUPIED".equalsIgnoreCase(bayStatus) && !reassign && !startTime.isAfter(LocalDateTime.now())) {
             return "Khoang đang có xe sử dụng (OCCUPIED), không thể phân công vào khung giờ hiện tại.";
         }
-        if (requiredBayType != null && !requiredBayType.isBlank()
-                && !requiredBayType.equalsIgnoreCase(bayType)) {
+        if (requiredBayType != null && !requiredBayType.isBlank() && !requiredBayType.equalsIgnoreCase(bayType)) {
             return "Khoang đã chọn (" + bayType + ") không tương thích với công đoạn yêu cầu (" + requiredBayType + ").";
         }
 
-        // Khóa bản ghi kỹ thuật viên và kiểm tra đang làm việc (không OFF_DUTY)
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT s.staff_id, s.status AS staff_status FROM staff s WITH (UPDLOCK, HOLDLOCK) "
-                + "JOIN users u ON u.user_id = s.user_id "
-                + "JOIN user_roles ur ON ur.user_id = u.user_id "
+        // Kỹ thuật viên phải đang hoạt động và không ở trạng thái nghỉ
+        String staffStatus = selectOne(conn, null, "SELECT s.status FROM staff s WITH (UPDLOCK, HOLDLOCK) "
+                + "JOIN users u ON u.user_id = s.user_id JOIN user_roles ur ON ur.user_id = u.user_id "
                 + "JOIN roles r ON r.role_id = ur.role_id "
-                + "WHERE s.staff_id = ? AND r.role_name = 'TECHNICIAN' AND u.status = 'ACTIVE'")) {
-            ps.setInt(1, technicianId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return "Kỹ thuật viên không hợp lệ hoặc tài khoản không hoạt động.";
-                }
-                if ("OFF_DUTY".equalsIgnoreCase(rs.getString("staff_status"))) {
-                    return "Kỹ thuật viên đang ở trạng thái Nghỉ (OFF_DUTY), không thể phân công.";
-                }
+                + "WHERE s.staff_id = ? AND r.role_name = 'TECHNICIAN' AND u.status = 'ACTIVE'", rs -> rs.getString(1), technicianId);
+        if (staffStatus == null) return "Kỹ thuật viên không hợp lệ hoặc tài khoản không hoạt động.";
+        if ("OFF_DUTY".equalsIgnoreCase(staffStatus)) {
+            return "Kỹ thuật viên đang ở trạng thái Nghỉ (OFF_DUTY), không thể phân công.";
+        }
+        String bookingStatus = selectOne(conn, null, "SELECT status FROM bookings WHERE booking_id = ?", rs -> rs.getString(1), bookingId);
+
+        // Tái phân công: kiểm tra phân công cũ; phân công mới: chống trùng công đoạn của cùng lịch hẹn
+        if (reassign) {
+            String oldStatus = selectOne(conn, null, "SELECT status FROM assignments WITH (UPDLOCK, HOLDLOCK) "
+                    + "WHERE assignment_id = ? AND booking_id = ?", rs -> rs.getString(1), existingAssignmentId, bookingId);
+            if (oldStatus == null) return "Phân công cần chuyển đổi không tồn tại.";
+            if ("COMPLETED".equalsIgnoreCase(oldStatus) || "REASSIGNED".equalsIgnoreCase(oldStatus)) {
+                return "Không thể chuyển đổi phân công đã hoàn thành hoặc đã thay thế.";
             }
+        } else if (exists(conn, "SELECT TOP (1) assignment_id FROM assignments WHERE booking_id = ? "
+                + "AND status IN ('ASSIGNED','IN_PROGRESS') AND start_time < ? AND estimated_end_time > ?", bookingId, end, start)) {
+            return "Công đoạn trong khung giờ này của lịch hẹn đã có phân công, vui lòng dùng Chuyển đổi.";
         }
 
-        // Kiểm tra trạng thái lịch hẹn
-        String bookingStatus;
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
-            ps.setInt(1, bookingId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return "Lịch hẹn không tồn tại.";
-                }
-                bookingStatus = rs.getString("status");
-            }
+        if (exists(conn, "SELECT maintenance_id FROM bay_maintenance_schedules WHERE bay_id = ? "
+                + "AND status IN ('SCHEDULED','IN_PROGRESS') AND start_time < ? AND end_time > ?", bayId, end, start)) {
+            return "Khoang có lịch bảo trì trùng khung giờ đã chọn.";
         }
-        if (!Set.of("CONFIRMED", "CHECKED_IN", "IN_PROGRESS").contains(bookingStatus)) {
+        if (hasConflict(conn, "bay_id", bayId, start, end, existingAssignmentId)) {
+            return "Khoang đã có lịch phân công khác trùng khung giờ.";
+        }
+
+        // Kỹ thuật viên phải có kỹ năng cho mọi dịch vụ thuộc công đoạn này
+        List<Integer> requiredServices = stageServiceIds != null && !stageServiceIds.isEmpty() ? stageServiceIds
+                : select(conn, "SELECT bs.service_id FROM booking_services bs JOIN services s ON s.service_id = bs.service_id "
+                        + "WHERE bs.booking_id = ? AND UPPER(COALESCE(s.bay_type,'WASHING')) = ?",
+                        rs -> rs.getInt(1), bookingId, bayType.toUpperCase());
+        List<Integer> techSkills = select(conn, "SELECT service_id FROM technician_skills WHERE staff_id = ?", rs -> rs.getInt(1), technicianId);
+        if (!techSkills.containsAll(requiredServices)) {
+            return "Kỹ thuật viên chưa có kỹ năng cho toàn bộ dịch vụ của công đoạn này.";
+        }
+
+        // Ca làm việc của KTV phải phủ kín khung giờ [startTime, endTime]
+        LocalTime reqStart = startTime.toLocalTime(), reqEnd = endTime.toLocalTime();
+        if (!exists(conn, "SELECT shift_id FROM work_shifts WHERE staff_id = ? AND shift_date = ? "
+                + "AND status IN ('SCHEDULED','ATTENDED') AND start_time <= ? AND end_time >= ?", technicianId,
+                java.sql.Date.valueOf(startTime.toLocalDate()), java.sql.Time.valueOf(reqStart), java.sql.Time.valueOf(reqEnd))) {
+            return "Kỹ thuật viên không có ca làm việc phủ khung giờ " + reqStart.toString().substring(0, 5) + "–"
+                    + reqEnd.toString().substring(0, 5) + " ngày " + startTime.toLocalDate() + ".";
+        }
+        if (hasConflict(conn, "technician_id", technicianId, start, end, existingAssignmentId)) {
+            return "Kỹ thuật viên đã bận ở một phân công khác trùng khung giờ.";
+        }
+
+        // Mọi điều kiện đã đạt: ghi phân công, gắn Job Card và lịch sử
+        if (reassign) {
+            execute(conn, "UPDATE assignments SET status = 'REASSIGNED' WHERE assignment_id = ?", existingAssignmentId);
+        }
+        int newAssignmentId = insertKey(conn, "INSERT INTO assignments (booking_id, bay_id, technician_id, start_time, "
+                + "estimated_end_time, status) VALUES (?, ?, ?, ?, ?, 'ASSIGNED')", bookingId, bayId, technicianId, start, end);
+        if (reassign) {
+            execute(conn, "UPDATE job_cards SET assignment_id = ? WHERE booking_id = ? AND (assignment_id = ? OR assignment_id IS NULL)",
+                    newAssignmentId, bookingId, existingAssignmentId);
+        } else {
+            execute(conn, "UPDATE job_cards SET assignment_id = ? WHERE booking_id = ? AND assignment_id IS NULL", newAssignmentId, bookingId);
+        }
+        String stageVi = "WASHING".equalsIgnoreCase(bayType) ? "Rửa xe"
+                : "DETAILING".equalsIgnoreCase(bayType) ? "Chăm sóc sơn" : "Cầu nâng kỹ thuật";
+        String actionLabel = (reassign ? "Chuyển đổi điều phối" : "Điều phối") + " khoang #" + bayId
+                + " & KTV #" + technicianId + " (công đoạn " + stageVi + ")";
+        execute(conn, "INSERT INTO booking_history (booking_id, previous_status, new_status, changed_by, comment) VALUES (?, ?, ?, ?, ?)",
+                bookingId, bookingStatus, bookingStatus, actorUserId > 0 ? actorUserId : null, actionLabel);
+        return null;
+    }
+
+    /** Quyền điều phối, chưa gửi QC và trạng thái lịch hẹn cho phép điều phối (khóa bản ghi lịch hẹn). */
+    private String checkBookingDispatchable(Connection conn, int bookingId, int actorUserId) throws SQLException {
+        if (!ActorDAO.frontDesk(conn, actorUserId)) return "Bạn không có quyền điều phối.";
+        if (exists(conn, "SELECT job_id FROM job_cards WITH (UPDLOCK,HOLDLOCK) "
+                + "WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId)) {
+            return "Không được đổi điều phối sau khi gửi QC.";
+        }
+        String status = selectOne(conn, null, "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?",
+                rs -> rs.getString(1), bookingId);
+        if (status == null) return "Lịch hẹn không tồn tại.";
+        if (!Set.of("CONFIRMED", "CHECKED_IN", "IN_PROGRESS").contains(status)) {
             return "Chỉ được điều phối cho lịch hẹn Đã xác nhận, Đã tiếp nhận hoặc Đang thực hiện.";
         }
-
-        // Nếu là tái phân công (reassign), kiểm tra phân công cũ; nếu phân công mới, chống trùng công đoạn cùng lịch hẹn
-        if (existingAssignmentId != null && existingAssignmentId > 0) {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT booking_id, status FROM assignments WITH (UPDLOCK, HOLDLOCK) WHERE assignment_id = ?")) {
-                ps.setInt(1, existingAssignmentId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next() || rs.getInt("booking_id") != bookingId) {
-                        return "Phân công cần chuyển đổi không tồn tại.";
-                    }
-                    String oldSt = rs.getString("status");
-                    if ("COMPLETED".equalsIgnoreCase(oldSt) || "REASSIGNED".equalsIgnoreCase(oldSt)) {
-                        return "Không thể chuyển đổi phân công đã hoàn thành hoặc đã thay thế.";
-                    }
-                }
-            }
-        } else {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT TOP (1) assignment_id FROM assignments "
-                    + "WHERE booking_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
-                    + "AND start_time < ? AND estimated_end_time > ?")) {
-                ps.setInt(1, bookingId);
-                ps.setTimestamp(2, Timestamp.valueOf(endTime));
-                ps.setTimestamp(3, Timestamp.valueOf(startTime));
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) {
-                        return "Công đoạn trong khung giờ này của lịch hẹn đã có phân công, vui lòng dùng Chuyển đổi.";
-                    }
-                }
-            }
-        }
-
-        // Kiểm tra bảo trì khoang trùng khung giờ
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT maintenance_id FROM bay_maintenance_schedules "
-                + "WHERE bay_id = ? AND status IN ('SCHEDULED','IN_PROGRESS') "
-                + "AND start_time < ? AND end_time > ?")) {
-            ps.setInt(1, bayId);
-            ps.setTimestamp(2, Timestamp.valueOf(endTime));
-            ps.setTimestamp(3, Timestamp.valueOf(startTime));
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return "Khoang có lịch bảo trì trùng khung giờ đã chọn.";
-                }
-            }
-        }
-
-        // Kiểm tra trùng lịch khoang
-        String bayConflictSql = "SELECT TOP (1) assignment_id FROM assignments "
-                + "WHERE bay_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
-                + "AND start_time < ? AND estimated_end_time > ? "
-                + (existingAssignmentId != null && existingAssignmentId > 0 ? "AND assignment_id <> ? " : "");
-        try (PreparedStatement ps = conn.prepareStatement(bayConflictSql)) {
-            ps.setInt(1, bayId);
-            ps.setTimestamp(2, Timestamp.valueOf(endTime));
-            ps.setTimestamp(3, Timestamp.valueOf(startTime));
-            if (existingAssignmentId != null && existingAssignmentId > 0) ps.setInt(4, existingAssignmentId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return "Khoang đã có lịch phân công khác trùng khung giờ.";
-                }
-            }
-        }
-
-        // Kiểm tra kỹ năng kỹ thuật viên cho các dịch vụ thuộc công đoạn này
-        List<Integer> requiredServices = (stageServiceIds != null && !stageServiceIds.isEmpty())
-                ? stageServiceIds
-                : getBookingServiceIdsForBayType(conn, bookingId, bayType);
-        if (!requiredServices.isEmpty()) {
-            Set<Integer> techSkills = new HashSet<>();
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT service_id FROM technician_skills WHERE staff_id = ?")) {
-                ps.setInt(1, technicianId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) techSkills.add(rs.getInt("service_id"));
-                }
-            }
-            for (int sid : requiredServices) {
-                if (!techSkills.contains(sid)) {
-                    return "Kỹ thuật viên chưa có kỹ năng cho toàn bộ dịch vụ của công đoạn này.";
-                }
-            }
-        }
-
-        // Kiểm tra ca làm việc của KTV phủ kín khung giờ [startTime, endTime]
-        LocalDate workDate = startTime.toLocalDate();
-        LocalTime reqStart = startTime.toLocalTime();
-        LocalTime reqEnd = endTime.toLocalTime();
-        try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT shift_id FROM work_shifts "
-                + "WHERE staff_id = ? AND shift_date = ? AND status IN ('SCHEDULED','ATTENDED') "
-                + "AND start_time <= ? AND end_time >= ?")) {
-            ps.setInt(1, technicianId);
-            ps.setDate(2, java.sql.Date.valueOf(workDate));
-            ps.setTime(3, java.sql.Time.valueOf(reqStart));
-            ps.setTime(4, java.sql.Time.valueOf(reqEnd));
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return "Kỹ thuật viên không có ca làm việc phủ khung giờ "
-                            + reqStart.toString().substring(0, 5) + "–" + reqEnd.toString().substring(0, 5)
-                            + " ngày " + workDate + ".";
-                }
-            }
-        }
-
-        // Kiểm tra trùng lịch của KTV
-        String techConflictSql = "SELECT TOP (1) assignment_id FROM assignments "
-                + "WHERE technician_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
-                + "AND start_time < ? AND estimated_end_time > ? "
-                + (existingAssignmentId != null && existingAssignmentId > 0 ? "AND assignment_id <> ? " : "");
-        try (PreparedStatement ps = conn.prepareStatement(techConflictSql)) {
-            ps.setInt(1, technicianId);
-            ps.setTimestamp(2, Timestamp.valueOf(endTime));
-            ps.setTimestamp(3, Timestamp.valueOf(startTime));
-            if (existingAssignmentId != null && existingAssignmentId > 0) ps.setInt(4, existingAssignmentId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return "Kỹ thuật viên đã bận ở một phân công khác trùng khung giờ.";
-                }
-            }
-        }
-
-        // Nếu chuyển đổi: đánh dấu phân công cũ là REASSIGNED
-        if (existingAssignmentId != null && existingAssignmentId > 0) {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE assignments SET status = 'REASSIGNED' WHERE assignment_id = ?")) {
-                ps.setInt(1, existingAssignmentId);
-                ps.executeUpdate();
-            }
-        }
-
-        // Chèn phân công mới
-        int newAssignmentId;
-        try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO assignments (booking_id, bay_id, technician_id, start_time, estimated_end_time, status) "
-                + "VALUES (?, ?, ?, ?, ?, 'ASSIGNED')",
-                Statement.RETURN_GENERATED_KEYS)) {
-            ps.setInt(1, bookingId);
-            ps.setInt(2, bayId);
-            ps.setInt(3, technicianId);
-            ps.setTimestamp(4, Timestamp.valueOf(startTime));
-            ps.setTimestamp(5, Timestamp.valueOf(endTime));
-            ps.executeUpdate();
-            try (ResultSet rs = ps.getGeneratedKeys()) {
-                rs.next();
-                newAssignmentId = rs.getInt(1);
-            }
-        }
-
-        // Liên kết hoặc cập nhật job_cards.assignment_id nếu đã check-in
-        if (existingAssignmentId != null && existingAssignmentId > 0) {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE job_cards SET assignment_id = ? WHERE booking_id = ? AND (assignment_id = ? OR assignment_id IS NULL)")) {
-                ps.setInt(1, newAssignmentId);
-                ps.setInt(2, bookingId);
-                ps.setInt(3, existingAssignmentId);
-                ps.executeUpdate();
-            }
-        } else {
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE job_cards SET assignment_id = ? WHERE booking_id = ? AND assignment_id IS NULL")) {
-                ps.setInt(1, newAssignmentId);
-                ps.setInt(2, bookingId);
-                ps.executeUpdate();
-            }
-        }
-
-        // Ghi lịch sử điều phối vào booking_history
-        String stageVi = "WASHING".equalsIgnoreCase(bayType) ? "Rửa xe"
-                : ("DETAILING".equalsIgnoreCase(bayType) ? "Chăm sóc sơn" : "Cầu nâng kỹ thuật");
-        String actionLabel = (existingAssignmentId != null && existingAssignmentId > 0)
-                ? "Chuyển đổi điều phối khoang #" + bayId + " & KTV #" + technicianId + " (công đoạn " + stageVi + ")"
-                : "Điều phối khoang #" + bayId + " & KTV #" + technicianId + " (công đoạn " + stageVi + ")";
-        try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO booking_history (booking_id, previous_status, new_status, changed_by, comment) "
-                + "VALUES (?, ?, ?, ?, ?)")) {
-            ps.setInt(1, bookingId);
-            ps.setString(2, bookingStatus);
-            ps.setString(3, bookingStatus);
-            if (actorUserId > 0) ps.setInt(4, actorUserId);
-            else ps.setNull(4, java.sql.Types.INTEGER);
-            ps.setString(5, actionLabel);
-            ps.executeUpdate();
-        }
         return null;
+    }
+
+    private static boolean exists(Connection conn, String sql, Object... args) throws SQLException {
+        return selectOne(conn, false, sql, rs -> true, args);
+    }
+
+    /** Khoang hoặc KTV (cột column) đã có phân công còn hiệu lực trùng khung giờ, bỏ qua phân công đang được chuyển đổi. */
+    private static boolean hasConflict(Connection conn, String column, int id, Timestamp start, Timestamp end,
+                                       Integer excludeAssignmentId) throws SQLException {
+        String sql = "SELECT TOP (1) assignment_id FROM assignments WHERE " + column + " = ? "
+                + "AND status IN ('ASSIGNED','IN_PROGRESS') AND start_time < ? AND estimated_end_time > ?";
+        return excludeAssignmentId != null && excludeAssignmentId > 0
+                ? exists(conn, sql + " AND assignment_id <> ?", id, end, start, excludeAssignmentId)
+                : exists(conn, sql, id, end, start);
     }
 
     /**
@@ -616,91 +352,44 @@ public class DispatchDAO extends DBContext {
         }
         List<Map<String, Object>> bays = getLiveBaysOverview();
         List<Map<String, Object>> techs = getActiveTechnicians();
-
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
+        try (Connection conn = beginTransaction()) {
             try {
-                String bookingStatus;
-                if (!ActorDAO.frontDesk(conn, actorUserId)) {
-                    conn.rollback(); return "Bạn không có quyền điều phối.";
-                }
-                if (!JobDAO.rows(conn, "SELECT job_id FROM job_cards WITH (UPDLOCK,HOLDLOCK) "
-                        + "WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId).isEmpty()) {
-                    conn.rollback(); return "Không được điều phối sau khi gửi QC.";
-                }
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "SELECT status FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_id = ?")) {
-                    ps.setInt(1, bookingId);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (!rs.next()) {
-                            conn.rollback();
-                            return "Lịch hẹn không tồn tại.";
-                        }
-                        bookingStatus = rs.getString("status");
-                    }
-                }
-                if (!Set.of("CONFIRMED", "CHECKED_IN", "IN_PROGRESS").contains(bookingStatus)) {
-                    conn.rollback();
-                    return "Chỉ được điều phối cho lịch hẹn Đã xác nhận, Đã tiếp nhận hoặc Đang thực hiện.";
-                }
-
-                List<BookingDAO.StageWindow> stages = getStagesForBooking(conn, bookingId);
-                if (stages.isEmpty()) {
-                    conn.rollback();
-                    return "Không tìm thấy dịch vụ hợp lệ của lịch hẹn để điều phối.";
-                }
-
+                String error = checkBookingDispatchable(conn, bookingId, actorUserId);
+                List<BookingDAO.StageWindow> stages = error == null ? getStagesForBooking(conn, bookingId) : List.of();
+                if (error == null && stages.isEmpty()) error = "Không tìm thấy dịch vụ hợp lệ của lịch hẹn để điều phối.";
                 int alreadyAssignedCount = 0;
-                for (BookingDAO.StageWindow stage : stages) {
-                    boolean hasActiveStage = false;
-                    try (PreparedStatement ps = conn.prepareStatement(
-                            "SELECT TOP (1) assignment_id FROM assignments WITH (UPDLOCK, HOLDLOCK) "
-                            + "WHERE booking_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') "
-                            + "AND start_time < ? AND estimated_end_time > ?")) {
-                        ps.setInt(1, bookingId);
-                        ps.setTimestamp(2, Timestamp.valueOf(stage.end()));
-                        ps.setTimestamp(3, Timestamp.valueOf(stage.start()));
-                        try (ResultSet rs = ps.executeQuery()) {
-                            hasActiveStage = rs.next();
-                        }
-                    }
-                    if (hasActiveStage) {
+                for (int i = 0; error == null && i < stages.size(); i++) {
+                    BookingDAO.StageWindow stage = stages.get(i);
+                    if (exists(conn, "SELECT TOP (1) assignment_id FROM assignments WITH (UPDLOCK, HOLDLOCK) "
+                            + "WHERE booking_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') AND start_time < ? AND estimated_end_time > ?",
+                            bookingId, Timestamp.valueOf(stage.end()), Timestamp.valueOf(stage.start()))) {
                         alreadyAssignedCount++;
                         continue;
                     }
-
-                    boolean assigned = false;
+                    // Chọn cặp khoang cùng loại + KTV hợp lệ đầu tiên
                     String lastErr = "Không tìm được cặp khoang và kỹ thuật viên phù hợp cho công đoạn " + stage.bayType() + ".";
-                    for (Map<String, Object> bay : bays) {
+                    boolean assigned = false;
+                    for (int b = 0; !assigned && b < bays.size(); b++) {
+                        Map<String, Object> bay = bays.get(b);
                         if (!stage.bayType().equalsIgnoreCase(String.valueOf(bay.get("bayType")))) continue;
-                        int bayId = ((Number) bay.get("bayId")).intValue();
-                        for (Map<String, Object> tech : techs) {
-                            int techId = ((Number) tech.get("staffId")).intValue();
-                            String err = assignOrReassignStageInTx(
-                                    conn, bookingId, null, bayId, techId,
-                                    stage.start(), stage.end(),
-                                    stage.bayType(), stage.serviceIds(), actorUserId);
-                            if (err == null) {
-                                assigned = true;
-                                break;
-                            } else {
-                                lastErr = err;
-                            }
+                        for (int t = 0; !assigned && t < techs.size(); t++) {
+                            String err = assignOrReassignStageInTx(conn, bookingId, null, number(bay, "bayId"),
+                                    number(techs.get(t), "staffId"), stage.start(), stage.end(), stage.bayType(),
+                                    stage.serviceIds(), actorUserId);
+                            assigned = err == null;
+                            if (err != null) lastErr = err;
                         }
-                        if (assigned) break;
                     }
-                    if (!assigned) {
-                        conn.rollback();
-                        return "Công đoạn " + stage.bayType() + ": " + lastErr;
-                    }
+                    if (!assigned) error = "Công đoạn " + stage.bayType() + ": " + lastErr;
                 }
-
-                if (alreadyAssignedCount == stages.size()) {
-                    conn.rollback();
-                    return "Lịch hẹn đã được điều phối đầy đủ các công đoạn.";
+                if (error == null && alreadyAssignedCount == stages.size()) {
+                    error = "Lịch hẹn đã được điều phối đầy đủ các công đoạn.";
                 }
-
-                conn.commit();
+                if (error != null) {
+                    rollback(conn);
+                    return error;
+                }
+                commit(conn);
                 return null;
             } catch (SQLException e) {
                 rollback(conn);
@@ -712,28 +401,12 @@ public class DispatchDAO extends DBContext {
         }
     }
 
-    private List<Integer> getBookingServiceIdsForBayType(Connection conn, int bookingId, String bayType) throws SQLException {
-        List<Integer> ids = new ArrayList<>();
-        String sql = "SELECT bs.service_id FROM booking_services bs "
-                + "JOIN services s ON s.service_id = bs.service_id "
-                + "WHERE bs.booking_id = ? AND UPPER(COALESCE(s.bay_type,'WASHING')) = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, bookingId);
-            ps.setString(2, bayType.toUpperCase());
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) ids.add(rs.getInt("service_id"));
-            }
-        }
-        return ids;
-    }
-
     public boolean insert(Assignment item) {
         if (item == null) return false;
         String err = assignOrReassignStage(
                 item.getBookingId(), null,
                 item.getBayId(), item.getTechnicianId(),
-                item.getStartTime(), item.getEstimatedEndTime(),
-                null, Collections.emptyList(), 0);
+                item.getStartTime(), item.getEstimatedEndTime(), null, Collections.emptyList(), 0);
         return err == null;
     }
 }

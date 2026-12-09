@@ -1,6 +1,5 @@
 package controller;
 
-import common.CsrfUtil;
 import common.SecurityUtil;
 import common.ValidationUtil;
 import model.bean.Booking;
@@ -20,7 +19,6 @@ import model.dao.VehicleDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -45,9 +43,8 @@ import java.util.logging.Logger;
  * Mapping: /bookings
  */
 @WebServlet(name = "BookingServlet", urlPatterns = {"/bookings"})
-public class BookingServlet extends HttpServlet {
+public class BookingServlet extends BaseServlet {
 
-    private static final long serialVersionUID = 1L;
     private static final Logger LOGGER = Logger.getLogger(BookingServlet.class.getName());
 
     private final BookingDAO bookingDAO = new BookingDAO();
@@ -62,7 +59,7 @@ public class BookingServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User user = SecurityUtil.getCurrentUser(request);
+        User user = currentUser(request);
         if (!isBookingActor(user)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
@@ -93,14 +90,14 @@ public class BookingServlet extends HttpServlet {
         try {
             String dateValue = request.getParameter("date");
             if (dateValue == null || dateValue.isBlank()) {
-                sendJson(response, 200, "{\"slots\":[],\"message\":\"Vui lòng chọn ngày hẹn.\"}");
+                sendSlots(response, 200, List.of(), "Vui lòng chọn ngày hẹn.");
                 return;
             }
             LocalDate bookingDate = LocalDate.parse(dateValue);
 
             List<BookingService> selectedServices = parseSelectedServices(request.getParameterValues("serviceIds"), false);
             if (selectedServices == null || selectedServices.isEmpty()) {
-                sendJson(response, 200, "{\"slots\":[],\"message\":\"Vui lòng chọn ít nhất một dịch vụ.\"}");
+                sendSlots(response, 200, List.of(), "Vui lòng chọn ít nhất một dịch vụ.");
                 return;
             }
 
@@ -111,7 +108,7 @@ public class BookingServlet extends HttpServlet {
             String advanceValue = bookingDAO.getSettingValue("MAX_ADVANCE_BOOKING_DAYS");
             if (openingValue == null || closingValue == null || bufferValue == null
                     || intervalValue == null || advanceValue == null) {
-                sendJson(response, 500, "{\"slots\":[],\"message\":\"Chưa cấu hình thời gian hoạt động.\"}");
+                sendSlots(response, 500, List.of(), "Chưa cấu hình thời gian hoạt động.");
                 return;
             }
 
@@ -125,27 +122,27 @@ public class BookingServlet extends HttpServlet {
                     || !openingTime.isBefore(closingTime)
                     || openingTime.getSecond() != 0 || openingTime.getNano() != 0
                     || closingTime.getSecond() != 0 || closingTime.getNano() != 0) {
-                sendJson(response, 500, "{\"slots\":[],\"message\":\"Cấu hình thời gian hoạt động không hợp lệ.\"}");
+                sendSlots(response, 500, List.of(), "Cấu hình thời gian hoạt động không hợp lệ.");
                 return;
             }
 
             long daysAhead = ChronoUnit.DAYS.between(LocalDate.now(), bookingDate);
             if (daysAhead < 0) {
-                sendJson(response, 200, "{\"slots\":[],\"message\":\"Không thể đặt lịch trong quá khứ.\"}");
+                sendSlots(response, 200, List.of(), "Không thể đặt lịch trong quá khứ.");
                 return;
             }
             if (daysAhead > maxAdvanceDays) {
-                sendJson(response, 200, "{\"slots\":[],\"message\":\"Ngày đặt lịch vượt quá thời hạn cho phép.\"}");
+                sendSlots(response, 200, List.of(), "Ngày đặt lịch vượt quá thời hạn cho phép.");
                 return;
             }
             if (bookingDAO.isClosedHoliday(bookingDate)) {
-                sendJson(response, 200, "{\"slots\":[],\"message\":\"Trung tâm nghỉ vào ngày này.\"}");
+                sendSlots(response, 200, List.of(), "Trung tâm nghỉ vào ngày này.");
                 return;
             }
 
             int totalDuration = bookingDAO.getTotalServiceDuration(selectedServices);
             if (totalDuration <= 0) {
-                sendJson(response, 200, "{\"slots\":[],\"message\":\"Không tìm thấy thời lượng dịch vụ hợp lệ.\"}");
+                sendSlots(response, 200, List.of(), "Không tìm thấy thời lượng dịch vụ hợp lệ.");
                 return;
             }
 
@@ -175,46 +172,42 @@ public class BookingServlet extends HttpServlet {
             }
 
             if (slots.isEmpty()) {
-                sendJson(response, 200, "{\"slots\":[],\"message\":\"Không có giờ bắt đầu phù hợp với thời lượng trong ngày này.\"}");
+                sendSlots(response, 200, List.of(), "Không có giờ bắt đầu phù hợp với thời lượng trong ngày này.");
                 return;
             }
 
-            StringBuilder json = new StringBuilder("{\"slots\":[");
-            for (int i = 0; i < slots.size(); i++) {
-                if (i > 0) json.append(",");
-                json.append("\"").append(slots.get(i)).append("\"");
-            }
-            json.append("],\"message\":\"Đã tải giờ bắt đầu theo giờ hoạt động và thời lượng dịch vụ.\"}");
-            sendJson(response, 200, json.toString());
+            sendSlots(response, 200, slots, "Đã tải giờ bắt đầu theo giờ hoạt động và thời lượng dịch vụ.");
 
         } catch (DateTimeParseException e) {
-            sendJson(response, 200, "{\"slots\":[],\"message\":\"Ngày đặt lịch không hợp lệ.\"}");
+            sendSlots(response, 200, List.of(), "Ngày đặt lịch không hợp lệ.");
         } catch (NumberFormatException e) {
-            sendJson(response, 200, "{\"slots\":[],\"message\":\"Thông tin dịch vụ hoặc cấu hình không hợp lệ.\"}");
+            sendSlots(response, 200, List.of(), "Thông tin dịch vụ hoặc cấu hình không hợp lệ.");
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "Lỗi database khi tải khung giờ đặt lịch.", e);
-            sendJson(response, 500, "{\"slots\":[],\"message\":\"Không thể truy vấn dữ liệu đặt lịch.\"}");
+            sendSlots(response, 500, List.of(), "Không thể truy vấn dữ liệu đặt lịch.");
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Lỗi khi tải khung giờ đặt lịch.", e);
-            sendJson(response, 500, "{\"slots\":[],\"message\":\"Có lỗi xảy ra khi tải khung giờ.\"}");
+            sendSlots(response, 500, List.of(), "Có lỗi xảy ra khi tải khung giờ.");
         }
     }
 
-    private void sendJson(HttpServletResponse response, int status, String json) throws IOException {
+    /** Trả JSON {"slots": [...], "message": "..."} cho ô chọn giờ trên form đặt lịch. */
+    private void sendSlots(HttpServletResponse response, int status, List<String> slots, String message)
+            throws IOException {
+        StringBuilder json = new StringBuilder("{\"slots\":[");
+        for (int i = 0; i < slots.size(); i++) {
+            json.append(i > 0 ? "," : "").append('"').append(slots.get(i)).append('"');
+        }
+        json.append("],\"message\":\"").append(message).append("\"}");
         response.setStatus(status);
-        response.getWriter().write(json);
-        response.getWriter().flush();
+        response.getWriter().write(json.toString());
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User user = SecurityUtil.getCurrentUser(request);
+        User user = currentUser(request);
         if (!isBookingActor(user)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
-        if (!CsrfUtil.validateToken(request)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
@@ -308,18 +301,13 @@ public class BookingServlet extends HttpServlet {
                         "RECEPTIONIST", "MANAGER");
             }
 
-            response.sendRedirect(request.getContextPath() + "/bookings?msg=created");
-        } catch (NumberFormatException e) {
-            String msg = "Thông tin khách hàng, xe hoặc dịch vụ không hợp lệ.";
+            redirect(request, response, "/bookings?msg=created");
+        } catch (IllegalArgumentException | DateTimeParseException e) {
+            String msg = e instanceof NumberFormatException ? "Thông tin khách hàng, xe hoặc dịch vụ không hợp lệ."
+                    : e instanceof DateTimeParseException ? "Ngày hoặc giờ đặt lịch không hợp lệ."
+                    : e.getMessage();
             auditLogService.recordFailure(request, user, user.getUsername(), "BOOKING", "BOOKING_CREATE", "BOOKING", null, "Đặt lịch thất bại", msg);
             showBookingForm(request, response, user, msg);
-        } catch (DateTimeParseException e) {
-            String msg = "Ngày hoặc giờ đặt lịch không hợp lệ.";
-            auditLogService.recordFailure(request, user, user.getUsername(), "BOOKING", "BOOKING_CREATE", "BOOKING", null, "Đặt lịch thất bại", msg);
-            showBookingForm(request, response, user, msg);
-        } catch (IllegalArgumentException e) {
-            auditLogService.recordFailure(request, user, user.getUsername(), "BOOKING", "BOOKING_CREATE", "BOOKING", null, "Đặt lịch thất bại", e.getMessage());
-            showBookingForm(request, response, user, e.getMessage());
         }
     }
 
@@ -386,7 +374,7 @@ public class BookingServlet extends HttpServlet {
             auditLogService.recordFailure(request, user, user.getUsername(), "BOOKING", auditAction, "BOOKING",
                     bookingId, summary, "Không thể chuyển trạng thái từ " + oldStatus + " sang " + targetStatus);
         }
-        response.sendRedirect(request.getContextPath() + "/bookings?action=detail&id=" + bookingId + "&msg=" + (updated ? "updated" : "invalid"));
+        redirect(request, response, "/bookings?action=detail&id=" + bookingId + "&msg=" + (updated ? "updated" : "invalid"));
     }
 
     private void handleRescheduleAction(HttpServletRequest request, HttpServletResponse response, User user)
@@ -416,7 +404,7 @@ public class BookingServlet extends HttpServlet {
         HttpSession session = request.getSession(true);
         if (newDateStr == null || newDateStr.isBlank() || newTimeStr == null || newTimeStr.isBlank()) {
             session.setAttribute("bookingFlashError", "Vui lòng chọn ngày và giờ hẹn mới.");
-            response.sendRedirect(request.getContextPath() + "/bookings?action=detail&id=" + bookingId);
+            redirect(request, response, "/bookings?action=detail&id=" + bookingId);
             return;
         }
 
@@ -451,7 +439,7 @@ public class BookingServlet extends HttpServlet {
                     "BOOKING", bookingId, summary, msg);
             session.setAttribute("bookingFlashError", msg);
         }
-        response.sendRedirect(request.getContextPath() + "/bookings?action=detail&id=" + bookingId);
+        redirect(request, response, "/bookings?action=detail&id=" + bookingId);
     }
 
     private void showBookingDetail(HttpServletRequest request, HttpServletResponse response, User user)
@@ -491,10 +479,10 @@ public class BookingServlet extends HttpServlet {
                 : ("updated".equals(request.getParameter("msg")) ? "Trạng thái lịch hẹn đã được cập nhật." : null));
         request.setAttribute("errorMessage", flashError != null ? flashError
                 : ("invalid".equals(request.getParameter("msg")) ? "Lịch hẹn không còn ở trạng thái cho phép thao tác." : null));
-        request.setAttribute("bookingDateIso", booking.getBookingTime() == null ? "" : booking.getBookingTime().toLocalDate().toString());
-        request.setAttribute("bookingTimeIso", booking.getBookingTime() == null ? "" : booking.getBookingTime().toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")));
-        request.setAttribute("moduleName", "Booking");
-        request.getRequestDispatcher("/WEB-INF/views/booking/detail.jsp").forward(request, response);
+        attrs(request, "bookingDateIso", booking.getBookingTime() == null ? "" : booking.getBookingTime().toLocalDate().toString(),
+                "bookingTimeIso", booking.getBookingTime() == null ? "" : booking.getBookingTime().toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")),
+                "moduleName", "Booking");
+        view(request, response, "booking/detail.jsp");
     }
 
     private void showBookingList(HttpServletRequest request, HttpServletResponse response, User user)
@@ -511,15 +499,11 @@ public class BookingServlet extends HttpServlet {
         String date = request.getParameter("date");
         String status = request.getParameter("status");
 
-        request.setAttribute("bookingList", bookingDAO.findForList(customerId, keyword, date, status));
-        request.setAttribute("isCustomer", !staff);
-        request.setAttribute("keyword", keyword);
-        request.setAttribute("selectedDate", date);
-        request.setAttribute("selectedStatus", status);
-        request.setAttribute("moduleName", "Booking");
-        request.setAttribute("pageTitle", "Quản lý lịch hẹn - CarCareBooking");
-        request.setAttribute("successMessage", "created".equals(request.getParameter("msg")) ? "Đặt lịch hẹn thành công!" : null);
-        request.getRequestDispatcher("/WEB-INF/views/booking/list.jsp").forward(request, response);
+        attrs(request, "bookingList", bookingDAO.findForList(customerId, keyword, date, status), "isCustomer", !staff,
+                "keyword", keyword, "selectedDate", date, "selectedStatus", status, "moduleName", "Booking",
+                "pageTitle", "Quản lý lịch hẹn - CarCareBooking",
+                "successMessage", "created".equals(request.getParameter("msg")) ? "Đặt lịch hẹn thành công!" : null);
+        view(request, response, "booking/list.jsp");
     }
 
     private void showBookingForm(HttpServletRequest request, HttpServletResponse response, User user, String errorMessage)
@@ -542,13 +526,9 @@ public class BookingServlet extends HttpServlet {
             }
         }
 
-        request.setAttribute("userVehicles", userVehicles);
-        request.setAttribute("serviceList", serviceList);
-        request.setAttribute("isCustomer", !staff);
-        request.setAttribute("isStaffBooking", staff);
-        request.setAttribute("errorMessage", errorMessage);
-        request.setAttribute("pageTitle", "Đặt lịch chăm sóc xe - CarCareBooking");
-        request.getRequestDispatcher("/WEB-INF/views/booking/form.jsp").forward(request, response);
+        attrs(request, "userVehicles", userVehicles, "serviceList", serviceList, "isCustomer", !staff,
+                "isStaffBooking", staff, "errorMessage", errorMessage, "pageTitle", "Đặt lịch chăm sóc xe - CarCareBooking");
+        view(request, response, "booking/form.jsp");
     }
 
     private List<BookingService> parseSelectedServices(String[] serviceIds, boolean throwIfInvalid) {

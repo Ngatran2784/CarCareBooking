@@ -4,12 +4,10 @@ import common.DBContext;
 import model.bean.Vehicle;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -28,88 +26,38 @@ public class VehicleDAO extends DBContext {
      */
     public Vehicle findById(int vehicleId) {
         String sql = SELECT_BASE + "WHERE v.vehicle_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, vehicleId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    return mapResultSetToVehicle(rs);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi tim theo vehicleId (" + vehicleId + "): " + e.getMessage());
-        }
-        return null;
+        return selectOne(null, sql, rs -> mapResultSetToVehicle(rs), vehicleId);
     }
 
     /**
      * Lấy danh sách phương tiện của một khách hàng cụ thể (dùng cho Customer view và màn hình chọn xe đặt lịch)
      */
     public List<Vehicle> findByCustomerId(int customerId) {
-        List<Vehicle> list = new ArrayList<>();
         String sql = SELECT_BASE + "WHERE v.customer_id = ? ORDER BY v.vehicle_id DESC";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, customerId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapResultSetToVehicle(rs));
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi lay xe theo customerId (" + customerId + "): " + e.getMessage());
-        }
-        return list;
+        return select(sql, rs -> mapResultSetToVehicle(rs), customerId);
     }
 
     /**
      * Lấy toàn bộ danh sách phương tiện trong hệ thống (dành cho Admin / Lễ tân)
      */
     public List<Vehicle> findAll() {
-        List<Vehicle> list = new ArrayList<>();
         String sql = SELECT_BASE + "ORDER BY v.vehicle_id DESC";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapResultSetToVehicle(rs));
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi lay tat ca xe: " + e.getMessage());
-        }
-        return list;
+        return select(sql, rs -> mapResultSetToVehicle(rs));
     }
 
     /**
      * Tìm kiếm phương tiện theo từ khóa (biển số, hãng, model, tên khách hàng, SĐT)
      */
     public List<Vehicle> search(String keyword) {
-        List<Vehicle> list = new ArrayList<>();
         if (keyword == null || keyword.trim().isEmpty()) {
             return findAll();
         }
         String sql = SELECT_BASE
-                   + "WHERE v.license_plate LIKE ? OR v.brand LIKE ? OR v.model LIKE ? "
-                   + "   OR c.full_name LIKE ? OR c.phone LIKE ? "
-                   + "ORDER BY v.vehicle_id DESC";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            String term = "%" + keyword.trim() + "%";
-            stmt.setString(1, term);
-            stmt.setString(2, term);
-            stmt.setString(3, term);
-            stmt.setString(4, term);
-            stmt.setString(5, term);
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapResultSetToVehicle(rs));
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi tim kiem xe: " + e.getMessage());
-        }
-        return list;
+                + "WHERE v.license_plate LIKE ? OR v.brand LIKE ? OR v.model LIKE ? "
+                + "   OR c.full_name LIKE ? OR c.phone LIKE ? "
+                + "ORDER BY v.vehicle_id DESC";
+        String term = "%" + keyword.trim() + "%";
+        return select(sql, rs -> mapResultSetToVehicle(rs), term, term, term, term, term);
     }
 
     /**
@@ -118,38 +66,22 @@ public class VehicleDAO extends DBContext {
      */
     public int insert(Vehicle vehicle) {
         if (vehicle == null) return -1;
-        String sql = "INSERT INTO vehicles (customer_id, license_plate, brand, model, year, color, vehicle_type) "
-                   + "VALUES (?, ?, ?, ?, ?, ?, ?)";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            stmt.setInt(1, vehicle.getCustomerId());
-            stmt.setString(2, vehicle.getLicensePlate() != null ? vehicle.getLicensePlate().trim().toUpperCase() : "");
-            stmt.setString(3, vehicle.getBrand());
-            stmt.setString(4, vehicle.getModel());
-
-            if (vehicle.getYear() != null && vehicle.getYear() > 0) {
-                stmt.setInt(5, vehicle.getYear());
-            } else {
-                stmt.setNull(5, java.sql.Types.INTEGER);
-            }
-
-            stmt.setString(6, vehicle.getColor());
-            stmt.setString(7, vehicle.getVehicleType() != null ? vehicle.getVehicleType().toUpperCase() : "SEDAN");
-
-            int rows = stmt.executeUpdate();
-            if (rows > 0) {
-                try (ResultSet rs = stmt.getGeneratedKeys()) {
-                    if (rs.next()) {
-                        int genId = rs.getInt(1);
-                        vehicle.setVehicleId(genId);
-                        return genId;
-                    }
-                }
-            }
+        try (Connection conn = getConnection()) {
+            Object[] values = values(vehicle);
+            vehicle.setVehicleId(insertKey(conn, "INSERT INTO vehicles (customer_id, license_plate, brand, model, year, color, vehicle_type) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?)", values));
+            return vehicle.getVehicleId();
         } catch (SQLException e) {
             System.err.println("[VehicleDAO] Loi them xe: " + e.getMessage());
+            return -1;
         }
-        return -1;
+    }
+
+    /** Giá trị các cột khi thêm/sửa: biển số viết hoa, năm không hợp lệ thành NULL, loại xe mặc định SEDAN. */
+    private static Object[] values(Vehicle v) {
+        return new Object[]{v.getCustomerId(), v.getLicensePlate() != null ? v.getLicensePlate().trim().toUpperCase() : "",
+                v.getBrand(), v.getModel(), v.getYear() != null && v.getYear() > 0 ? v.getYear() : null, v.getColor(),
+                v.getVehicleType() != null ? v.getVehicleType().toUpperCase() : "SEDAN"};
     }
 
     /**
@@ -157,44 +89,17 @@ public class VehicleDAO extends DBContext {
      */
     public boolean update(Vehicle vehicle) {
         if (vehicle == null || vehicle.getVehicleId() <= 0) return false;
-        String sql = "UPDATE vehicles SET customer_id = ?, license_plate = ?, brand = ?, model = ?, year = ?, color = ?, vehicle_type = ? "
-                   + "WHERE vehicle_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, vehicle.getCustomerId());
-            stmt.setString(2, vehicle.getLicensePlate() != null ? vehicle.getLicensePlate().trim().toUpperCase() : "");
-            stmt.setString(3, vehicle.getBrand());
-            stmt.setString(4, vehicle.getModel());
-
-            if (vehicle.getYear() != null && vehicle.getYear() > 0) {
-                stmt.setInt(5, vehicle.getYear());
-            } else {
-                stmt.setNull(5, java.sql.Types.INTEGER);
-            }
-
-            stmt.setString(6, vehicle.getColor());
-            stmt.setString(7, vehicle.getVehicleType() != null ? vehicle.getVehicleType().toUpperCase() : "SEDAN");
-            stmt.setInt(8, vehicle.getVehicleId());
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi cap nhat xe: " + e.getMessage());
-            return false;
-        }
+        List<Object> args = new ArrayList<>(Arrays.asList(values(vehicle)));
+        args.add(vehicle.getVehicleId());
+        return execute("UPDATE vehicles SET customer_id = ?, license_plate = ?, brand = ?, model = ?, year = ?, color = ?, vehicle_type = ? "
+                + "WHERE vehicle_id = ?", args.toArray()) > 0;
     }
 
     /**
      * Xóa phương tiện
      */
     public boolean delete(int vehicleId) {
-        String sql = "DELETE FROM vehicles WHERE vehicle_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, vehicleId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi xoa xe (" + vehicleId + "): " + e.getMessage());
-            return false;
-        }
+        return execute("DELETE FROM vehicles WHERE vehicle_id = ?", vehicleId) > 0;
     }
 
     /**
@@ -202,18 +107,7 @@ public class VehicleDAO extends DBContext {
      * Đảm bảo khách hàng chỉ được xem, sửa, xóa xe thuộc hồ sơ của chính mình!
      */
     public boolean isOwner(int vehicleId, int customerId) {
-        String sql = "SELECT 1 FROM vehicles WHERE vehicle_id = ? AND customer_id = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, vehicleId);
-            stmt.setInt(2, customerId);
-            try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi kiem tra quyen so huu xe: " + e.getMessage());
-            return false;
-        }
+        return selectOne(false, "SELECT 1 FROM vehicles WHERE vehicle_id = ? AND customer_id = ?", rs -> true, vehicleId, customerId);
     }
 
     /**
@@ -221,22 +115,11 @@ public class VehicleDAO extends DBContext {
      */
     public boolean existsByLicensePlate(String licensePlate, Integer excludeVehicleId) {
         if (licensePlate == null || licensePlate.isBlank()) return false;
-        String sql = "SELECT 1 FROM vehicles "
-                   + "WHERE UPPER(REPLACE(license_plate, ' ', '')) = UPPER(REPLACE(?, ' ', '')) "
-                   + (excludeVehicleId != null ? " AND vehicle_id <> ?" : "");
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, licensePlate.trim());
-            if (excludeVehicleId != null) {
-                stmt.setInt(2, excludeVehicleId);
-            }
-            try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException e) {
-            System.err.println("[VehicleDAO] Loi existsByLicensePlate: " + e.getMessage());
-            return false;
-        }
+        // So sánh bỏ khoảng trắng, không phân biệt hoa thường
+        String sql = "SELECT 1 FROM vehicles WHERE UPPER(REPLACE(license_plate, ' ', '')) = UPPER(REPLACE(?, ' ', ''))";
+        return excludeVehicleId != null
+                ? selectOne(false, sql + " AND vehicle_id <> ?", rs -> true, licensePlate.trim(), excludeVehicleId)
+                : selectOne(false, sql, rs -> true, licensePlate.trim());
     }
 
     /**
@@ -249,27 +132,16 @@ public class VehicleDAO extends DBContext {
         v.setLicensePlate(rs.getString("license_plate"));
         v.setBrand(rs.getString("brand"));
         v.setModel(rs.getString("model"));
-
-        int year = rs.getInt("year");
-        if (!rs.wasNull()) {
-            v.setYear(year);
-        }
-
+        v.setYear((Integer) rs.getObject("year"));
         v.setColor(rs.getString("color"));
         v.setVehicleType(rs.getString("vehicle_type"));
-
-        Timestamp tsCreated = rs.getTimestamp("created_at");
-        if (tsCreated != null) {
-            v.setCreatedAt(tsCreated.toLocalDateTime());
-        }
-
-        // Thông tin phụ trợ từ JOIN customers (nếu có)
+        v.setCreatedAt(dateTime(rs, "created_at"));
+        // Thông tin chủ xe chỉ có khi câu truy vấn JOIN customers
         try {
             v.setCustomerName(rs.getString("customer_name"));
             v.setCustomerPhone(rs.getString("customer_phone"));
             v.setCustomerCode(rs.getString("customer_code"));
         } catch (SQLException ignored) {}
-
         return v;
     }
 }

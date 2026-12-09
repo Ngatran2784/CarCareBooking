@@ -67,7 +67,7 @@ public class WorkOrderService {
         List<Map<String, Object>> assignments = jobDAO.lockActiveAssignments(c, job.get("booking_id"));
         boolean liveBooking = Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status"));
         boolean canWork = liveBooking && WorkflowAccess.canWork(user, self, assignments);
-        int jobId = JobDAO.number(job, "job_id");
+        int jobId = DBContext.number(job, "job_id");
         boolean qcReady = jobDAO.hasItems(c, jobId) && !jobDAO.hasUnfinishedItems(c, jobId)
                 && !jobDAO.hasPendingRequests(c, jobId);
         job.put("can_work", canWork);
@@ -80,12 +80,7 @@ public class WorkOrderService {
 
     /** Có công đoạn nào trong danh sách do nhân viên này phụ trách không? */
     private static boolean hasTechnician(List<Map<String, Object>> assignments, int staffId) {
-        for (Map<String, Object> assignment : assignments) {
-            if (JobDAO.number(assignment, "technician_id") == staffId) {
-                return true;
-            }
-        }
-        return false;
+        return assignments.stream().anyMatch(a -> DBContext.number(a, "technician_id") == staffId);
     }
 
     /**
@@ -105,16 +100,7 @@ public class WorkOrderService {
         }
 
         Object linkedAssignmentId = job.get("assignment_id");
-        boolean linkStillActive = false;
-        if (linkedAssignmentId != null) {
-            for (Map<String, Object> assignment : assignments) {
-                if (assignment.get("assignment_id").equals(linkedAssignmentId)) {
-                    linkStillActive = true;
-                    break;
-                }
-            }
-        }
-        if (!linkStillActive) {
+        if (assignments.stream().noneMatch(a -> a.get("assignment_id").equals(linkedAssignmentId))) {
             jobDAO.linkAssignment(c, job.get("job_id"), assignments.get(0).get("assignment_id"));
         }
         return assignments;
@@ -155,15 +141,12 @@ public class WorkOrderService {
     }
 
     public Map<String, Object> checkInBooking(int bookingId) throws SQLException {
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> booking = jobDAO.lockBooking(c, bookingId);
-                boolean eligible = "CONFIRMED".equals(booking.get("status"))
-                        && !jobDAO.hasJobCard(c, bookingId) && jobDAO.hasBookingServices(c, bookingId);
-                DBContext.commit(c);
-                return eligible ? booking : null;
-            } catch (SQLException | RuntimeException e) { DBContext.rollback(c); throw e; }
-        }
+        return DBContext.inTransaction(c -> {
+            Map<String, Object> booking = jobDAO.lockBooking(c, bookingId);
+            boolean eligible = "CONFIRMED".equals(booking.get("status"))
+                    && !jobDAO.hasJobCard(c, bookingId) && jobDAO.hasBookingServices(c, bookingId);
+            return eligible ? booking : null;
+        });
     }
 
     /** Danh sách công việc theo menu; kỹ thuật viên chỉ thấy việc của mình. */
@@ -191,35 +174,29 @@ public class WorkOrderService {
 
     /** Chi tiết Job Card sau khi kiểm tra quyền xem (khóa ngắn để đọc nhất quán). */
     public Map<String, Object> detail(int jobId, User user) throws SQLException {
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> locked = jobDAO.lockJob(c, jobId);
-                requireVisible(c, locked, user);
-                Map<String, Object> job = jobDAO.findJobDetail(c, jobId);
-                accessFlags(c, job, user);
-                DBContext.commit(c);
-                return job;
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
-            }
-        }
+        return DBContext.inTransaction(c -> {
+            Map<String, Object> locked = jobDAO.lockJob(c, jobId);
+            requireVisible(c, locked, user);
+            Map<String, Object> job = jobDAO.findJobDetail(c, jobId);
+            accessFlags(c, job, user);
+            return job;
+        });
     }
 
     public List<Map<String, Object>> assignments(int jobId, User user) throws SQLException {
         Map<String, Object> job = detail(jobId, user);
-        return jobDAO.findAssignments(JobDAO.number(job, "booking_id"));
+        return jobDAO.findAssignments(DBContext.number(job, "booking_id"));
     }
 
     public List<Map<String, Object>> items(int jobId, User user) throws SQLException {
         Map<String, Object> job = detail(jobId, user);
         List<Map<String, Object>> items = jobDAO.findItems(jobId);
-        List<Map<String, Object>> assignments = jobDAO.findAssignments(JobDAO.number(job, "booking_id"));
+        List<Map<String, Object>> assignments = jobDAO.findAssignments(DBContext.number(job, "booking_id"));
         int self = ((Number) job.get("actor_staff_id")).intValue();
         for (Map<String, Object> item : items) {
             item.put("can_complete", Boolean.TRUE.equals(job.get("can_work"))
                     && assignments.stream().anyMatch(a -> String.valueOf(a.get("bay_type")).equalsIgnoreCase(String.valueOf(item.get("bay_type")))
-                    && (supervisor(user) || JobDAO.number(a, "technician_id") == self)));
+                    && (supervisor(user) || DBContext.number(a, "technician_id") == self)));
         }
         return items;
     }
@@ -303,37 +280,31 @@ public class WorkOrderService {
 
         require(photoStage == null || "BEFORE".equalsIgnoreCase(photoStage), "Ảnh tiếp nhận phải là ảnh BEFORE.");
 
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> booking = jobDAO.lockBooking(c, bookingId);
-                require("CONFIRMED".equals(booking.get("status")), "Chỉ tiếp nhận lịch đã xác nhận và chưa check-in.");
-                require(!jobDAO.hasJobCard(c, bookingId), "Lịch đã có thẻ công việc.");
-                require(jobDAO.hasBookingServices(c, bookingId), "Lịch chưa có hạng mục dịch vụ.");
-                int actorStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
-                require(inspectorId == actorStaffId, "Sai nhân sự tiếp nhận.");
+        return DBContext.inTransaction(c -> {
+            Map<String, Object> booking = jobDAO.lockBooking(c, bookingId);
+            require("CONFIRMED".equals(booking.get("status")), "Chỉ tiếp nhận lịch đã xác nhận và chưa check-in.");
+            require(!jobDAO.hasJobCard(c, bookingId), "Lịch đã có thẻ công việc.");
+            require(jobDAO.hasBookingServices(c, bookingId), "Lịch chưa có hạng mục dịch vụ.");
+            int actorStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
+            require(inspectorId == actorStaffId, "Sai nhân sự tiếp nhận.");
 
-                int jobId = jobDAO.insertJobCard(c, bookingId);
-                Object firstAssignmentId = jobDAO.findFirstAssignmentId(c, bookingId);
-                if (firstAssignmentId != null) {
-                    jobDAO.linkAssignment(c, jobId, firstAssignmentId);
-                }
-                int inspectionId = jobDAO.insertInspection(c, jobId, inspectorId, odometer, fuel, condition, goods);
-                for (String path : photos) {
-                    jobDAO.insertPhoto(c, inspectionId, path, storedCaption);
-                }
-                jobDAO.copyBookingServicesToJob(c, jobId, bookingId);
-                jobDAO.updateBookingStatus(c, bookingId, "CHECKED_IN");
-                jobDAO.insertBookingHistory(c, bookingId, "CONFIRMED", "CHECKED_IN", user.getUserId(),
-                        "Tiếp nhận xe và lập biên bản kiểm tra");
-
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "CHECKIN", "JOB_CARD", jobId, "CHECKIN", null, null);
-                DBContext.commit(c);
-                return jobId;
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
+            int jobId = jobDAO.insertJobCard(c, bookingId);
+            Object firstAssignmentId = jobDAO.findFirstAssignmentId(c, bookingId);
+            if (firstAssignmentId != null) {
+                jobDAO.linkAssignment(c, jobId, firstAssignmentId);
             }
-        }
+            int inspectionId = jobDAO.insertInspection(c, jobId, inspectorId, odometer, fuel, condition, goods);
+            for (String path : photos) {
+                jobDAO.insertPhoto(c, inspectionId, path, storedCaption);
+            }
+            jobDAO.copyBookingServicesToJob(c, jobId, bookingId);
+            jobDAO.updateBookingStatus(c, bookingId, "CHECKED_IN");
+            jobDAO.insertBookingHistory(c, bookingId, "CONFIRMED", "CHECKED_IN", user.getUserId(),
+                    "Tiếp nhận xe và lập biên bản kiểm tra");
+
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "CHECKIN", "JOB_CARD", jobId, "CHECKIN", null, null);
+            return jobId;
+        });
     }
 
     /** Bổ sung ảnh vào biên bản kiểm tra mới nhất (không cho phép khi công việc đã nghiệm thu). */
@@ -341,25 +312,20 @@ public class WorkOrderService {
         require(!paths.isEmpty(), "Vui lòng chọn ảnh.");
         String storedCaption = formatPhotoCaption(photoStage, photoCaption);
 
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> job = jobDAO.lockJob(c, jobId);
-                require(WORKABLE_STATUSES.contains(job.get("status")), "Chỉ bổ sung ảnh trước khi gửi QC.");
-                require(Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status")), "Lịch hẹn không còn cho phép bổ sung ảnh.");
-                if (!frontDesk(user)) {
-                    requireAssigned(c, job, user);
-                }
-                Object inspectionId = jobDAO.findLatestInspectionId(c, jobId);
-                for (String path : paths) {
-                    jobDAO.insertPhoto(c, inspectionId, path, storedCaption);
-                }
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "PHOTOS_ADDED", "JOB_CARD", jobId, "PHOTOS_ADDED", null, null);
-                DBContext.commit(c);
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
+        DBContext.inTransaction(c -> {
+            Map<String, Object> job = jobDAO.lockJob(c, jobId);
+            require(WORKABLE_STATUSES.contains(job.get("status")), "Chỉ bổ sung ảnh trước khi gửi QC.");
+            require(Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status")), "Lịch hẹn không còn cho phép bổ sung ảnh.");
+            if (!frontDesk(user)) {
+                requireAssigned(c, job, user);
             }
-        }
+            Object inspectionId = jobDAO.findLatestInspectionId(c, jobId);
+            for (String path : paths) {
+                jobDAO.insertPhoto(c, inspectionId, path, storedCaption);
+            }
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "PHOTOS_ADDED", "JOB_CARD", jobId, "PHOTOS_ADDED", null, null);
+            return null;
+        });
     }
 
     // =====================================================================
@@ -371,52 +337,47 @@ public class WorkOrderService {
      * và bắt đầu công đoạn ASSIGNED đầu tiên của người thao tác (khoang -> OCCUPIED).
      */
     public void start(int jobId, User user) throws SQLException {
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> job = jobDAO.lockJob(c, jobId);
-                List<Map<String, Object>> assignments = requireAssigned(c, job, user);
+        DBContext.inTransaction(c -> {
+            Map<String, Object> job = jobDAO.lockJob(c, jobId);
+            List<Map<String, Object>> assignments = requireAssigned(c, job, user);
 
-                boolean checkedIn = jobDAO.hasInspection(c, jobId);
-                BookingStatus bookingStatus = BookingStatus.valueOf((String) job.get("booking_status"));
-                require(BusinessRuleValidator.canStartJob(bookingStatus, checkedIn), "Xe chưa được tiếp nhận hợp lệ.");
-                String jobStatus = String.valueOf(job.get("status"));
-                require(WORKABLE_STATUSES.contains(jobStatus), "Trạng thái không cho phép bắt đầu.");
-                require("IN_SERVICE".equals(jobStatus) || "CHECKED_IN".equals(job.get("booking_status")),
-                        "Trạng thái lịch và thẻ công việc không nhất quán.");
+            boolean checkedIn = jobDAO.hasInspection(c, jobId);
+            BookingStatus bookingStatus = BookingStatus.valueOf((String) job.get("booking_status"));
+            require(BusinessRuleValidator.canStartJob(bookingStatus, checkedIn), "Xe chưa được tiếp nhận hợp lệ.");
+            String jobStatus = String.valueOf(job.get("status"));
+            require(WORKABLE_STATUSES.contains(jobStatus), "Trạng thái không cho phép bắt đầu.");
+            require("IN_SERVICE".equals(jobStatus) || "CHECKED_IN".equals(job.get("booking_status")),
+                    "Trạng thái lịch và thẻ công việc không nhất quán.");
 
-                // Kỹ thuật viên bắt đầu công đoạn của chính mình; quản lý bắt đầu công đoạn ASSIGNED đầu tiên
-                Integer selfStaffId = supervisor(user) ? null : jobDAO.findActiveStaffIdByUser(c, user.getUserId());
-                Map<String, Object> stageToStart = null;
-                for (Map<String, Object> assignment : assignments) {
-                    boolean mine = selfStaffId == null || JobDAO.number(assignment, "technician_id") == selfStaffId;
-                    if (mine && "ASSIGNED".equals(assignment.get("status"))) {
-                        stageToStart = assignment;
-                        break;
-                    }
+            // Kỹ thuật viên bắt đầu công đoạn của chính mình; quản lý bắt đầu công đoạn ASSIGNED đầu tiên
+            Integer selfStaffId = supervisor(user) ? null : jobDAO.findActiveStaffIdByUser(c, user.getUserId());
+            Map<String, Object> stageToStart = null;
+            for (Map<String, Object> assignment : assignments) {
+                boolean mine = selfStaffId == null || DBContext.number(assignment, "technician_id") == selfStaffId;
+                if (mine && "ASSIGNED".equals(assignment.get("status"))) {
+                    stageToStart = assignment;
+                    break;
                 }
-
-                if ("IN_SERVICE".equals(jobStatus)) {
-                    require(stageToStart != null, "Công đoạn hiện tại đã được bắt đầu hoặc hoàn tất.");
-                } else {
-                    jobDAO.startJob(c, jobId);
-                }
-                if (!"IN_PROGRESS".equals(job.get("booking_status"))) {
-                    jobDAO.updateBookingStatus(c, job.get("booking_id"), "IN_PROGRESS");
-                    jobDAO.insertBookingHistory(c, job.get("booking_id"), job.get("booking_status"), "IN_PROGRESS",
-                            user.getUserId(), "Kỹ thuật viên bắt đầu thi công Job Card #" + jobId);
-                }
-                if (stageToStart != null) {
-                    jobDAO.requireStageAvailable(c, stageToStart);
-                    jobDAO.startAssignment(c, stageToStart.get("assignment_id"));
-                    jobDAO.occupyBay(c, stageToStart.get("bay_id"));
-                }
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "WORK_STARTED", "JOB_CARD", jobId, "WORK_STARTED", null, null);
-                DBContext.commit(c);
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
             }
-        }
+
+            if ("IN_SERVICE".equals(jobStatus)) {
+                require(stageToStart != null, "Công đoạn hiện tại đã được bắt đầu hoặc hoàn tất.");
+            } else {
+                jobDAO.startJob(c, jobId);
+            }
+            if (!"IN_PROGRESS".equals(job.get("booking_status"))) {
+                jobDAO.updateBookingStatus(c, job.get("booking_id"), "IN_PROGRESS");
+                jobDAO.insertBookingHistory(c, job.get("booking_id"), job.get("booking_status"), "IN_PROGRESS",
+                        user.getUserId(), "Kỹ thuật viên bắt đầu thi công Job Card #" + jobId);
+            }
+            if (stageToStart != null) {
+                jobDAO.requireStageAvailable(c, stageToStart);
+                jobDAO.startAssignment(c, stageToStart.get("assignment_id"));
+                jobDAO.occupyBay(c, stageToStart.get("bay_id"));
+            }
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "WORK_STARTED", "JOB_CARD", jobId, "WORK_STARTED", null, null);
+            return null;
+        });
     }
 
     /**
@@ -427,79 +388,69 @@ public class WorkOrderService {
     public void completeItem(int jobId, int itemId, String result, User user) throws SQLException {
         String note = text(result, 4000, true);
 
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> job = jobDAO.lockJob(c, jobId);
-                List<Map<String, Object>> assignments = requireAssigned(c, job, user);
-                require("IN_SERVICE".equals(job.get("status")), "Cần bắt đầu công việc trước khi cập nhật.");
+        DBContext.inTransaction(c -> {
+            Map<String, Object> job = jobDAO.lockJob(c, jobId);
+            List<Map<String, Object>> assignments = requireAssigned(c, job, user);
+            require("IN_SERVICE".equals(job.get("status")), "Cần bắt đầu công việc trước khi cập nhật.");
 
-                Map<String, Object> item = jobDAO.lockItem(c, itemId, jobId);
-                require(!"COMPLETED".equals(item.get("status")), "Hạng mục đã hoàn thành.");
-                require(item.get("additional_request_id") == null || "APPROVED".equals(item.get("customer_approved")),
-                        "Dịch vụ phát sinh chưa được duyệt.");
+            Map<String, Object> item = jobDAO.lockItem(c, itemId, jobId);
+            require(!"COMPLETED".equals(item.get("status")), "Hạng mục đã hoàn thành.");
+            require(item.get("additional_request_id") == null || "APPROVED".equals(item.get("customer_approved")),
+                    "Dịch vụ phát sinh chưa được duyệt.");
 
-                // Các công đoạn cùng loại khoang với hạng mục
-                String itemBayType = String.valueOf(item.get("bay_type"));
-                List<Map<String, Object>> stageAssignments = new ArrayList<>();
-                for (Map<String, Object> assignment : assignments) {
-                    if (itemBayType.equalsIgnoreCase(String.valueOf(assignment.get("bay_type")))
-                            && (supervisor(user) || JobDAO.number(assignment, "technician_id")
-                            == jobDAO.findActiveStaffIdByUser(c, user.getUserId()))) {
-                        stageAssignments.add(assignment);
-                    }
+            // Các công đoạn cùng loại khoang với hạng mục
+            String itemBayType = String.valueOf(item.get("bay_type"));
+            List<Map<String, Object>> stageAssignments = new ArrayList<>();
+            for (Map<String, Object> assignment : assignments) {
+                if (itemBayType.equalsIgnoreCase(String.valueOf(assignment.get("bay_type")))
+                        && (supervisor(user) || DBContext.number(assignment, "technician_id")
+                        == jobDAO.findActiveStaffIdByUser(c, user.getUserId()))) {
+                    stageAssignments.add(assignment);
                 }
-                require(!stageAssignments.isEmpty(), "Hạng mục chưa được điều phối công đoạn phù hợp.");
-                if (!supervisor(user)) {
-                    int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
-                    require(hasTechnician(stageAssignments, selfStaffId),
-                            "Hạng mục thuộc công đoạn " + itemBayType + " do kỹ thuật viên khác phụ trách.");
-                }
-
-                // Công đoạn chưa bắt đầu thì bắt đầu luôn
-                for (Map<String, Object> stage : stageAssignments) {
-                    if ("ASSIGNED".equals(stage.get("status"))) {
-                        jobDAO.requireStageAvailable(c, stage);
-                        jobDAO.startAssignment(c, stage.get("assignment_id"));
-                        jobDAO.occupyBay(c, stage.get("bay_id"));
-                    }
-                }
-                jobDAO.completeItem(c, itemId, note);
-
-                boolean stageHasUnfinished = jobDAO.hasUnfinishedItemsForBayType(c, jobId, itemBayType);
-                boolean stageHasPending = jobDAO.hasPendingRequestsForBayType(c, jobId, itemBayType);
-                if (!stageHasUnfinished && !stageHasPending) {
-                    for (Map<String, Object> stage : stageAssignments) {
-                        jobDAO.completeInProgressAssignment(c, stage.get("assignment_id"));
-                        jobDAO.releaseBay(c, stage.get("bay_id"));
-                    }
-                }
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ITEM_COMPLETED", "JOB_CARD", jobId, "ITEM_COMPLETED", null, null);
-                DBContext.commit(c);
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
             }
-        }
+            require(!stageAssignments.isEmpty(), "Hạng mục chưa được điều phối công đoạn phù hợp.");
+            if (!supervisor(user)) {
+                int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
+                require(hasTechnician(stageAssignments, selfStaffId),
+                        "Hạng mục thuộc công đoạn " + itemBayType + " do kỹ thuật viên khác phụ trách.");
+            }
+
+            // Công đoạn chưa bắt đầu thì bắt đầu luôn
+            for (Map<String, Object> stage : stageAssignments) {
+                if ("ASSIGNED".equals(stage.get("status"))) {
+                    jobDAO.requireStageAvailable(c, stage);
+                    jobDAO.startAssignment(c, stage.get("assignment_id"));
+                    jobDAO.occupyBay(c, stage.get("bay_id"));
+                }
+            }
+            jobDAO.completeItem(c, itemId, note);
+
+            boolean stageHasUnfinished = jobDAO.hasUnfinishedItemsForBayType(c, jobId, itemBayType);
+            boolean stageHasPending = jobDAO.hasPendingRequestsForBayType(c, jobId, itemBayType);
+            if (!stageHasUnfinished && !stageHasPending) {
+                for (Map<String, Object> stage : stageAssignments) {
+                    jobDAO.completeInProgressAssignment(c, stage.get("assignment_id"));
+                    jobDAO.releaseBay(c, stage.get("bay_id"));
+                }
+            }
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ITEM_COMPLETED", "JOB_CARD", jobId, "ITEM_COMPLETED", null, null);
+            return null;
+        });
     }
 
     /** Gửi kiểm định: mọi hạng mục đã xong và không còn phát sinh chờ khách duyệt. */
     public void submitQC(int jobId, User user) throws SQLException {
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> job = jobDAO.lockJob(c, jobId);
-                requireAssigned(c, job, user);
-                require("IN_SERVICE".equals(job.get("status")), "Chỉ gửi QC khi đang thi công.");
-                require(jobDAO.hasItems(c, jobId), "Chưa có hạng mục.");
-                require(!jobDAO.hasUnfinishedItems(c, jobId), "Còn hạng mục chưa hoàn thành.");
-                require(!jobDAO.hasPendingRequests(c, jobId), "Còn dịch vụ phát sinh chờ khách hàng phản hồi.");
-                jobDAO.updateJobStatus(c, jobId, "QC_PENDING");
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "QC_SENT", "JOB_CARD", jobId, "QC_SENT", null, null);
-                DBContext.commit(c);
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
-            }
-        }
+        DBContext.inTransaction(c -> {
+            Map<String, Object> job = jobDAO.lockJob(c, jobId);
+            requireAssigned(c, job, user);
+            require("IN_SERVICE".equals(job.get("status")), "Chỉ gửi QC khi đang thi công.");
+            require(jobDAO.hasItems(c, jobId), "Chưa có hạng mục.");
+            require(!jobDAO.hasUnfinishedItems(c, jobId), "Còn hạng mục chưa hoàn thành.");
+            require(!jobDAO.hasPendingRequests(c, jobId), "Còn dịch vụ phát sinh chờ khách hàng phản hồi.");
+            jobDAO.updateJobStatus(c, jobId, "QC_PENDING");
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "QC_SENT", "JOB_CARD", jobId, "QC_SENT", null, null);
+            return null;
+        });
     }
 
     // =====================================================================
@@ -511,48 +462,38 @@ public class WorkOrderService {
         String note = text(reason, 4000, true);
         price(cost.toPlainString());
 
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> job = jobDAO.lockJob(c, jobId);
-                requireAssigned(c, job, user);
-                require(WORKABLE_STATUSES.contains(job.get("status")), "Không thể đề xuất ở trạng thái này.");
-                jobDAO.requireActiveService(c, serviceId);
-                require(!jobDAO.hasOpenRequest(c, jobId, serviceId), "Dịch vụ đã được đề xuất.");
-                jobDAO.insertAdditionalRequest(c, jobId, serviceId, note, cost);
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ADDITIONAL_PROPOSED", "JOB_CARD", jobId, "ADDITIONAL_PROPOSED", null, null);
-                DBContext.commit(c);
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
-            }
-        }
+        DBContext.inTransaction(c -> {
+            Map<String, Object> job = jobDAO.lockJob(c, jobId);
+            requireAssigned(c, job, user);
+            require(WORKABLE_STATUSES.contains(job.get("status")), "Không thể đề xuất ở trạng thái này.");
+            jobDAO.requireActiveService(c, serviceId);
+            require(!jobDAO.hasOpenRequest(c, jobId, serviceId), "Dịch vụ đã được đề xuất.");
+            jobDAO.insertAdditionalRequest(c, jobId, serviceId, note, cost);
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ADDITIONAL_PROPOSED", "JOB_CARD", jobId, "ADDITIONAL_PROPOSED", null, null);
+            return null;
+        });
     }
 
     /** Khách hàng phê duyệt hoặc từ chối dịch vụ phát sinh; chỉ khi APPROVED mới chốt giá và thêm vào job_card_services. */
     public void approve(int requestId, boolean approved, User user) throws SQLException {
         require(user.hasRole("CUSTOMER"), "Chỉ khách hàng được quyết định dịch vụ phát sinh.");
 
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                // Khóa Job Card trước rồi mới khóa yêu cầu, cùng thứ tự với các thao tác khác để tránh deadlock
-                Map<String, Object> job = jobDAO.lockJob(c, jobDAO.findRequestJobId(c, requestId));
-                jobDAO.requireCustomerOwner(c, job.get("customer_id"), user.getUserId());
-                Map<String, Object> request = jobDAO.lockAdditionalRequest(c, requestId);
-                require(Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status")), "Lịch hẹn không còn nhận phản hồi phát sinh.");
-                require("PENDING".equals(request.get("customer_approved")), "Yêu cầu đã được phản hồi.");
-                require(WORKABLE_STATUSES.contains(job.get("status")), "Công việc không còn nhận dịch vụ phát sinh.");
+        DBContext.inTransaction(c -> {
+            // Khóa Job Card trước rồi mới khóa yêu cầu, cùng thứ tự với các thao tác khác để tránh deadlock
+            Map<String, Object> job = jobDAO.lockJob(c, jobDAO.findRequestJobId(c, requestId));
+            jobDAO.requireCustomerOwner(c, job.get("customer_id"), user.getUserId());
+            Map<String, Object> request = jobDAO.lockAdditionalRequest(c, requestId);
+            require(Set.of("CHECKED_IN", "IN_PROGRESS").contains(job.get("booking_status")), "Lịch hẹn không còn nhận phản hồi phát sinh.");
+            require("PENDING".equals(request.get("customer_approved")), "Yêu cầu đã được phản hồi.");
+            require(WORKABLE_STATUSES.contains(job.get("status")), "Công việc không còn nhận dịch vụ phát sinh.");
 
-                jobDAO.updateRequestDecision(c, requestId, approved ? "APPROVED" : "REJECTED");
-                if (approved) {
-                    jobDAO.insertApprovedItem(c, job.get("job_id"), request.get("service_id"), requestId, request.get("estimated_cost"));
-                }
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ADDITIONAL_DECIDED", "JOB_CARD", job.get("job_id"), "ADDITIONAL_DECIDED", null, null);
-                DBContext.commit(c);
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
+            jobDAO.updateRequestDecision(c, requestId, approved ? "APPROVED" : "REJECTED");
+            if (approved) {
+                jobDAO.insertApprovedItem(c, job.get("job_id"), request.get("service_id"), requestId, request.get("estimated_cost"));
             }
-        }
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "ADDITIONAL_DECIDED", "JOB_CARD", job.get("job_id"), "ADDITIONAL_DECIDED", null, null);
+            return null;
+        });
     }
 
     // =====================================================================
@@ -570,101 +511,90 @@ public class WorkOrderService {
     public void qc(int jobId, int checkerId, Set<Integer> passed, Set<Integer> reviewed, String notes, User user) throws SQLException {
         String note = text(notes, 4000, false);
 
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> job = jobDAO.lockJob(c, jobId);
-                require(supervisor(user) || user.hasRole("TECHNICIAN"), "Bạn không có quyền kiểm định.");
-                require("IN_PROGRESS".equals(job.get("booking_status")), "Lịch hẹn không ở bước thi công và kiểm định.");
+        DBContext.inTransaction(c -> {
+            Map<String, Object> job = jobDAO.lockJob(c, jobId);
+            require(supervisor(user) || user.hasRole("TECHNICIAN"), "Bạn không có quyền kiểm định.");
+            require("IN_PROGRESS".equals(job.get("booking_status")), "Lịch hẹn không ở bước thi công và kiểm định.");
 
-                // Chống Self-QC: người kiểm định không được là kỹ thuật viên của bất kỳ công đoạn nào
-                List<Map<String, Object>> assignments = jobDAO.lockActiveAssignments(c, job.get("booking_id"));
-                int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
-                require(checkerId == selfStaffId, "Sai nhân sự kiểm định.");
-                require(WorkflowAccess.canQc(user, selfStaffId,
-                        jobDAO.participated(c, job.get("booking_id"), selfStaffId), String.valueOf(job.get("status"))),
-                        "Chỉ nhân sự độc lập được kiểm định công việc đang chờ QC (không được Self-QC).");
-                require(!jobDAO.hasPendingRequests(c, jobId), "Còn phát sinh chờ duyệt.");
+            // Chống Self-QC: người kiểm định không được là kỹ thuật viên của bất kỳ công đoạn nào
+            List<Map<String, Object>> assignments = jobDAO.lockActiveAssignments(c, job.get("booking_id"));
+            int selfStaffId = jobDAO.findActiveStaffIdByUser(c, user.getUserId());
+            require(checkerId == selfStaffId, "Sai nhân sự kiểm định.");
+            require(WorkflowAccess.canQc(user, selfStaffId,
+                    jobDAO.participated(c, job.get("booking_id"), selfStaffId), String.valueOf(job.get("status"))),
+                    "Chỉ nhân sự độc lập được kiểm định công việc đang chờ QC (không được Self-QC).");
+            require(!jobDAO.hasPendingRequests(c, jobId), "Còn phát sinh chờ duyệt.");
 
-                // Phải kiểm đủ mọi hạng mục, và mọi hạng mục phải đã hoàn thành
-                List<Map<String, Object>> items = jobDAO.lockItems(c, jobId);
-                Set<Integer> itemIds = new HashSet<>();
-                for (Map<String, Object> item : items) {
-                    itemIds.add(JobDAO.number(item, "job_service_id"));
-                    require("COMPLETED".equals(item.get("status")), "Hạng mục chưa hoàn thành.");
-                }
-                require(!itemIds.isEmpty() && itemIds.equals(reviewed) && itemIds.containsAll(passed),
-                        "Phải kiểm định đầy đủ từng hạng mục.");
-                boolean allPassed = passed.equals(itemIds);
-                require(allPassed || !note.isBlank(), "Ghi rõ lý do cần làm lại.");
-
-                // Lập checklist "id | dịch vụ | kết quả" và đưa hạng mục không đạt về PENDING
-                StringBuilder checklist = new StringBuilder();
-                Set<String> passedBayTypes = new HashSet<>();
-                Set<String> reworkBayTypes = new HashSet<>();
-                for (Map<String, Object> item : items) {
-                    int itemId = JobDAO.number(item, "job_service_id");
-                    boolean itemPassed = passed.contains(itemId);
-                    String bayType = String.valueOf(item.get("bay_type"));
-                    checklist.append(itemId).append(" | ").append(item.get("service_name")).append(" | ")
-                            .append(itemPassed ? "PASSED" : "REWORK_REQUIRED").append('\n');
-                    if (itemPassed) {
-                        passedBayTypes.add(bayType);
-                    } else {
-                        reworkBayTypes.add(bayType);
-                        jobDAO.resetItemForRework(c, itemId);
-                    }
-                }
-
-                jobDAO.insertQualityCheck(c, jobId, checkerId, allPassed ? "PASSED" : "REWORK_REQUIRED", checklist.toString(), note);
-                Timestamp completedTime = allPassed ? new Timestamp(System.currentTimeMillis()) : null;
-                jobDAO.updateJobAfterQc(c, jobId, allPassed ? "QC_PASSED" : "IN_SERVICE", completedTime);
-
-                if (allPassed) {
-                    // Đóng công đoạn đang làm, hoặc công đoạn chưa bắt đầu nhưng các hạng mục của nó đã đạt
-                    for (Map<String, Object> assignment : assignments) {
-                        String status = String.valueOf(assignment.get("status"));
-                        String bayType = String.valueOf(assignment.get("bay_type")).toUpperCase();
-                        if ("IN_PROGRESS".equals(status) || ("ASSIGNED".equals(status) && passedBayTypes.contains(bayType))) {
-                            jobDAO.completeAssignment(c, assignment.get("assignment_id"));
-                        }
-                        jobDAO.releaseBay(c, assignment.get("bay_id"));
-                    }
-                } else {
-                    // Mở lại công đoạn đã hoàn tất có hạng mục phải làm lại
-                    for (Map<String, Object> assignment : assignments) {
-                        String bayType = String.valueOf(assignment.get("bay_type")).toUpperCase();
-                        if (reworkBayTypes.contains(bayType) && "COMPLETED".equals(assignment.get("status"))) {
-                            jobDAO.reopenAssignment(c, assignment.get("assignment_id"));
-                        }
-                    }
-                }
-                new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "QC_RESULT", "JOB_CARD", jobId, "QC_RESULT", null, null);
-                DBContext.commit(c);
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
+            // Phải kiểm đủ mọi hạng mục, và mọi hạng mục phải đã hoàn thành
+            List<Map<String, Object>> items = jobDAO.lockItems(c, jobId);
+            Set<Integer> itemIds = new HashSet<>();
+            for (Map<String, Object> item : items) {
+                itemIds.add(DBContext.number(item, "job_service_id"));
+                require("COMPLETED".equals(item.get("status")), "Hạng mục chưa hoàn thành.");
             }
-        }
+            require(!itemIds.isEmpty() && itemIds.equals(reviewed) && itemIds.containsAll(passed),
+                    "Phải kiểm định đầy đủ từng hạng mục.");
+            boolean allPassed = passed.equals(itemIds);
+            require(allPassed || !note.isBlank(), "Ghi rõ lý do cần làm lại.");
+
+            // Lập checklist "id | dịch vụ | kết quả" và đưa hạng mục không đạt về PENDING
+            StringBuilder checklist = new StringBuilder();
+            Set<String> passedBayTypes = new HashSet<>();
+            Set<String> reworkBayTypes = new HashSet<>();
+            for (Map<String, Object> item : items) {
+                int itemId = DBContext.number(item, "job_service_id");
+                boolean itemPassed = passed.contains(itemId);
+                String bayType = String.valueOf(item.get("bay_type"));
+                checklist.append(itemId).append(" | ").append(item.get("service_name")).append(" | ")
+                        .append(itemPassed ? "PASSED" : "REWORK_REQUIRED").append('\n');
+                if (itemPassed) {
+                    passedBayTypes.add(bayType);
+                } else {
+                    reworkBayTypes.add(bayType);
+                    jobDAO.resetItemForRework(c, itemId);
+                }
+            }
+
+            jobDAO.insertQualityCheck(c, jobId, checkerId, allPassed ? "PASSED" : "REWORK_REQUIRED", checklist.toString(), note);
+            Timestamp completedTime = allPassed ? new Timestamp(System.currentTimeMillis()) : null;
+            jobDAO.updateJobAfterQc(c, jobId, allPassed ? "QC_PASSED" : "IN_SERVICE", completedTime);
+
+            if (allPassed) {
+                // Đóng công đoạn đang làm, hoặc công đoạn chưa bắt đầu nhưng các hạng mục của nó đã đạt
+                for (Map<String, Object> assignment : assignments) {
+                    String status = String.valueOf(assignment.get("status"));
+                    String bayType = String.valueOf(assignment.get("bay_type")).toUpperCase();
+                    if ("IN_PROGRESS".equals(status) || ("ASSIGNED".equals(status) && passedBayTypes.contains(bayType))) {
+                        jobDAO.completeAssignment(c, assignment.get("assignment_id"));
+                    }
+                    jobDAO.releaseBay(c, assignment.get("bay_id"));
+                }
+            } else {
+                // Mở lại công đoạn đã hoàn tất có hạng mục phải làm lại
+                for (Map<String, Object> assignment : assignments) {
+                    String bayType = String.valueOf(assignment.get("bay_type")).toUpperCase();
+                    if (reworkBayTypes.contains(bayType) && "COMPLETED".equals(assignment.get("status"))) {
+                        jobDAO.reopenAssignment(c, assignment.get("assignment_id"));
+                    }
+                }
+            }
+            new AuditLogService().recordSuccess(c, null, user, "WORK_ORDER", "QC_RESULT", "JOB_CARD", jobId, "QC_RESULT", null, null);
+            return null;
+        });
     }
 
     /** Trả danh sách hạng mục đã hoàn thành và đã duyệt phát sinh sau khi đạt QC để lập hóa đơn. */
     public List<Map<String, Object>> handoverForInvoice(int bookingId) throws SQLException {
-        try (Connection c = DBContext.beginTransaction()) {
-            try {
-                Map<String, Object> job = jobDAO.lockJobByBooking(c, bookingId);
-                Object jobId = job.get("job_id");
-                String latestQcStatus = jobDAO.findLatestQcStatus(c, jobId);
-                require(BusinessRuleValidator.canGenerateInvoice(
-                        JobCardStatus.valueOf((String) job.get("status")),
-                        QualityCheckStatus.valueOf(latestQcStatus)), "Chỉ bàn giao thanh toán khi QC đã đạt.");
-                require(!jobDAO.hasUnfinishedItems(c, jobId), "Còn hạng mục chưa hoàn thành.");
-                List<Map<String, Object>> billableItems = jobDAO.findBillableItems(c, jobId);
-                DBContext.commit(c);
-                return billableItems;
-            } catch (SQLException | RuntimeException e) {
-                DBContext.rollback(c);
-                throw e;
-            }
-        }
+        return DBContext.inTransaction(c -> {
+            Map<String, Object> job = jobDAO.lockJobByBooking(c, bookingId);
+            Object jobId = job.get("job_id");
+            String latestQcStatus = jobDAO.findLatestQcStatus(c, jobId);
+            require(BusinessRuleValidator.canGenerateInvoice(
+                    JobCardStatus.valueOf((String) job.get("status")),
+                    QualityCheckStatus.valueOf(latestQcStatus)), "Chỉ bàn giao thanh toán khi QC đã đạt.");
+            require(!jobDAO.hasUnfinishedItems(c, jobId), "Còn hạng mục chưa hoàn thành.");
+            List<Map<String, Object>> billableItems = jobDAO.findBillableItems(c, jobId);
+            return billableItems;
+        });
     }
 }

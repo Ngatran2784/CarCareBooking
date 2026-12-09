@@ -1,9 +1,7 @@
 package controller;
 
 import common.BusinessRuleValidator;
-import common.CsrfUtil;
 import common.SecurityUtil;
-import common.ValidationUtil;
 import model.bean.Invoice;
 import model.bean.User;
 import model.bean.enums.BookingStatus;
@@ -16,7 +14,6 @@ import model.dao.NotificationDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -30,31 +27,19 @@ import java.util.Map;
  * Mapping: /invoices
  */
 @WebServlet(name = "InvoiceServlet", urlPatterns = {"/invoices"})
-public class InvoiceServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class InvoiceServlet extends BaseServlet {
 
-    private InvoiceDAO invoiceDAO;
-    private InvoiceService invoiceService;
-    private AuditLogService auditLogService;
-    private NotificationDAO notificationDAO;
-
-    @Override
-    public void init() throws ServletException {
-        this.invoiceDAO = new InvoiceDAO();
-        this.invoiceService = new InvoiceService();
-        this.auditLogService = new AuditLogService();
-        this.notificationDAO = new NotificationDAO();
-    }
+    private final InvoiceDAO invoiceDAO = new InvoiceDAO();
+    private final InvoiceService invoiceService = new InvoiceService();
+    private final AuditLogService auditLogService = new AuditLogService();
+    private final NotificationDAO notificationDAO = new NotificationDAO();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
 
-        String action = request.getParameter("action");
-        if (action == null || action.isBlank()) {
-            action = "list";
-        }
+        String action = action(request, "list");
 
         switch (action.toLowerCase()) {
             case "detail":
@@ -74,18 +59,12 @@ public class InvoiceServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
 
         // Chỉ lễ tân, quản lý và quản trị viên được thực hiện hành động thay đổi hóa đơn / bàn giao xe
         if (!SecurityUtil.isFrontDesk(currentUser)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
-            return;
-        }
-
-        if (!CsrfUtil.validateToken(request)) {
-            SecurityUtil.setFlash(request, "errorMessage", "Phiên làm việc không hợp lệ hoặc mã bảo mật CSRF đã hết hạn. Vui lòng thử lại.");
-            response.sendRedirect(request.getContextPath() + "/invoices");
+            view(request, response, "error/403.jsp");
             return;
         }
 
@@ -95,7 +74,7 @@ public class InvoiceServlet extends HttpServlet {
         } else if ("handover".equalsIgnoreCase(action)) {
             handleVehicleHandover(request, response, currentUser);
         } else {
-            response.sendRedirect(request.getContextPath() + "/invoices");
+            redirect(request, response, "/invoices");
         }
     }
 
@@ -133,24 +112,20 @@ public class InvoiceServlet extends HttpServlet {
             }
         }
 
-        request.setAttribute("invoices", invoices);
-        request.setAttribute("keyword", keyword != null ? keyword : "");
-        request.setAttribute("selectedStatus", status != null ? status : "ALL");
-        request.setAttribute("totalBilled", totalBilled);
-        request.setAttribute("totalCollected", totalCollected);
-        request.setAttribute("unpaidCount", unpaidCount);
-        request.setAttribute("paidCount", paidCount);
-        request.setAttribute("canManageInvoices", frontDesk);
+        attrs(request, "invoices", invoices, "keyword", keyword != null ? keyword : "",
+                "selectedStatus", status != null ? status : "ALL", "totalBilled", totalBilled,
+                "totalCollected", totalCollected, "unpaidCount", unpaidCount, "paidCount", paidCount,
+                "canManageInvoices", frontDesk);
 
-        request.getRequestDispatcher("/WEB-INF/views/invoice/list.jsp").forward(request, response);
+        view(request, response, "invoice/list.jsp");
     }
 
     private void handleDetail(HttpServletRequest request, HttpServletResponse response, User currentUser, boolean printMode)
             throws ServletException, IOException {
         SecurityUtil.consumeFlash(request, "successMessage", "errorMessage");
 
-        int invoiceId = ValidationUtil.parseInt(request.getParameter("id"), 0);
-        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
+        int invoiceId = intParam(request, "id");
+        int bookingId = intParam(request, "bookingId");
 
         Invoice invoice = null;
         if (invoiceId > 0) {
@@ -161,7 +136,7 @@ public class InvoiceServlet extends HttpServlet {
 
         if (invoice == null) {
             SecurityUtil.setFlash(request, "errorMessage", "Không tìm thấy hóa đơn yêu cầu.");
-            response.sendRedirect(request.getContextPath() + "/invoices");
+            redirect(request, response, "/invoices");
             return;
         }
 
@@ -169,7 +144,7 @@ public class InvoiceServlet extends HttpServlet {
         // Khách hàng chỉ được xem/in hóa đơn thuộc về tài khoản của chính mình
         if (!frontDesk && invoice.getCustomerUserId() != currentUser.getUserId()) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
@@ -195,11 +170,8 @@ public class InvoiceServlet extends HttpServlet {
                 && invoice.getCustomerUserId() == currentUser.getUserId()
                 && BusinessRuleValidator.canSubmitReview(bkStatus, invStatus, invoice.isHasReview());
 
-        request.setAttribute("invoice", invoice);
-        request.setAttribute("canManageInvoices", frontDesk);
-        request.setAttribute("canRecordPayment", canRecordPayment);
-        request.setAttribute("canHandover", canHandover);
-        request.setAttribute("canCustomerReview", canCustomerReview);
+        attrs(request, "invoice", invoice, "canManageInvoices", frontDesk, "canRecordPayment", canRecordPayment,
+                "canHandover", canHandover, "canCustomerReview", canCustomerReview);
 
         String view = printMode ? "/WEB-INF/views/invoice/print.jsp" : "/WEB-INF/views/invoice/detail.jsp";
         request.getRequestDispatcher(view).forward(request, response);
@@ -207,11 +179,11 @@ public class InvoiceServlet extends HttpServlet {
 
     private void handleCreateInvoice(HttpServletRequest request, HttpServletResponse response)
             throws IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
-        int bookingId = ValidationUtil.parseInt(request.getParameter("bookingId"), 0);
+        User currentUser = currentUser(request);
+        int bookingId = intParam(request, "bookingId");
         BigDecimal vatRate = parseVatRate(request.getParameter("vatRate"));
 
-        InvoiceService.ServiceResult result = invoiceService.createInvoiceForBooking(bookingId, vatRate, SecurityUtil.getCurrentUser(request).getUserId());
+        InvoiceService.ServiceResult result = invoiceService.createInvoiceForBooking(bookingId, vatRate, currentUser(request).getUserId());
         if (result.isSuccess() && result.getInvoice() != null) {
             Invoice created = result.getInvoice();
             auditLogService.recordSuccess(request, currentUser, "BILLING", "INVOICE_CREATE", "INVOICE",
@@ -222,18 +194,18 @@ public class InvoiceServlet extends HttpServlet {
                     "Đã lập hóa đơn " + created.getInvoiceCode(),
                     "Hóa đơn " + created.getInvoiceCode() + " cho lịch hẹn #" + bookingId + " với tổng tiền " + created.getTotalAmount() + " đ đã sẵn sàng.");
             SecurityUtil.setFlash(request, "successMessage", result.getMessage());
-            response.sendRedirect(request.getContextPath() + "/invoices?action=detail&id=" + created.getInvoiceId());
+            redirect(request, response, "/invoices?action=detail&id=" + created.getInvoiceId());
         } else {
             auditLogService.recordFailure(request, currentUser, currentUser != null ? currentUser.getUsername() : null,
                     "BILLING", "INVOICE_CREATE", "BOOKING", bookingId, "Lập hóa đơn Booking #" + bookingId, result.getMessage());
             SecurityUtil.setFlash(request, "errorMessage", result.getMessage());
-            response.sendRedirect(request.getContextPath() + "/invoices");
+            redirect(request, response, "/invoices");
         }
     }
 
     private void handleVehicleHandover(HttpServletRequest request, HttpServletResponse response, User currentUser)
             throws IOException {
-        int invoiceId = ValidationUtil.parseInt(request.getParameter("invoiceId"), 0);
+        int invoiceId = intParam(request, "invoiceId");
         String handoverNote = request.getParameter("handoverNote");
         Invoice before = invoiceId > 0 ? invoiceDAO.findById(invoiceId) : null;
 
@@ -257,7 +229,7 @@ public class InvoiceServlet extends HttpServlet {
                     "BILLING", "HANDOVER", "INVOICE", invoiceId, "Bàn giao xe hóa đơn #" + invoiceId, result.getMessage());
             SecurityUtil.setFlash(request, "errorMessage", result.getMessage());
         }
-        response.sendRedirect(request.getContextPath() + "/invoices?action=detail&id=" + invoiceId);
+        redirect(request, response, "/invoices?action=detail&id=" + invoiceId);
     }
 
     private BigDecimal parseVatRate(String raw) {

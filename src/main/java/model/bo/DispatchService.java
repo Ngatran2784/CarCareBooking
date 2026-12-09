@@ -58,8 +58,7 @@ public class DispatchService {
 
     public String assignStage(int bookingId, int bayId, int technicianId,
                               LocalDateTime startTime, LocalDateTime endTime,
-                              String requiredBayType, List<Integer> stageServiceIds,
-                              int actorUserId) {
+                              String requiredBayType, List<Integer> stageServiceIds, int actorUserId) {
         return dispatchDAO.assignOrReassignStage(
                 bookingId, null, bayId, technicianId, startTime, endTime,
                 requiredBayType, stageServiceIds, actorUserId);
@@ -68,8 +67,7 @@ public class DispatchService {
     public String reassignStage(int bookingId, int existingAssignmentId,
                                 int bayId, int technicianId,
                                 LocalDateTime startTime, LocalDateTime endTime,
-                                String requiredBayType, List<Integer> stageServiceIds,
-                                int actorUserId) {
+                                String requiredBayType, List<Integer> stageServiceIds, int actorUserId) {
         return dispatchDAO.assignOrReassignStage(
                 bookingId, existingAssignmentId, bayId, technicianId, startTime, endTime,
                 requiredBayType, stageServiceIds, actorUserId);

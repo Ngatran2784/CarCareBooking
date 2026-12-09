@@ -86,8 +86,8 @@ Chỉ sử dụng các tài khoản seed sau trên CSDL phát triển hoặc dem
 
 | Thư mục | Nội dung |
 |---|---|
-| `src/main/java/controller` | Servlet tiếp nhận request, kiểm tra tham số và chọn JSP hoặc chuyển hướng |
-| `src/main/java/controller/filter` | Filter mã hóa UTF-8 và phân quyền truy cập |
+| `src/main/java/controller` | Servlet tiếp nhận request, kiểm tra tham số và chọn JSP hoặc chuyển hướng; `BaseServlet` gom các hàm dùng chung (`view`, `redirect`, `intParam`) |
+| `src/main/java/controller/filter` | Filter mã hóa UTF-8, kiểm tra đăng nhập, CSRF cho mọi form POST và phân quyền |
 | `src/main/java/model/bean` | Đối tượng dữ liệu (bean) và các enum trạng thái nghiệp vụ |
 | `src/main/java/model/bo` | Xử lý nghiệp vụ (business object): quy tắc và điều phối thao tác |
 | `src/main/java/model/dao` | DAO: câu lệnh SQL và giao dịch với SQL Server |

@@ -45,17 +45,7 @@ public class InvoiceService {
     /**
      * Kết quả thực thi nghiệp vụ (thành công hoặc thông báo lỗi cụ thể).
      */
-    public static class ServiceResult {
-        private final boolean success;
-        private final String message;
-        private final Invoice invoice;
-
-        public ServiceResult(boolean success, String message, Invoice invoice) {
-            this.success = success;
-            this.message = message;
-            this.invoice = invoice;
-        }
-
+    public record ServiceResult(boolean success, String message, Invoice invoice) {
         public static ServiceResult ok(String message, Invoice invoice) {
             return new ServiceResult(true, message, invoice);
         }
@@ -74,37 +64,25 @@ public class InvoiceService {
      */
     public BigDecimal getMembershipDiscountRate(String membershipLevel) {
         if (membershipLevel == null) return BigDecimal.ZERO;
-        switch (membershipLevel.trim().toUpperCase()) {
-            case "SILVER":
-                return new BigDecimal("0.05");
-            case "GOLD":
-                return new BigDecimal("0.10");
-            case "PLATINUM":
-                return new BigDecimal("0.15");
-            default:
-                return BigDecimal.ZERO;
-        }
+        return switch (membershipLevel.trim().toUpperCase()) {
+            case "SILVER" -> new BigDecimal("0.05");
+            case "GOLD" -> new BigDecimal("0.10");
+            case "PLATINUM" -> new BigDecimal("0.15");
+            default -> BigDecimal.ZERO;
+        };
     }
 
     /**
      * Tính toán đầy đủ subtotal, discount, tax và totalAmount từ danh sách InvoiceItem bằng BigDecimal.
      */
     public Invoice calculateInvoiceAmounts(List<InvoiceItem> items, String membershipLevel, BigDecimal vatRate) {
-        BigDecimal subtotal = BigDecimal.ZERO;
-        if (items != null) {
-            for (InvoiceItem item : items) {
-                if (item != null && item.getTotalPrice() != null) {
-                    subtotal = subtotal.add(item.getTotalPrice());
-                }
-            }
-        }
-        subtotal = subtotal.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotal = (items == null ? List.<InvoiceItem>of() : items).stream()
+                .filter(item -> item != null && item.getTotalPrice() != null)
+                .map(InvoiceItem::getTotalPrice).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
 
         BigDecimal discountRate = getMembershipDiscountRate(membershipLevel);
-        BigDecimal discountAmount = subtotal.multiply(discountRate).setScale(2, RoundingMode.HALF_UP);
-        if (discountAmount.compareTo(subtotal) > 0) {
-            discountAmount = subtotal;
-        }
+        BigDecimal discountAmount = subtotal.multiply(discountRate).setScale(2, RoundingMode.HALF_UP).min(subtotal);
 
         BigDecimal taxableBase = subtotal.subtract(discountAmount);
         BigDecimal safeVatRate = (vatRate != null && vatRate.compareTo(BigDecimal.ZERO) >= 0) ? vatRate : DEFAULT_VAT_RATE;
@@ -155,8 +133,8 @@ public class InvoiceService {
                 }
 
                 int jobId = (int) ctx.get("jobId");
-                JobCardStatus jobStatus = parseJobCardStatus((String) ctx.get("jobStatus"));
-                QualityCheckStatus qcStatus = parseQualityCheckStatus((String) ctx.get("qcStatus"));
+                JobCardStatus jobStatus = parse(JobCardStatus.class, (String) ctx.get("jobStatus"));
+                QualityCheckStatus qcStatus = parse(QualityCheckStatus.class, (String) ctx.get("qcStatus"));
 
                 // 2. Kiểm tra quy tắc bắt buộc: Job Card và QC phải đạt chuẩn
                 if (!BusinessRuleValidator.canGenerateInvoice(jobStatus, qcStatus)) {
@@ -239,8 +217,7 @@ public class InvoiceService {
             return ServiceResult.fail(error);
         }
 
-        Invoice updated = invoiceDAO.findById(invoiceId);
-        return ServiceResult.ok("Đã ghi nhận thanh toán thành công.", updated);
+        return ServiceResult.ok("Đã ghi nhận thanh toán thành công.", invoiceDAO.findById(invoiceId));
     }
 
     /**
@@ -254,34 +231,24 @@ public class InvoiceService {
         if (error != null) {
             return ServiceResult.fail(error);
         }
-        Invoice updated = invoiceDAO.findById(invoiceId);
-        return ServiceResult.ok("Đã xác nhận bàn giao xe và hoàn tất lịch hẹn thành công.", updated);
+        return ServiceResult.ok("Đã xác nhận bàn giao xe và hoàn tất lịch hẹn thành công.", invoiceDAO.findById(invoiceId));
     }
 
     public static String getPaymentMethodLabel(PaymentMethod method) {
         if (method == null) return "";
-        switch (method) {
-            case CASH: return "Tiền mặt";
-            case BANK_TRANSFER: return "Chuyển khoản";
-            case CREDIT_CARD: return "Thẻ ngân hàng";
-            case E_WALLET: return "Ví điện tử";
-            default: return method.name();
-        }
+        return switch (method) {
+            case CASH -> "Tiền mặt";
+            case BANK_TRANSFER -> "Chuyển khoản";
+            case CREDIT_CARD -> "Thẻ ngân hàng";
+            case E_WALLET -> "Ví điện tử";
+        };
     }
 
-    private JobCardStatus parseJobCardStatus(String s) {
+    /** Đổi chuỗi trạng thái sang enum; null nếu rỗng hoặc không hợp lệ. */
+    private static <E extends Enum<E>> E parse(Class<E> type, String s) {
         if (s == null) return null;
         try {
-            return JobCardStatus.valueOf(s.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
-
-    private QualityCheckStatus parseQualityCheckStatus(String s) {
-        if (s == null) return null;
-        try {
-            return QualityCheckStatus.valueOf(s.trim().toUpperCase());
+            return Enum.valueOf(type, s.trim().toUpperCase());
         } catch (IllegalArgumentException e) {
             return null;
         }

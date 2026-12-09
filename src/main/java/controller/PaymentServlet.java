@@ -1,6 +1,5 @@
 package controller;
 
-import common.CsrfUtil;
 import common.SecurityUtil;
 import common.ValidationUtil;
 import model.bean.Invoice;
@@ -13,7 +12,6 @@ import model.dao.PaymentDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -28,31 +26,22 @@ import java.util.List;
  * Mapping: /payments
  */
 @WebServlet(name = "PaymentServlet", urlPatterns = {"/payments"})
-public class PaymentServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class PaymentServlet extends BaseServlet {
 
-    private PaymentDAO paymentDAO;
-    private InvoiceDAO invoiceDAO;
-    private InvoiceService invoiceService;
-    private AuditLogService auditLogService;
-
-    @Override
-    public void init() throws ServletException {
-        this.paymentDAO = new PaymentDAO();
-        this.invoiceDAO = new InvoiceDAO();
-        this.invoiceService = new InvoiceService();
-        this.auditLogService = new AuditLogService();
-    }
+    private final PaymentDAO paymentDAO = new PaymentDAO();
+    private final InvoiceDAO invoiceDAO = new InvoiceDAO();
+    private final InvoiceService invoiceService = new InvoiceService();
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
 
         // Tuyệt đối không cho CUSTOMER truy cập trang thu tiền / tra cứu giao dịch toàn xưởng
         if (!SecurityUtil.isFrontDesk(currentUser)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
@@ -76,38 +65,29 @@ public class PaymentServlet extends HttpServlet {
             }
         }
 
-        request.setAttribute("payments", payments);
-        request.setAttribute("keyword", keyword != null ? keyword : "");
-        request.setAttribute("selectedMethod", method != null ? method : "ALL");
-        request.setAttribute("fromDate", fromDate != null ? fromDate.toString() : "");
-        request.setAttribute("toDate", toDate != null ? toDate.toString() : "");
-        request.setAttribute("totalAmount", totalAmount);
-        request.setAttribute("cashTotal", cashTotal);
-        request.setAttribute("transferTotal", transferTotal);
+        attrs(request, "payments", payments, "keyword", keyword != null ? keyword : "",
+                "selectedMethod", method != null ? method : "ALL", "fromDate", fromDate != null ? fromDate.toString() : "",
+                "toDate", toDate != null ? toDate.toString() : "", "totalAmount", totalAmount, "cashTotal", cashTotal,
+                "transferTotal", transferTotal);
 
-        request.getRequestDispatcher("/WEB-INF/views/invoice/payments.jsp").forward(request, response);
+        view(request, response, "invoice/payments.jsp");
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
 
         if (!SecurityUtil.isFrontDesk(currentUser)) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
-        int invoiceId = ValidationUtil.parseInt(request.getParameter("invoiceId"), 0);
+        int invoiceId = intParam(request, "invoiceId");
         String redirectUrl = invoiceId > 0
                 ? request.getContextPath() + "/invoices?action=detail&id=" + invoiceId
                 : request.getContextPath() + "/invoices";
-
-        if (!CsrfUtil.validateToken(request)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Mã bảo mật CSRF không hợp lệ.");
-            return;
-        }
 
         String paymentMethod = request.getParameter("paymentMethod");
         String amountStr = request.getParameter("amount");

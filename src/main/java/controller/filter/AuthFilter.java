@@ -45,6 +45,15 @@ public class AuthFilter implements Filter {
             return;
         }
 
+        // Mọi form POST (kể cả đăng nhập/đăng ký) phải mang CSRF token hợp lệ.
+        // Form tải ảnh (multipart) do WorkOrderServlet tự kiểm tra sau khi đọc tệp.
+        String contentType = req.getContentType();
+        boolean multipart = contentType != null && contentType.toLowerCase().startsWith("multipart/");
+        if ("POST".equalsIgnoreCase(req.getMethod()) && !multipart && !CsrfUtil.validateToken(req)) {
+            res.sendError(HttpServletResponse.SC_FORBIDDEN, "Mã bảo mật CSRF không hợp lệ.");
+            return;
+        }
+
         // 2. Bỏ qua kiểm tra đối với trang xác thực (Login, Logout, Register) và trang điều hướng gốc
         if (isPublicAuthPath(path)) {
             chain.doFilter(request, response);

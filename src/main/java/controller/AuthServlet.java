@@ -9,7 +9,6 @@ import model.dao.UserDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -24,25 +23,12 @@ import java.util.logging.Logger;
  * URL Patterns: /auth, /login, /logout
  */
 @WebServlet(name = "AuthServlet", urlPatterns = {"/auth", "/login", "/logout"})
-public class AuthServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class AuthServlet extends BaseServlet {
     private static final Logger LOGGER = Logger.getLogger(AuthServlet.class.getName());
 
-    private static final String REGISTER_VIEW = "/WEB-INF/views/auth/register.jsp";
-    private static final String FORGOT_VIEW = "/WEB-INF/views/auth/forgot-password.jsp";
-    private static final String RESET_VIEW = "/WEB-INF/views/auth/reset-password.jsp";
-
-    private UserDAO userDAO;
-    private PasswordResetDAO passwordResetDAO;
-    private AuditLogService auditLogService;
-
-    @Override
-    public void init() throws ServletException {
-        super.init();
-        this.userDAO = new UserDAO();
-        this.passwordResetDAO = new PasswordResetDAO();
-        this.auditLogService = new AuditLogService();
-    }
+    private final UserDAO userDAO = new UserDAO();
+    private final PasswordResetDAO passwordResetDAO = new PasswordResetDAO();
+    private final AuditLogService auditLogService = new AuditLogService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -62,19 +48,19 @@ public class AuthServlet extends HttpServlet {
         // 2. Nếu đã đăng nhập thì tự động chuyển hướng vào Trang chủ
         HttpSession session = request.getSession(false);
         if (session != null && session.getAttribute("currentUser") != null) {
-            response.sendRedirect(request.getContextPath() + "/home");
+            redirect(request, response, "/home");
             return;
         }
 
         // 3. Xử lý mở giao diện Đăng ký (Register)
         if ("register".equalsIgnoreCase(action)) {
-            request.getRequestDispatcher(REGISTER_VIEW).forward(request, response);
+            view(request, response, "auth/register.jsp");
             return;
         }
 
         // 3b. Quên mật khẩu: mở biểu mẫu yêu cầu đặt lại
         if ("forgot".equalsIgnoreCase(action)) {
-            request.getRequestDispatcher(FORGOT_VIEW).forward(request, response);
+            view(request, response, "auth/forgot-password.jsp");
             return;
         }
 
@@ -86,7 +72,7 @@ public class AuthServlet extends HttpServlet {
             } else {
                 request.setAttribute("token", token);
             }
-            request.getRequestDispatcher(RESET_VIEW).forward(request, response);
+            view(request, response, "auth/reset-password.jsp");
             return;
         }
 
@@ -94,26 +80,17 @@ public class AuthServlet extends HttpServlet {
         if ("locked".equalsIgnoreCase(request.getParameter("error"))) {
             request.setAttribute("errorMessage", "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.");
         }
-        request.getRequestDispatcher("/WEB-INF/views/auth/login.jsp").forward(request, response);
+        view(request, response, "auth/login.jsp");
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        if (!CsrfUtil.validateToken(request)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Mã bảo mật CSRF không hợp lệ.");
-            return;
-        }
-
         String path = request.getServletPath();
         String action = request.getParameter("action");
 
         if ("/logout".equals(path) || "logout".equalsIgnoreCase(action)) {
-            if (!CsrfUtil.validateToken(request)) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Mã bảo mật CSRF không hợp lệ.");
-                return;
-            }
             handleLogout(request, response);
             return;
         }
@@ -184,7 +161,7 @@ public class AuthServlet extends HttpServlet {
                         "Đăng ký tài khoản khách hàng: " + username,
                         null,
                         AuditLogService.mapOf("username", username, "fullName", fullName, "email", email, "phone", phone, "role", "CUSTOMER"));
-                response.sendRedirect(request.getContextPath() + "/auth?action=login&registered=success");
+                redirect(request, response, "/auth?action=login&registered=success");
                 return;
             }
             if (result == UserDAO.REGISTER_DUPLICATE) {
@@ -198,12 +175,8 @@ public class AuthServlet extends HttpServlet {
         auditLogService.recordFailure(request, null, username, "AUTH", "REGISTER", "USER", null,
                 "Đăng ký thất bại: " + username, regErr);
 
-        request.setAttribute("errors", errors);
-        request.setAttribute("fullName", fullName);
-        request.setAttribute("username", username);
-        request.setAttribute("phone", phone);
-        request.setAttribute("email", email);
-        request.getRequestDispatcher(REGISTER_VIEW).forward(request, response);
+        attrs(request, "errors", errors, "fullName", fullName, "username", username, "phone", phone, "email", email);
+        view(request, response, "auth/register.jsp");
     }
 
     /**
@@ -219,7 +192,7 @@ public class AuthServlet extends HttpServlet {
                     "Yêu cầu đặt lại mật khẩu", "Email không hợp lệ.");
             request.setAttribute("errorMessage", "Vui lòng nhập địa chỉ email hợp lệ.");
             request.setAttribute("email", email);
-            request.getRequestDispatcher(FORGOT_VIEW).forward(request, response);
+            view(request, response, "auth/forgot-password.jsp");
             return;
         }
 
@@ -227,7 +200,7 @@ public class AuthServlet extends HttpServlet {
         if (!Boolean.getBoolean("carcare.localPasswordReset")
                 || !java.net.InetAddress.getByName(request.getRemoteAddr()).isLoopbackAddress()) {
             request.setAttribute("errorMessage", "Vui lòng liên hệ quản trị viên để được hỗ trợ đặt lại mật khẩu.");
-            request.getRequestDispatcher(FORGOT_VIEW).forward(request, response);
+            view(request, response, "auth/forgot-password.jsp");
             return;
         }
 
@@ -244,7 +217,7 @@ public class AuthServlet extends HttpServlet {
         }
         request.setAttribute("sent", true);
         request.setAttribute("ttlMinutes", PasswordResetDAO.TOKEN_TTL_MINUTES);
-        request.getRequestDispatcher(FORGOT_VIEW).forward(request, response);
+        view(request, response, "auth/forgot-password.jsp");
     }
 
     /**
@@ -260,7 +233,7 @@ public class AuthServlet extends HttpServlet {
             auditLogService.recordFailure(request, null, null, "AUTH", "PASSWORD_RESET", "USER", null,
                     "Đặt lại mật khẩu bằng liên kết", "Token đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
             request.setAttribute("tokenInvalid", true);
-            request.getRequestDispatcher(RESET_VIEW).forward(request, response);
+            view(request, response, "auth/reset-password.jsp");
             return;
         }
         if (!ValidationUtil.isValidPassword(password)) {
@@ -270,17 +243,17 @@ public class AuthServlet extends HttpServlet {
         } else if (passwordResetDAO.resetPassword(token, password)) {
             auditLogService.recordSuccess(request, null, "AUTH", "PASSWORD_RESET", "USER", null,
                     "Đặt lại mật khẩu mới thành công", null, AuditLogService.mapOf("resetViaToken", true));
-            response.sendRedirect(request.getContextPath() + "/auth?action=login&reset=success");
+            redirect(request, response, "/auth?action=login&reset=success");
             return;
         } else {
             auditLogService.recordFailure(request, null, null, "AUTH", "PASSWORD_RESET", "USER", null,
                     "Đặt lại mật khẩu bằng liên kết", "Token không hợp lệ hoặc đã được sử dụng.");
             request.setAttribute("tokenInvalid", true);
-            request.getRequestDispatcher(RESET_VIEW).forward(request, response);
+            view(request, response, "auth/reset-password.jsp");
             return;
         }
         request.setAttribute("token", token);
-        request.getRequestDispatcher(RESET_VIEW).forward(request, response);
+        view(request, response, "auth/reset-password.jsp");
     }
 
     /**
@@ -291,6 +264,14 @@ public class AuthServlet extends HttpServlet {
      * - Chống session fixation (làm mới session ID)
      * - Lưu thông tin định danh vào session và chuyển hướng đúng vai trò
      */
+    /** Hiển thị lại trang đăng nhập kèm lỗi, giữ tên đăng nhập đã nhập. */
+    private void loginError(HttpServletRequest request, HttpServletResponse response, String message, String username)
+            throws ServletException, IOException {
+        request.setAttribute("errorMessage", message);
+        request.setAttribute("username", username);
+        view(request, response, "auth/login.jsp");
+    }
+
     private void handleLogin(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
@@ -301,9 +282,7 @@ public class AuthServlet extends HttpServlet {
         if (usernameOrEmail == null || usernameOrEmail.trim().isEmpty() || password == null || password.isEmpty()) {
             auditLogService.recordFailure(request, null, usernameOrEmail != null ? usernameOrEmail.trim() : null,
                     "AUTH", "LOGIN_FAILED", "USER", null, "Đăng nhập thiếu thông tin", "Thiếu tên đăng nhập hoặc mật khẩu.");
-            request.setAttribute("errorMessage", "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
-            request.setAttribute("username", usernameOrEmail != null ? usernameOrEmail.trim() : "");
-            request.getRequestDispatcher("/WEB-INF/views/auth/login.jsp").forward(request, response);
+            loginError(request, response, "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.", usernameOrEmail != null ? usernameOrEmail.trim() : "");
             return;
         }
 
@@ -316,9 +295,7 @@ public class AuthServlet extends HttpServlet {
         } catch (SQLException e) {
             LOGGER.log(Level.SEVERE, "[AuthServlet] Database error during login", e);
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            request.setAttribute("errorMessage", "Hệ thống đang gặp sự cố kết nối cơ sở dữ liệu. Vui lòng thử lại sau.");
-            request.setAttribute("username", usernameOrEmail);
-            request.getRequestDispatcher("/WEB-INF/views/auth/login.jsp").forward(request, response);
+            loginError(request, response, "Hệ thống đang gặp sự cố kết nối cơ sở dữ liệu. Vui lòng thử lại sau.", usernameOrEmail);
             return;
         }
 
@@ -326,9 +303,7 @@ public class AuthServlet extends HttpServlet {
             auditLogService.recordFailure(request, null, usernameOrEmail, "AUTH", "LOGIN_FAILED", "USER", null,
                     "Đăng nhập thất bại: " + usernameOrEmail, "Tên đăng nhập hoặc mật khẩu không chính xác.");
             // Thông báo lỗi chung, bảo mật danh tính (không tiết lộ tên đăng nhập tồn tại hay không)
-            request.setAttribute("errorMessage", "Tên đăng nhập hoặc mật khẩu không chính xác.");
-            request.setAttribute("username", usernameOrEmail);
-            request.getRequestDispatcher("/WEB-INF/views/auth/login.jsp").forward(request, response);
+            loginError(request, response, "Tên đăng nhập hoặc mật khẩu không chính xác.", usernameOrEmail);
             return;
         }
 
@@ -336,18 +311,14 @@ public class AuthServlet extends HttpServlet {
         if (user.isLocked()) {
             auditLogService.recordFailure(request, user, user.getUsername(), "AUTH", "LOGIN_FAILED", "USER", user.getUserId(),
                     "Tài khoản đang bị khóa: " + user.getUsername(), "Tài khoản đang ở trạng thái LOCKED.");
-            request.setAttribute("errorMessage", "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.");
-            request.setAttribute("username", usernameOrEmail);
-            request.getRequestDispatcher("/WEB-INF/views/auth/login.jsp").forward(request, response);
+            loginError(request, response, "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.", usernameOrEmail);
             return;
         }
 
         if (!user.isActive()) {
             auditLogService.recordFailure(request, user, user.getUsername(), "AUTH", "LOGIN_FAILED", "USER", user.getUserId(),
                     "Tài khoản chưa kích hoạt: " + user.getUsername(), "Tài khoản có trạng thái " + user.getStatus());
-            request.setAttribute("errorMessage", "Tài khoản chưa được kích hoạt hoặc đã tạm ngưng hoạt động.");
-            request.setAttribute("username", usernameOrEmail);
-            request.getRequestDispatcher("/WEB-INF/views/auth/login.jsp").forward(request, response);
+            loginError(request, response, "Tài khoản chưa được kích hoạt hoặc đã tạm ngưng hoạt động.", usernameOrEmail);
             return;
         }
 
@@ -372,9 +343,9 @@ public class AuthServlet extends HttpServlet {
 
         // Điều hướng người dùng tới trang trước đó nếu có, hoặc vào trang chủ Dashboard
         if (targetUrl != null && !targetUrl.isBlank() && !targetUrl.contains("login") && !targetUrl.contains("auth")) {
-            response.sendRedirect(request.getContextPath() + targetUrl);
+            redirect(request, response, targetUrl);
         } else {
-            response.sendRedirect(request.getContextPath() + "/home");
+            redirect(request, response, "/home");
         }
     }
 
@@ -392,6 +363,6 @@ public class AuthServlet extends HttpServlet {
         if (session != null) {
             session.invalidate();
         }
-        response.sendRedirect(request.getContextPath() + "/auth?action=login&logout=success");
+        redirect(request, response, "/auth?action=login&logout=success");
     }
 }

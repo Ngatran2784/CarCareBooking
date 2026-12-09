@@ -1,13 +1,11 @@
 package controller;
 
-import common.SecurityUtil;
 import common.ValidationUtil;
 import model.bean.User;
 import model.dao.ReportDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -22,24 +20,18 @@ import java.util.Map;
  * Mapping: /reports
  */
 @WebServlet(name = "ReportServlet", urlPatterns = {"/reports"})
-public class ReportServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class ReportServlet extends BaseServlet {
 
-    private ReportDAO reportDAO;
-
-    @Override
-    public void init() throws ServletException {
-        this.reportDAO = new ReportDAO();
-    }
+    private final ReportDAO reportDAO = new ReportDAO();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        User currentUser = SecurityUtil.getCurrentUser(request);
+        User currentUser = currentUser(request);
 
         if (!currentUser.hasRole("ADMIN") && !currentUser.hasRole("MANAGER")) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+            view(request, response, "error/403.jsp");
             return;
         }
 
@@ -101,19 +93,12 @@ public class ReportServlet extends HttpServlet {
             avgBayUtilization = Math.round((sum / bayUtilization.size()) * 10.0) / 10.0;
         }
 
-        request.setAttribute("fromDate", fromDate.toString());
-        request.setAttribute("toDate", toDate.toString());
-        request.setAttribute("preset", preset != null ? preset : "");
-        request.setAttribute("overview", overview);
-        request.setAttribute("revenueByDate", revenueByDate);
-        request.setAttribute("revenueByMethod", revenueByMethod);
-        request.setAttribute("serviceBreakdown", serviceBreakdown);
-        request.setAttribute("bayUtilization", bayUtilization);
-        request.setAttribute("avgBayUtilization", avgBayUtilization);
-        request.setAttribute("techProductivity", techProductivity);
-        request.setAttribute("satisfaction", satisfaction);
+        attrs(request, "fromDate", fromDate.toString(), "toDate", toDate.toString(), "preset", preset != null ? preset : "",
+                "overview", overview, "revenueByDate", revenueByDate, "revenueByMethod", revenueByMethod,
+                "serviceBreakdown", serviceBreakdown, "bayUtilization", bayUtilization,
+                "avgBayUtilization", avgBayUtilization, "techProductivity", techProductivity, "satisfaction", satisfaction);
 
-        request.getRequestDispatcher("/WEB-INF/views/report/dashboard.jsp").forward(request, response);
+        view(request, response, "report/dashboard.jsp");
     }
 
     @Override

@@ -5,11 +5,8 @@ import model.bean.Role;
 import model.bean.User;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
 import org.mindrot.jbcrypt.BCrypt;
@@ -20,10 +17,39 @@ import org.mindrot.jbcrypt.BCrypt;
  */
 public class UserDAO extends DBContext {
 
+    /** Cột chung khi đọc tài khoản kèm vai trò chính (dùng với mapResultSetToUser). */
+    private static final String USER_SELECT =
+            "SELECT u.user_id, u.username, u.password_hash, u.full_name, u.email, u.phone, "
+            + "u.role_id, u.status, u.created_at, u.updated_at, r.role_name, r.description AS role_desc "
+            + "FROM users u LEFT JOIN roles r ON u.role_id = r.role_id ";
+
+    private static String hash(String rawPassword) {
+        return BCrypt.hashpw(rawPassword, BCrypt.gensalt(10));
+    }
+
+    /** Chỉ cho phép các cột này được ghép vào câu SQL (chống SQL injection qua tên cột). */
+    private static void checkColumn(String column) {
+        if (!List.of("username", "email", "phone").contains(column)) {
+            throw new IllegalArgumentException("Cot khong hop le: " + column);
+        }
+    }
+
+    private static String roleName(Connection conn, int roleId) throws SQLException {
+        return selectOne(conn, null, "SELECT role_name FROM roles WHERE role_id = ?", rs -> rs.getString(1), roleId);
+    }
+
+    private static Role mapRole(ResultSet rs) throws SQLException {
+        Role role = new Role();
+        role.setRoleId(rs.getInt("role_id"));
+        role.setRoleName(rs.getString("role_name"));
+        role.setDescription(rs.getString("description"));
+        return role;
+    }
+
     /** Refresh authorization on every protected request; database errors must fail closed. */
     public User authorizationById(int userId) throws SQLException {
         try (Connection c = getConnection()) {
-            List<java.util.Map<String, Object>> rows = JobDAO.rows(c,
+            List<java.util.Map<String, Object>> rows = rows(c,
                     "SELECT u.user_id,u.username,u.full_name,u.email,u.phone,u.role_id,u.status,r.role_name,pr.role_name primary_role "
                     + "FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.user_id "
                     + "LEFT JOIN roles r ON r.role_id=ur.role_id LEFT JOIN roles pr ON pr.role_id=u.role_id WHERE u.user_id=?", userId);
@@ -64,31 +90,17 @@ public class UserDAO extends DBContext {
 
     /** Tìm kiếm người dùng bằng username hoặc email, ném SQLException nếu lỗi kết nối/truy vấn CSDL. */
     public User findByUsernameOrEmailStrict(String identifier) throws SQLException {
-        if (identifier == null || identifier.trim().isEmpty()) {
+        if (identifier == null || identifier.isBlank()) {
             return null;
         }
-
-        String sql = "SELECT u.user_id, u.username, u.password_hash, u.full_name, u.email, u.phone, "
-                   + "       u.role_id, u.status, u.created_at, u.updated_at, "
-                   + "       r.role_name, r.description AS role_desc "
-                   + "FROM users u "
-                   + "LEFT JOIN roles r ON u.role_id = r.role_id "
-                   + "WHERE u.username = ? OR u.email = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, identifier.trim());
-            stmt.setString(2, identifier.trim());
-            try (ResultSet rs = stmt.executeQuery()) {
-                if (rs.next()) {
-                    User user = mapResultSetToUser(rs);
-                    user.setRoles(findRolesByUserId(user.getUserId()));
-                    return user;
-                }
+        try (Connection conn = getConnection()) {
+            User user = selectOne(conn, null, USER_SELECT + "WHERE u.username = ? OR u.email = ?",
+                    this::mapResultSetToUser, identifier.trim(), identifier.trim());
+            if (user != null) {
+                user.setRoles(findRolesByUserId(user.getUserId()));
             }
+            return user;
         }
-
-        return null;
     }
 
     /**
@@ -135,103 +147,50 @@ public class UserDAO extends DBContext {
      * Tìm kiếm người dùng theo ID.
      */
     public User findById(int userId) {
-        String sql = "SELECT u.user_id, u.username, u.password_hash, u.full_name, u.email, u.phone, "
-                   + "       u.role_id, u.status, u.created_at, u.updated_at, "
-                   + "       r.role_name, r.description AS role_desc "
-                   + "FROM users u "
-                   + "LEFT JOIN roles r ON u.role_id = r.role_id "
-                   + "WHERE u.user_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, userId);
-            try (ResultSet rs = stmt.executeQuery()) {
-
-                if (rs.next()) {
-                    User user = mapResultSetToUser(rs);
-                    user.setRoles(findRolesByUserId(userId));
-                    return user;
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[UserDAO] Loi tim nguoi dung theo ID (" + userId + "): " + e.getMessage());
-        }
-
-        return null;
+        return selectOne(null, USER_SELECT + "WHERE u.user_id = ?", rs -> {
+            User user = mapResultSetToUser(rs);
+            user.setRoles(findRolesByUserId(userId));
+            return user;
+        }, userId);
     }
 
     /**
      * Lấy danh sách toàn bộ vai trò của một tài khoản thông qua bảng liên kết user_roles.
      */
     public List<Role> findRolesByUserId(int userId) {
-        List<Role> roles = new ArrayList<>();
-        String sql = "SELECT r.role_id, r.role_name, r.description, r.created_at "
-                   + "FROM roles r "
-                   + "INNER JOIN user_roles ur ON r.role_id = ur.role_id "
-                   + "WHERE ur.user_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setInt(1, userId);
-            try (ResultSet rs = stmt.executeQuery()) {
-
-                while (rs.next()) {
-                    Role role = new Role();
-                    role.setRoleId(rs.getInt("role_id"));
-                    role.setRoleName(rs.getString("role_name"));
-                    role.setDescription(rs.getString("description"));
-                    Timestamp ts = rs.getTimestamp("created_at");
-                    if (ts != null) {
-                        role.setCreatedAt(ts.toLocalDateTime());
-                    }
-                    roles.add(role);
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[UserDAO] Loi lay danh sach vai tro cua user (" + userId + "): " + e.getMessage());
-        }
-
-        return roles;
+        return select("SELECT r.role_id, r.role_name, r.description FROM roles r "
+                + "JOIN user_roles ur ON r.role_id = ur.role_id WHERE ur.user_id = ?", UserDAO::mapRole, userId);
     }
 
     /**
      * Cập nhật mật khẩu mới đã băm cho người dùng.
      */
     public boolean updatePassword(int userId, String newRawPassword) {
-        if (newRawPassword == null || newRawPassword.trim().isEmpty()) {
+        if (newRawPassword == null || newRawPassword.isBlank()) {
             return false;
         }
-
-        String hashedPassword = BCrypt.hashpw(newRawPassword, BCrypt.gensalt(10));
-        String sql = "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, hashedPassword);
-            stmt.setInt(2, userId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("[UserDAO] Loi cap nhat mat khau cho user (" + userId + "): " + e.getMessage());
-            return false;
-        }
+        return execute("UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+                hash(newRawPassword), userId) > 0;
     }
 
     /**
      * Cập nhật trạng thái người dùng (ACTIVE, INACTIVE, LOCKED).
      */
     public boolean updateStatus(int userId, String status) {
-        String sql = "UPDATE users SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?";
-
         try (Connection conn = beginTransaction()) {
             try {
-                if (!retainsAdmin(conn, userId, null, status)) { rollback(conn); return false; }
-                try (PreparedStatement stmt = conn.prepareStatement(sql)) {
-                    stmt.setString(1, status);
-                    stmt.setInt(2, userId);
-                    boolean updated = stmt.executeUpdate() > 0;
-                    commit(conn); return updated;
+                if (!retainsAdmin(conn, userId, null, status)) {
+                    rollback(conn);
+                    return false;
                 }
-            } catch (SQLException | RuntimeException e) { rollback(conn); throw e; }
+                boolean updated = execute(conn, "UPDATE users SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+                        status, userId) > 0;
+                commit(conn);
+                return updated;
+            } catch (SQLException | RuntimeException e) {
+                rollback(conn);
+                throw e;
+            }
         } catch (SQLException e) {
             System.err.println("[UserDAO] Loi cap nhat trang thai user (" + userId + "): " + e.getMessage());
             return false;
@@ -240,294 +199,145 @@ public class UserDAO extends DBContext {
 
     /** Serialize changes to administrators, including simultaneous demotions/locks. */
     private boolean retainsAdmin(Connection c, int targetId, String nextRole, String nextStatus) throws SQLException {
-        List<java.util.Map<String, Object>> admins = JobDAO.rows(c,
+        List<java.util.Map<String, Object>> admins = rows(c,
                 "SELECT u.user_id FROM users u WITH (UPDLOCK,HOLDLOCK) WHERE u.status='ACTIVE' "
                 + "AND EXISTS (SELECT 1 FROM roles r WHERE r.role_name='ADMIN' AND (r.role_id=u.role_id "
                 + "OR EXISTS (SELECT 1 FROM user_roles ur WITH (HOLDLOCK) WHERE ur.user_id=u.user_id AND ur.role_id=r.role_id)))");
-        boolean targetIsAdmin = admins.stream().anyMatch(row -> JobDAO.number(row,"user_id") == targetId);
+        boolean targetIsAdmin = admins.stream().anyMatch(row -> number(row,"user_id") == targetId);
         boolean remainsAdmin = "ACTIVE".equals(nextStatus) && (nextRole == null || "ADMIN".equals(nextRole));
         return !targetIsAdmin || remainsAdmin || admins.size() > 1;
     }
 
     /** Lấy danh sách tất cả vai trò hệ thống. */
     public List<Role> findAllRoles() {
-        List<Role> roles = new ArrayList<>();
-        String sql = "SELECT role_id, role_name, description FROM roles ORDER BY role_id ASC";
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                Role r = new Role();
-                r.setRoleId(rs.getInt("role_id"));
-                r.setRoleName(rs.getString("role_name"));
-                r.setDescription(rs.getString("description"));
-                roles.add(r);
-            }
-        } catch (SQLException e) {
-            System.err.println("[UserDAO] Loi findAllRoles: " + e.getMessage());
-        }
-        return roles;
+        return select("SELECT role_id, role_name, description FROM roles ORDER BY role_id", UserDAO::mapRole);
     }
 
     /** Tìm kiếm và lọc người dùng theo từ khóa, vai trò và trạng thái. */
     public List<User> findFiltered(String keyword, String roleFilter, String statusFilter) {
-        List<User> list = new ArrayList<>();
-        StringBuilder sql = new StringBuilder(
-                "SELECT u.user_id, u.username, u.password_hash, u.full_name, u.email, u.phone, "
-                + "u.role_id, u.status, u.created_at, u.updated_at, "
-                + "r.role_name, r.description AS role_desc "
-                + "FROM users u LEFT JOIN roles r ON u.role_id = r.role_id WHERE 1=1 ");
+        StringBuilder sql = new StringBuilder(USER_SELECT + "WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
-        if (keyword != null && !keyword.trim().isEmpty()) {
+        if (keyword != null && !keyword.isBlank()) {
             String kw = "%" + keyword.trim() + "%";
             sql.append("AND (u.username LIKE ? OR u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?) ");
-            params.add(kw);
-            params.add(kw);
-            params.add(kw);
-            params.add(kw);
+            params.addAll(List.of(kw, kw, kw, kw));
         }
-        if (roleFilter != null && !roleFilter.trim().isEmpty()) {
+        if (roleFilter != null && !roleFilter.isBlank()) {
             sql.append("AND UPPER(r.role_name) = ? ");
             params.add(roleFilter.trim().toUpperCase());
         }
-        if (statusFilter != null && !statusFilter.trim().isEmpty()) {
+        if (statusFilter != null && !statusFilter.isBlank()) {
             sql.append("AND UPPER(u.status) = ? ");
             params.add(statusFilter.trim().toUpperCase());
         }
         sql.append("ORDER BY u.user_id ASC");
-
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
-            for (int i = 0; i < params.size(); i++) {
-                ps.setObject(i + 1, params.get(i));
-            }
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    list.add(mapResultSetToUser(rs));
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("[UserDAO] Loi findFiltered: " + e.getMessage());
-        }
-        return list;
+        return select(sql.toString(), this::mapResultSetToUser, params.toArray());
     }
 
     /** Kiểm tra trùng cột (username, email, phone) có loại trừ 1 userId. */
     public boolean existsExcluding(String column, String value, Integer excludeUserId) {
-        if (!("username".equals(column) || "email".equals(column) || "phone".equals(column))) {
-            throw new IllegalArgumentException("Cot khong hop le: " + column);
-        }
-        if (value == null || value.trim().isEmpty()) return false;
-        String sql = "SELECT 1 FROM users WHERE " + column + " = ?"
-                + (excludeUserId != null ? " AND user_id <> ?" : "");
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, value.trim());
-            if (excludeUserId != null) ps.setInt(2, excludeUserId);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException e) {
-            return false;
-        }
+        checkColumn(column);
+        if (value == null || value.isBlank()) return false;
+        String sql = "SELECT 1 FROM users WHERE " + column + " = ?";
+        return excludeUserId == null
+                ? selectOne(false, sql, rs -> true, value.trim())
+                : selectOne(false, sql + " AND user_id <> ?", rs -> true, value.trim(), excludeUserId);
     }
 
     /** Đếm số tài khoản ADMIN đang hoạt động (trừ 1 userId tùy chọn). */
     public int countActiveAdminsExcluding(Integer excludeUserId) {
         String sql = "SELECT COUNT(*) FROM users u JOIN roles r ON u.role_id = r.role_id "
-                + "WHERE r.role_name = 'ADMIN' AND u.status = 'ACTIVE'"
-                + (excludeUserId != null ? " AND u.user_id <> ?" : "");
-        try (Connection conn = getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            if (excludeUserId != null) ps.setInt(1, excludeUserId);
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) return rs.getInt(1);
-            }
-        } catch (SQLException ignored) {}
-        return 0;
+                + "WHERE r.role_name = 'ADMIN' AND u.status = 'ACTIVE'";
+        return excludeUserId == null
+                ? selectOne(0, sql, rs -> rs.getInt(1))
+                : selectOne(0, sql + " AND u.user_id <> ?", rs -> rs.getInt(1), excludeUserId);
     }
 
     /** Tạo tài khoản mới kèm vai trò và tự động đồng bộ hồ sơ customers hoặc employees+staff. */
     public String createUserByAdmin(String username, String rawPassword, String fullName,
                                     String email, String phone, int roleId, String status) {
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
+        try (Connection conn = beginTransaction()) {
             try {
-                String roleName = null;
-                try (PreparedStatement ps = conn.prepareStatement("SELECT role_name FROM roles WHERE role_id = ?")) {
-                    ps.setInt(1, roleId);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (rs.next()) roleName = rs.getString("role_name");
-                    }
-                }
+                String roleName = roleName(conn, roleId);
                 if (roleName == null) {
-                    conn.rollback();
+                    rollback(conn);
                     return "Vai trò được chọn không tồn tại.";
                 }
-
-
-                String hash = BCrypt.hashpw(rawPassword, BCrypt.gensalt(10));
-                int newUserId;
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO users (username, password_hash, full_name, email, phone, role_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        Statement.RETURN_GENERATED_KEYS)) {
-                    ps.setString(1, username.trim());
-                    ps.setString(2, hash);
-                    ps.setString(3, fullName.trim());
-                    ps.setString(4, email.trim());
-                    ps.setString(5, phone.trim());
-                    ps.setInt(6, roleId);
-                    ps.setString(7, status);
-                    ps.executeUpdate();
-                    try (ResultSet rs = ps.getGeneratedKeys()) {
-                        if (!rs.next()) throw new SQLException("Khong lay duoc user_id.");
-                        newUserId = rs.getInt(1);
-                    }
-                }
-
-                try (PreparedStatement ps = conn.prepareStatement("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)")) {
-                    ps.setInt(1, newUserId);
-                    ps.setInt(2, roleId);
-                    ps.executeUpdate();
-                }
-
+                int newUserId = insertKey(conn, "INSERT INTO users (username, password_hash, full_name, email, phone, role_id, status) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?)", username.trim(), hash(rawPassword), fullName.trim(),
+                        email.trim(), phone.trim(), roleId, status);
+                execute(conn, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", newUserId, roleId);
                 syncRoleProfile(conn, newUserId, roleName, fullName.trim(), phone.trim(), email.trim());
-
-                conn.commit();
+                commit(conn);
                 return null;
             } catch (SQLException e) {
                 rollback(conn);
                 throw e;
             }
         } catch (SQLException e) {
-            if (isDuplicateKey(e)) {
-                return "Tên đăng nhập, email hoặc số điện thoại đã tồn tại trong hệ thống.";
-            }
-            return "Không thể tạo tài khoản do lỗi dữ liệu.";
+            return isDuplicateKey(e) ? "Tên đăng nhập, email hoặc số điện thoại đã tồn tại trong hệ thống."
+                    : "Không thể tạo tài khoản do lỗi dữ liệu.";
         }
     }
 
     /** Cập nhật thông tin, vai trò, trạng thái và mật khẩu tùy chọn của tài khoản bởi ADMIN. */
     public String updateUserByAdmin(int userId, String fullName, String email, String phone,
                                     int roleId, String status, String newRawPassword) {
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
+        try (Connection conn = beginTransaction()) {
             try {
-                String roleName = null;
-                try (PreparedStatement ps = conn.prepareStatement("SELECT role_name FROM roles WHERE role_id = ?")) {
-                    ps.setInt(1, roleId);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        if (rs.next()) roleName = rs.getString("role_name");
-                    }
-                }
+                String roleName = roleName(conn, roleId);
                 if (roleName == null) {
-                    conn.rollback();
+                    rollback(conn);
                     return "Vai trò được chọn không tồn tại.";
                 }
-
                 if (!retainsAdmin(conn, userId, roleName, status)) {
-                    conn.rollback(); return "Hệ thống phải giữ tối thiểu 1 ADMIN đang hoạt động.";
+                    rollback(conn);
+                    return "Hệ thống phải giữ tối thiểu 1 ADMIN đang hoạt động.";
                 }
-
-                if (newRawPassword != null && !newRawPassword.isBlank()) {
-                    String hash = BCrypt.hashpw(newRawPassword, BCrypt.gensalt(10));
-                    try (PreparedStatement ps = conn.prepareStatement(
-                            "UPDATE users SET full_name=?, email=?, phone=?, role_id=?, status=?, password_hash=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
-                        ps.setString(1, fullName.trim());
-                        ps.setString(2, email.trim());
-                        ps.setString(3, phone.trim());
-                        ps.setInt(4, roleId);
-                        ps.setString(5, status);
-                        ps.setString(6, hash);
-                        ps.setInt(7, userId);
-                        if (ps.executeUpdate() == 0) {
-                            conn.rollback();
-                            return "Không tìm thấy tài khoản cần cập nhật.";
-                        }
-                    }
-                } else {
-                    try (PreparedStatement ps = conn.prepareStatement(
-                            "UPDATE users SET full_name=?, email=?, phone=?, role_id=?, status=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
-                        ps.setString(1, fullName.trim());
-                        ps.setString(2, email.trim());
-                        ps.setString(3, phone.trim());
-                        ps.setInt(4, roleId);
-                        ps.setString(5, status);
-                        ps.setInt(6, userId);
-                        if (ps.executeUpdate() == 0) {
-                            conn.rollback();
-                            return "Không tìm thấy tài khoản cần cập nhật.";
-                        }
-                    }
+                // Để trống mật khẩu mới nghĩa là giữ nguyên mật khẩu cũ
+                boolean newPassword = newRawPassword != null && !newRawPassword.isBlank();
+                int updated = execute(conn, "UPDATE users SET full_name=?, email=?, phone=?, role_id=?, status=?, "
+                                + (newPassword ? "password_hash=?, " : "") + "updated_at=CURRENT_TIMESTAMP WHERE user_id=?",
+                        newPassword
+                                ? new Object[]{fullName.trim(), email.trim(), phone.trim(), roleId, status, hash(newRawPassword), userId}
+                                : new Object[]{fullName.trim(), email.trim(), phone.trim(), roleId, status, userId});
+                if (updated == 0) {
+                    rollback(conn);
+                    return "Không tìm thấy tài khoản cần cập nhật.";
                 }
-
-                try (PreparedStatement del = conn.prepareStatement("DELETE FROM user_roles WHERE user_id = ?")) {
-                    del.setInt(1, userId);
-                    del.executeUpdate();
-                }
-                try (PreparedStatement ins = conn.prepareStatement("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)")) {
-                    ins.setInt(1, userId);
-                    ins.setInt(2, roleId);
-                    ins.executeUpdate();
-                }
-
+                execute(conn, "DELETE FROM user_roles WHERE user_id = ?", userId);
+                execute(conn, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userId, roleId);
                 syncRoleProfile(conn, userId, roleName, fullName.trim(), phone.trim(), email.trim());
-
-                conn.commit();
+                commit(conn);
                 return null;
             } catch (SQLException e) {
                 rollback(conn);
                 throw e;
             }
         } catch (SQLException e) {
-            if (isDuplicateKey(e)) {
-                return "Email hoặc số điện thoại đã thuộc về tài khoản khác.";
-            }
-            return "Không thể cập nhật tài khoản do lỗi dữ liệu.";
+            return isDuplicateKey(e) ? "Email hoặc số điện thoại đã thuộc về tài khoản khác."
+                    : "Không thể cập nhật tài khoản do lỗi dữ liệu.";
         }
     }
 
     /** Cập nhật hồ sơ cá nhân của chính người dùng (đồng bộ users + customers/employees). */
     public String updateSelfProfile(int userId, String fullName, String email, String phone) {
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
+        Object[] args = {fullName.trim(), email.trim(), phone.trim(), userId};
+        try (Connection conn = beginTransaction()) {
             try {
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE users SET full_name=?, email=?, phone=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
-                    ps.setString(1, fullName.trim());
-                    ps.setString(2, email.trim());
-                    ps.setString(3, phone.trim());
-                    ps.setInt(4, userId);
-                    ps.executeUpdate();
-                }
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE customers SET full_name=?, email=?, phone=? WHERE user_id=?")) {
-                    ps.setString(1, fullName.trim());
-                    ps.setString(2, email.trim());
-                    ps.setString(3, phone.trim());
-                    ps.setInt(4, userId);
-                    ps.executeUpdate();
-                }
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE employees SET full_name=?, email=?, phone=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?")) {
-                    ps.setString(1, fullName.trim());
-                    ps.setString(2, email.trim());
-                    ps.setString(3, phone.trim());
-                    ps.setInt(4, userId);
-                    ps.executeUpdate();
-                }
-
-                conn.commit();
+                // Đồng bộ cả hồ sơ khách hàng / nhân viên gắn với tài khoản
+                execute(conn, "UPDATE users SET full_name=?, email=?, phone=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?", args);
+                execute(conn, "UPDATE customers SET full_name=?, email=?, phone=? WHERE user_id=?", args);
+                execute(conn, "UPDATE employees SET full_name=?, email=?, phone=?, updated_at=CURRENT_TIMESTAMP WHERE user_id=?", args);
+                commit(conn);
                 return null;
             } catch (SQLException e) {
                 rollback(conn);
                 throw e;
             }
         } catch (SQLException e) {
-            if (isDuplicateKey(e)) {
-                return "Email hoặc số điện thoại đã được tài khoản khác sử dụng.";
-            }
-            return "Không thể cập nhật hồ sơ cá nhân.";
+            return isDuplicateKey(e) ? "Email hoặc số điện thoại đã được tài khoản khác sử dụng."
+                    : "Không thể cập nhật hồ sơ cá nhân.";
         }
     }
 
@@ -544,128 +354,56 @@ public class UserDAO extends DBContext {
     private void syncRoleProfile(Connection conn, int userId, String roleName,
                                  String fullName, String phone, String email) throws SQLException {
         if ("CUSTOMER".equalsIgnoreCase(roleName)) {
-            boolean hasCust = false;
-            try (PreparedStatement ps = conn.prepareStatement("SELECT customer_id FROM customers WHERE user_id = ?")) {
-                ps.setInt(1, userId);
-                try (ResultSet rs = ps.executeQuery()) { hasCust = rs.next(); }
-            }
-            if (hasCust) {
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE customers SET full_name=?, phone=?, email=? WHERE user_id=?")) {
-                    ps.setString(1, fullName);
-                    ps.setString(2, phone);
-                    ps.setString(3, email);
-                    ps.setInt(4, userId);
-                    ps.executeUpdate();
-                }
+            boolean hasProfile = selectOne(conn, false, "SELECT customer_id FROM customers WHERE user_id = ?", rs -> true, userId);
+            if (hasProfile) {
+                execute(conn, "UPDATE customers SET full_name=?, phone=?, email=? WHERE user_id=?", fullName, phone, email, userId);
             } else {
-                int linked = 0;
-                if (phone != null && !phone.isBlank()) {
-                    try (PreparedStatement ps = conn.prepareStatement(
-                            "UPDATE customers SET user_id = ?, full_name = ?, email = COALESCE(NULLIF(?, ''), email) "
-                            + "WHERE phone = ? AND user_id IS NULL")) {
-                        ps.setInt(1, userId);
-                        ps.setString(2, fullName);
-                        ps.setString(3, email);
-                        ps.setString(4, phone);
-                        linked = ps.executeUpdate();
-                    }
-                }
+                // Gắn với hồ sơ khách do lễ tân tạo trước (cùng SĐT, chưa có tài khoản), nếu không thì tạo mới
+                int linked = phone == null || phone.isBlank() ? 0 : execute(conn,
+                        "UPDATE customers SET user_id = ?, full_name = ?, email = COALESCE(NULLIF(?, ''), email) "
+                        + "WHERE phone = ? AND user_id IS NULL", userId, fullName, email, phone);
                 if (linked == 0) {
-                    String code = String.format("CUST-%04d", userId);
-                    try (PreparedStatement ps = conn.prepareStatement(
-                            "INSERT INTO customers (user_id, customer_code, full_name, phone, email, membership_level) "
+                    execute(conn, "INSERT INTO customers (user_id, customer_code, full_name, phone, email, membership_level) "
                             + "SELECT source.user_id, source.customer_code, source.full_name, source.phone, source.email, 'STANDARD' "
                             + "FROM (VALUES (CAST(? AS int), ?, ?, ?, ?)) source(user_id, customer_code, full_name, phone, email) "
                             + "WHERE NOT EXISTS (SELECT 1 FROM customers WITH (UPDLOCK, HOLDLOCK) "
-                            + "WHERE user_id = source.user_id OR customer_code = source.customer_code OR phone = source.phone)")) {
-                        ps.setInt(1, userId);
-                        ps.setString(2, code);
-                        ps.setString(3, fullName);
-                        ps.setString(4, phone);
-                        ps.setString(5, email);
-                        ps.executeUpdate();
-                    }
+                            + "WHERE user_id = source.user_id OR customer_code = source.customer_code OR phone = source.phone)",
+                            userId, String.format("CUST-%04d", userId), fullName, phone, email);
                 }
             }
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE staff SET status = 'OFF_DUTY' WHERE user_id = ?")) {
-                ps.setInt(1, userId);
-                ps.executeUpdate();
-            }
-        } else {
-            String position = switch (roleName.toUpperCase()) {
-                case "ADMIN" -> "Quản trị hệ thống";
-                case "MANAGER" -> "Quản lý cơ sở";
-                case "RECEPTIONIST" -> "Nhân viên lễ tân";
-                default -> "Kỹ thuật viên chăm sóc xe";
-            };
-            Integer empId = null;
-            try (PreparedStatement ps = conn.prepareStatement("SELECT employee_id FROM employees WHERE user_id = ?")) {
-                ps.setInt(1, userId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next()) empId = rs.getInt(1);
-                }
-            }
-            if (empId != null) {
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE employees SET full_name=?, phone=?, email=?, position=?, updated_at=CURRENT_TIMESTAMP WHERE employee_id=?")) {
-                    ps.setString(1, fullName);
-                    ps.setString(2, phone);
-                    ps.setString(3, email);
-                    ps.setString(4, position);
-                    ps.setInt(5, empId);
-                    ps.executeUpdate();
-                }
-            } else {
-                String empCode = String.format("EMP-%04d", userId);
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO employees (user_id, employee_code, full_name, phone, email, position, status) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')",
-                        Statement.RETURN_GENERATED_KEYS)) {
-                    ps.setInt(1, userId);
-                    ps.setString(2, empCode);
-                    ps.setString(3, fullName);
-                    ps.setString(4, phone);
-                    ps.setString(5, email);
-                    ps.setString(6, position);
-                    ps.executeUpdate();
-                    try (ResultSet rs = ps.getGeneratedKeys()) {
-                        if (rs.next()) empId = rs.getInt(1);
-                    }
-                }
-            }
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "MERGE staff WITH (HOLDLOCK) AS target "
-                    + "USING (VALUES (CAST(? AS int), CAST(? AS int), ?)) AS source(employee_id, user_id, position) "
-                    + "ON target.user_id = source.user_id "
-                    + "WHEN MATCHED THEN UPDATE SET employee_id = source.employee_id, position = source.position "
-                    + "WHEN NOT MATCHED THEN INSERT (employee_id, user_id, position, experience_level, status) "
-                    + "VALUES (source.employee_id, source.user_id, source.position, N'Nhân sự chính thức', 'AVAILABLE');")) {
-                if (empId != null) ps.setInt(1, empId);
-                else ps.setNull(1, java.sql.Types.INTEGER);
-                ps.setInt(2, userId);
-                ps.setString(3, position);
-                ps.executeUpdate();
-            }
+            execute(conn, "UPDATE staff SET status = 'OFF_DUTY' WHERE user_id = ?", userId);
+            return;
         }
+
+        String position = switch (roleName.toUpperCase()) {
+            case "ADMIN" -> "Quản trị hệ thống";
+            case "MANAGER" -> "Quản lý cơ sở";
+            case "RECEPTIONIST" -> "Nhân viên lễ tân";
+            default -> "Kỹ thuật viên chăm sóc xe";
+        };
+        Integer employeeId = selectOne(conn, null, "SELECT employee_id FROM employees WHERE user_id = ?", rs -> rs.getInt(1), userId);
+        if (employeeId != null) {
+            execute(conn, "UPDATE employees SET full_name=?, phone=?, email=?, position=?, updated_at=CURRENT_TIMESTAMP "
+                    + "WHERE employee_id=?", fullName, phone, email, position, employeeId);
+        } else {
+            employeeId = insertKey(conn, "INSERT INTO employees (user_id, employee_code, full_name, phone, email, position, status) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')", userId, String.format("EMP-%04d", userId), fullName, phone, email, position);
+        }
+        execute(conn, "MERGE staff WITH (HOLDLOCK) AS target "
+                + "USING (VALUES (CAST(? AS int), CAST(? AS int), ?)) AS source(employee_id, user_id, position) "
+                + "ON target.user_id = source.user_id "
+                + "WHEN MATCHED THEN UPDATE SET employee_id = source.employee_id, position = source.position "
+                + "WHEN NOT MATCHED THEN INSERT (employee_id, user_id, position, experience_level, status) "
+                + "VALUES (source.employee_id, source.user_id, source.position, N'Nhân sự chính thức', 'AVAILABLE');",
+                employeeId, userId, position);
     }
 
     /** Kiểm tra giá trị đã tồn tại trong users ở cột cho trước (username, email, phone). */
     public boolean exists(String column, String value) {
-        if (!("username".equals(column) || "email".equals(column) || "phone".equals(column))) {
-            throw new IllegalArgumentException("Cot khong hop le: " + column);
-        }
-        String sql = "SELECT 1 FROM users WHERE " + column + " = ?";
-        try (Connection conn = getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setString(1, value);
-            try (ResultSet rs = stmt.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException e) {
-            System.err.println("[UserDAO] Loi kiem tra ton tai " + column + ": " + e.getMessage());
-            return true; // an toàn: coi như đã tồn tại để không tạo trùng khi lỗi
-        }
+        checkColumn(column);
+        // Lỗi CSDL thì coi như đã tồn tại để không tạo trùng
+        return selectOne(true, "SELECT CASE WHEN EXISTS (SELECT 1 FROM users WHERE " + column + " = ?) THEN 1 ELSE 0 END",
+                rs -> rs.getInt(1) == 1, value);
     }
 
     /** Mã trả về của registerCustomer khi username/email/phone bị trùng. */
@@ -683,91 +421,36 @@ public class UserDAO extends DBContext {
      */
     public int registerCustomer(String username, String rawPassword, String fullName,
                                 String email, String phone, String address) {
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
+        try (Connection conn = beginTransaction()) {
             try {
-                int roleId;
-                try (PreparedStatement ps = conn.prepareStatement("SELECT role_id FROM roles WHERE role_name = 'CUSTOMER'");
-                     ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) {
-                        conn.rollback();
-                        return REGISTER_ERROR;
-                    }
-                    roleId = rs.getInt(1);
+                Integer roleId = selectOne(conn, null, "SELECT role_id FROM roles WHERE role_name = 'CUSTOMER'", rs -> rs.getInt(1));
+                if (roleId == null) {
+                    rollback(conn);
+                    return REGISTER_ERROR;
                 }
-
-                int userId;
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO users (username, password_hash, full_name, email, phone, role_id, status) "
-                      + "VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')", java.sql.Statement.RETURN_GENERATED_KEYS)) {
-                    ps.setString(1, username);
-                    ps.setString(2, BCrypt.hashpw(rawPassword, BCrypt.gensalt(10)));
-                    ps.setString(3, fullName);
-                    ps.setString(4, email);
-                    ps.setString(5, phone);
-                    ps.setInt(6, roleId);
-                    ps.executeUpdate();
-                    try (ResultSet keys = ps.getGeneratedKeys()) {
-                        if (!keys.next()) {
-                            conn.rollback();
-                            return REGISTER_ERROR;
-                        }
-                        userId = keys.getInt(1);
-                    }
-                }
-
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)")) {
-                    ps.setInt(1, userId);
-                    ps.setInt(2, roleId);
-                    ps.executeUpdate();
-                }
+                int userId = insertKey(conn, "INSERT INTO users (username, password_hash, full_name, email, phone, role_id, status) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')", username, hash(rawPassword), fullName, email, phone, roleId);
+                execute(conn, "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)", userId, roleId);
 
                 // Liên kết với hồ sơ khách hàng có sẵn (cùng SĐT và email, chưa gắn tài khoản) hoặc tạo mới
-                int linked;
-                try (PreparedStatement ps = conn.prepareStatement(
-                        "UPDATE customers SET user_id = ?, full_name = ? "
-                      + "WHERE phone = ? AND user_id IS NULL AND LOWER(email) = LOWER(?)")) {
-                    ps.setInt(1, userId);
-                    ps.setString(2, fullName);
-                    ps.setString(3, phone);
-                    ps.setString(4, email);
-                    linked = ps.executeUpdate();
-                }
+                int linked = execute(conn, "UPDATE customers SET user_id = ?, full_name = ? "
+                        + "WHERE phone = ? AND user_id IS NULL AND LOWER(email) = LOWER(?)", userId, fullName, phone, email);
                 if (linked == 0) {
-                    int customerId;
-                    try (PreparedStatement ps = conn.prepareStatement(
-                            "INSERT INTO customers (user_id, full_name, phone, email, address) VALUES (?, ?, ?, ?, ?)",
-                            java.sql.Statement.RETURN_GENERATED_KEYS)) {
-                        ps.setInt(1, userId);
-                        ps.setString(2, fullName);
-                        ps.setString(3, phone);
-                        ps.setString(4, email);
-                        ps.setString(5, address);
-                        ps.executeUpdate();
-                        try (ResultSet keys = ps.getGeneratedKeys()) {
-                            keys.next();
-                            customerId = keys.getInt(1);
-                        }
-                    }
-                    try (PreparedStatement ps = conn.prepareStatement(
-                            "UPDATE customers SET customer_code = ? WHERE customer_id = ?")) {
-                        ps.setString(1, String.format("CUST-%04d", customerId));
-                        ps.setInt(2, customerId);
-                        ps.executeUpdate();
-                    }
+                    int customerId = insertKey(conn, "INSERT INTO customers (user_id, full_name, phone, email, address) "
+                            + "VALUES (?, ?, ?, ?, ?)", userId, fullName, phone, email, address);
+                    execute(conn, "UPDATE customers SET customer_code = ? WHERE customer_id = ?",
+                            String.format("CUST-%04d", customerId), customerId);
                 }
-
-                conn.commit();
+                commit(conn);
                 return userId;
             } catch (SQLException e) {
                 rollback(conn);
                 throw e;
             }
-        } catch (java.sql.SQLIntegrityConstraintViolationException e) {
-            return REGISTER_DUPLICATE;
         } catch (SQLException e) {
-            if (isDuplicateKey(e)) return REGISTER_DUPLICATE;
+            if (isDuplicateKey(e) || e instanceof java.sql.SQLIntegrityConstraintViolationException) {
+                return REGISTER_DUPLICATE;
+            }
             System.err.println("[UserDAO] Loi dang ky khach hang: " + e.getMessage());
             return REGISTER_ERROR;
         }
@@ -797,12 +480,8 @@ public class UserDAO extends DBContext {
         user.setRoleId(rs.getInt("role_id"));
         user.setStatus(rs.getString("status"));
 
-        Timestamp createdAt = rs.getTimestamp("created_at");
-        if (createdAt != null) user.setCreatedAt(createdAt.toLocalDateTime());
-
-        Timestamp updatedAt = rs.getTimestamp("updated_at");
-        if (updatedAt != null) user.setUpdatedAt(updatedAt.toLocalDateTime());
-
+        user.setCreatedAt(dateTime(rs, "created_at"));
+        user.setUpdatedAt(dateTime(rs, "updated_at"));
         String roleName = rs.getString("role_name");
         if (roleName != null) {
             Role role = new Role(user.getRoleId(), roleName, rs.getString("role_desc"));

@@ -1,6 +1,5 @@
 package controller;
 
-import common.CsrfUtil;
 import common.DBContext;
 import model.bean.Booking;
 import model.bean.User;
@@ -13,7 +12,6 @@ import model.dao.VehicleDAO;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -33,8 +31,7 @@ import java.util.Map;
  * Bảng điều phối khoang/cầu dịch vụ và phân công kỹ thuật viên từ dữ liệu SQL Server thực tế.
  */
 @WebServlet(name = "DispatchServlet", urlPatterns = {"/dispatch"})
-public class DispatchServlet extends HttpServlet {
-    private static final long serialVersionUID = 1L;
+public class DispatchServlet extends BaseServlet {
 
     private final DispatchService dispatchService = new DispatchService();
     private final BookingDAO bookingDAO = new BookingDAO();
@@ -94,17 +91,13 @@ public class DispatchServlet extends HttpServlet {
             }
         }
 
-        request.setAttribute("bays", bays);
-        request.setAttribute("availBayCount", availCount);
-        request.setAttribute("occupiedBayCount", occCount);
-        request.setAttribute("maintenanceBayCount", maintCount);
-        request.setAttribute("bookings", dispatchService.getDispatchableBookings(filterByDate ? selectedDate : null));
-        request.setAttribute("dayAssignments", dispatchService.getAssignmentsForDate(selectedDate));
-        request.setAttribute("technicians", dispatchService.getActiveTechnicians());
-        request.setAttribute("selectedDate", selectedDate.toString());
-        request.setAttribute("filterByDate", filterByDate);
-        request.setAttribute("pageTitle", "Bảng điều phối xưởng - CarCareBooking");
-        request.getRequestDispatcher("/WEB-INF/views/dispatch/schedule.jsp").forward(request, response);
+        attrs(request, "bays", bays, "availBayCount", availCount, "occupiedBayCount", occCount,
+                "maintenanceBayCount", maintCount,
+                "bookings", dispatchService.getDispatchableBookings(filterByDate ? selectedDate : null),
+                "dayAssignments", dispatchService.getAssignmentsForDate(selectedDate),
+                "technicians", dispatchService.getActiveTechnicians(), "selectedDate", selectedDate.toString(),
+                "filterByDate", filterByDate, "pageTitle", "Bảng điều phối xưởng - CarCareBooking");
+        view(request, response, "dispatch/schedule.jsp");
     }
 
     private void showAssignmentDetail(HttpServletRequest request, HttpServletResponse response, String bookingIdParam)
@@ -152,17 +145,14 @@ public class DispatchServlet extends HttpServlet {
 
         try (Connection c = DBContext.getConnection()) {
             request.setAttribute("canDispatch", java.util.Set.of("CONFIRMED", "CHECKED_IN", "IN_PROGRESS").contains(booking.getStatus())
-                    && model.dao.JobDAO.rows(c, "SELECT job_id FROM job_cards WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId).isEmpty());
+                    && DBContext.rows(c, "SELECT job_id FROM job_cards WHERE booking_id=? AND status IN ('QC_PENDING','QC_PASSED','DONE')", bookingId).isEmpty());
         } catch (SQLException e) {
             throw new ServletException("Không xác minh được trạng thái điều phối", e);
         }
-        request.setAttribute("booking", booking);
-        request.setAttribute("stages", stageModels);
-        request.setAttribute("assignments", assignments);
-        request.setAttribute("bays", bays);
-        request.setAttribute("technicians", technicians);
-        request.setAttribute("pageTitle", "Điều phối lịch hẹn " + booking.getBookingCode() + " - CarCareBooking");
-        request.getRequestDispatcher("/WEB-INF/views/dispatch/assignment.jsp").forward(request, response);
+        attrs(request, "booking", booking, "stages", stageModels, "assignments", assignments, "bays", bays,
+                "technicians", technicians,
+                "pageTitle", "Điều phối lịch hẹn " + booking.getBookingCode() + " - CarCareBooking");
+        view(request, response, "dispatch/assignment.jsp");
     }
 
     @Override
@@ -174,10 +164,6 @@ public class DispatchServlet extends HttpServlet {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }
-        if (!CsrfUtil.validateToken(request)) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return;
-        }
 
         String action = request.getParameter("action");
         String bookingIdParam = request.getParameter("bookingId");
@@ -186,7 +172,7 @@ public class DispatchServlet extends HttpServlet {
             bookingId = Integer.parseInt(bookingIdParam.trim());
         } catch (RuntimeException e) {
             session.setAttribute("dispatchError", "Mã lịch hẹn không hợp lệ.");
-            response.sendRedirect(request.getContextPath() + "/dispatch");
+            redirect(request, response, "/dispatch");
             return;
         }
 
@@ -209,7 +195,7 @@ public class DispatchServlet extends HttpServlet {
                         "Xưởng đã bố trí khoang và kỹ thuật viên sẵn sàng phục vụ lịch hẹn của bạn.");
                 session.setAttribute("dispatchSuccess", "Đã tự động điều phối khoang và kỹ thuật viên cho toàn bộ công đoạn!");
             }
-            response.sendRedirect(request.getContextPath() + "/dispatch?action=assign&bookingId=" + bookingId);
+            redirect(request, response, "/dispatch?action=assign&bookingId=" + bookingId);
             return;
         }
 
@@ -275,11 +261,11 @@ public class DispatchServlet extends HttpServlet {
                         "Dữ liệu khoang, kỹ thuật viên hoặc khung giờ không hợp lệ.");
                 session.setAttribute("dispatchError", "Dữ liệu khoang, kỹ thuật viên hoặc khung giờ không hợp lệ.");
             }
-            response.sendRedirect(request.getContextPath() + "/dispatch?action=assign&bookingId=" + bookingId);
+            redirect(request, response, "/dispatch?action=assign&bookingId=" + bookingId);
             return;
         }
 
-        response.sendRedirect(request.getContextPath() + "/dispatch");
+        redirect(request, response, "/dispatch");
     }
 
     private List<Integer> parseCsvIds(String csv) {
