@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="Đánh giá & Phản hồi dịch vụ - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
@@ -8,9 +8,9 @@
 <main id="main-content" class="content-wrapper">
     <div class="${isCustomer ? 'customer-portal-container py-3' : 'container-fluid'}">
         <!-- Tiêu đề trang -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-star-fill text-warning me-2"></i>Đánh giá &amp; Phản hồi Dịch vụ</h1>
+                <h1 class="page-title fw-bold mb-1">Đánh giá &amp; Phản hồi Dịch vụ</h1>
                 <p class="text-muted small mb-0">
                     <c:choose>
                         <c:when test="${isCustomerView}">Chia sẻ trải nghiệm dịch vụ sau khi hoàn tất và thanh toán để giúp xưởng phục vụ tốt hơn</c:when>
@@ -32,7 +32,7 @@
 
         <!-- Thông báo -->
         <c:if test="${not empty successMessage}">
-            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert" data-flash>
                 <i class="bi bi-check-circle-fill me-2"></i>
                 <div><c:out value="${successMessage}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
@@ -50,7 +50,7 @@
         <c:if test="${isCustomerView}">
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                    <span class="fw-bold text-dark"><i class="bi bi-pencil-square text-primary me-2"></i>Lịch hẹn đã hoàn tất — Chờ quý khách đánh giá</span>
+                    <span class="fw-bold text-dark">Lịch hẹn đã hoàn tất — Chờ quý khách đánh giá</span>
                     <span class="badge badge-subtle-warning">${eligibleBookings != null ? eligibleBookings.size() : 0} lịch hẹn</span>
                 </div>
                 <c:choose>
@@ -74,7 +74,7 @@
                                                 <div class="small text-muted">${FormatUtil.formatDateTime(eb.bookingTime)}</div>
                                             </td>
                                             <td>
-                                                <span class="badge badge-subtle-secondary font-monospace"><c:out value="${eb.licensePlate}" /></span>
+                                                <span class="plate"><c:out value="${eb.licensePlate}" /></span>
                                                 <div class="small text-muted"><c:out value="${eb.vehicleInfo}" /></div>
                                             </td>
                                             <td class="small"><c:out value="${eb.serviceSummary}" /></td>

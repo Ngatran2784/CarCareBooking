@@ -4,7 +4,7 @@
 <%@ include file="../layout/sidebar.jspf" %>
 <main id="main-content" class="content-wrapper"><div class="container-fluid">
 
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 page-head">
     <div>
         <h1 class="page-title fw-bold mb-1">Cấu hình vận hành</h1>
         <p class="text-muted mb-0">Giờ mở cửa, ngày nghỉ và thời gian đệm của xưởng.</p>
@@ -12,7 +12,7 @@
     <a class="btn btn-outline-primary" href="${ctx}/staff">Ca & Kỹ năng</a>
 </div>
 <c:if test="${not empty error}"><div class="alert alert-danger" role="alert"><c:out value="${error}"/></div></c:if>
-<c:if test="${not empty successMessage}"><div class="alert alert-success" role="status"><c:out value="${successMessage}"/></div></c:if>
+<c:if test="${not empty successMessage}"><div class="alert alert-success" role="status" data-flash><c:out value="${successMessage}"/></div></c:if>
 <c:if test="${ready}"><div class="row g-4 mb-4"><div class="col-lg-7"><section class="card h-100"><div class="card-body"><h5 class="mb-3">Giờ hoạt động hằng ngày</h5>
 <form method="post" class="row g-3"><input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}"><input type="hidden" name="action" value="hours">
 <div class="col-sm-6">
@@ -65,4 +65,4 @@
 </tr>
 </c:forEach>
 <c:if test="${empty holidays}"><tr><td colspan="4" class="text-center text-muted py-4">Chưa thiết lập ngày nghỉ.</td></tr></c:if></tbody></table></div></div></section>
-<script src="${ctx}/assets/js/operations.js?v=7" defer></script></c:if></div></main><%@ include file="../layout/footer.jspf" %>
+<script src="${ctx}/js/operations.js?v=7" defer></script></c:if></div></main><%@ include file="../layout/footer.jspf" %>

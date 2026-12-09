@@ -14,7 +14,7 @@
                     <div>
                         <label for="daily-revenue-${index.index}">
                             <c:out value="${day.dateLabel}" />
-                            <strong><fmt:formatNumber value="${day.revenue}" pattern="#,##0" /> đ</strong>
+                            <strong><fmt:formatNumber value="${day.revenue}" pattern="#,##0" /> ₫</strong>
                         </label>
                         <meter id="daily-revenue-${index.index}" min="0" max="${peakRevenue}" value="${day.revenue}"></meter>
                     </div>

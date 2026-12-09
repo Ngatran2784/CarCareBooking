@@ -7,11 +7,11 @@
 <main id="main-content" class="content-wrapper"><div class="container-fluid py-3">
 <c:if test="${not empty workflowError}"><div class="alert alert-danger" role="alert"><c:out value="${workflowError}"/></div></c:if>
 <c:if test="${not empty sessionScope.flashMessage}">
-<div class="alert alert-success" role="status">
+<div class="alert alert-success" role="status" data-flash>
     <c:out value="${sessionScope.flashMessage}"/>
 </div>
 <c:remove var="flashMessage" scope="session"/><c:remove var="flashType" scope="session"/></c:if>
-<div class="d-flex flex-wrap justify-content-between gap-3 mb-4">
+<div class="d-flex flex-wrap justify-content-between gap-3 mb-4 page-head">
     <div>
         <h1 class="page-title fw-bold">JOB-<c:out value="${job.job_id}"/> · <c:out value="${job.license_plate}"/>
         </h1>
@@ -38,7 +38,7 @@
     <div class="d-flex justify-content-between gap-2">
         <strong><c:out value="${item.service_name}"/></strong><span class="badge bg-secondary align-self-start"><c:out value="${stateLabels[item.status]}"/></span>
     </div>
-    <p class="small text-muted mt-1">Giá chốt: <fmt:formatNumber value="${item.final_price}" pattern="#,##0.##"/> đ <c:if test="${not empty item.additional_request_id}"> · Phát sinh đã duyệt</c:if>
+    <p class="small text-muted mt-1">Giá chốt: <fmt:formatNumber value="${item.final_price}" pattern="#,##0.##"/> ₫ <c:if test="${not empty item.additional_request_id}"> · Phát sinh đã duyệt</c:if>
     </p>
     <c:if test="${not empty item.result}">
     <p class="mb-2">
@@ -157,7 +157,7 @@
         <c:out value="${r.reason}"/>
     </p>
     <p class="mb-1">
-        <fmt:formatNumber value="${r.estimated_cost}" pattern="#,##0.##"/> đ</p>
+        <fmt:formatNumber value="${r.estimated_cost}" pattern="#,##0.##"/> ₫</p>
     <span class="badge bg-secondary"><c:out value="${stateLabels[r.customer_approved]}"/></span>
 </div>
 </c:forEach>
@@ -173,6 +173,6 @@
 </form>
 </c:if>
 <c:if test="${empty requests && !canWork}"><p class="text-muted mb-0">Chưa có dịch vụ phát sinh.</p></c:if>
-</div></div></div></div><script src="${ctx}/assets/js/work-orders.js" defer></script>
+</div></div></div></div><script src="${ctx}/js/work-orders.js" defer></script>
 </div></main>
 <%@ include file="../layout/footer.jspf" %>

@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="Chi tiết hóa đơn ${invoice.invoiceCode} - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
@@ -11,7 +11,7 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
                 <div class="d-flex align-items-center gap-2">
-                    <h1 class="page-title fw-bold mb-0"><i class="bi bi-receipt-cutoff text-primary me-2"></i>Hóa đơn <c:out value="${invoice.invoiceCode}" /></h1>
+                    <h1 class="page-title fw-bold mb-0">Hóa đơn <c:out value="${invoice.invoiceCode}" /></h1>
                     <c:choose>
                         <c:when test="${invoice.status == 'PAID'}">
                             <span class="badge badge-subtle-success"><i class="bi bi-check-circle-fill me-1"></i>Đã thanh toán</span>
@@ -53,7 +53,7 @@
 
         <!-- Thông báo -->
         <c:if test="${not empty successMessage}">
-            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert" data-flash>
                 <i class="bi bi-check-circle-fill me-2"></i>
                 <div><c:out value="${successMessage}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
@@ -86,7 +86,7 @@
                             <div class="col-md-6 border-md-start">
                                 <div class="text-muted small text-uppercase fw-semibold mb-1">Thông tin phương tiện &amp; Lịch hẹn</div>
                                 <div class="fw-bold text-dark fs-6">
-                                    <span class="badge badge-subtle-secondary font-monospace me-1"><c:out value="${invoice.licensePlate}" /></span>
+                                    <span class="plate"><c:out value="${invoice.licensePlate}" /></span>
                                     <c:out value="${invoice.vehicleDisplay}" />
                                 </div>
                                 <div class="small text-secondary mt-1">Mã lịch hẹn: <strong><c:out value="${invoice.bookingCode}" /></strong></div>
@@ -100,7 +100,7 @@
                 <!-- Bảng kê chi tiết hạng mục hóa đơn -->
                 <div class="card border-0 shadow-sm mb-4">
                     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                        <span class="fw-bold text-dark"><i class="bi bi-list-check text-primary me-2"></i>Chi tiết hạng mục dịch vụ &amp; phát sinh</span>
+                        <span class="fw-bold text-dark">Chi tiết hạng mục dịch vụ &amp; phát sinh</span>
                         <span class="badge badge-subtle-secondary">${invoice.items.size()} hạng mục</span>
                     </div>
                     <div class="table-responsive">
@@ -164,7 +164,7 @@
                 <!-- Lịch sử giao dịch thanh toán -->
                 <div class="card border-0 shadow-sm">
                     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                        <span class="fw-bold text-dark"><i class="bi bi-clock-history text-primary me-2"></i>Lịch sử giao dịch thanh toán</span>
+                        <span class="fw-bold text-dark">Lịch sử giao dịch thanh toán</span>
                         <span class="badge badge-subtle-secondary">${invoice.payments.size()} giao dịch</span>
                     </div>
                     <div class="table-responsive">
@@ -217,7 +217,7 @@
                 <!-- Tóm tắt số dư -->
                 <div class="card border-0 shadow-sm mb-4">
                     <div class="card-header bg-white py-3 fw-bold text-dark">
-                        <i class="bi bi-wallet2 text-primary me-2"></i>Tình trạng công nợ
+                        Tình trạng công nợ
                     </div>
                     <div class="card-body">
                         <div class="d-flex justify-content-between mb-2">
@@ -242,7 +242,7 @@
                 <c:if test="${canManageInvoices}">
                     <div class="card border-0 shadow-sm mb-4">
                         <div class="card-header bg-white py-3 fw-bold text-dark">
-                            <i class="bi bi-cash-coin text-success me-2"></i>Ghi nhận thanh toán
+                            Ghi nhận thanh toán
                         </div>
                         <div class="card-body">
                             <c:choose>
@@ -302,7 +302,7 @@
                     <!-- Khối xác nhận bàn giao xe -->
                     <div class="card border-0 shadow-sm">
                         <div class="card-header bg-white py-3 fw-bold text-dark">
-                            <i class="bi bi-key-fill text-primary me-2"></i>Xác nhận bàn giao xe
+                            Xác nhận bàn giao xe
                         </div>
                         <div class="card-body">
                             <c:choose>

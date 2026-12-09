@@ -6,9 +6,9 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-people-fill text-primary me-2"></i>Quản lý tài khoản người dùng</h1>
+                <h1 class="page-title fw-bold mb-1">Quản lý tài khoản người dùng</h1>
                 <p class="text-muted small mb-0">Tìm kiếm, lọc, tạo mới, cập nhật, khóa/mở khóa và phân quyền 5 vai trò hệ thống (Chỉ Quản trị viên)</p>
             </div>
             <div class="d-flex gap-2">
@@ -22,7 +22,7 @@
         </div>
 
         <c:if test="${not empty successMessage}">
-            <div class="alert alert-success alert-dismissible fade show" role="status">
+            <div class="alert alert-success alert-dismissible fade show" role="status" data-flash>
                 <i class="bi bi-check-circle me-2"></i><c:out value="${successMessage}" />
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
@@ -35,7 +35,7 @@
         </c:if>
 
         <!-- Bộ lọc máy chủ -->
-        <div class="card border-0 shadow-sm mb-3">
+        <div class="card border-0 shadow-sm mb-3 filter-bar">
             <div class="card-body py-3">
                 <form method="get" action="${ctx}/users" class="row g-2 align-items-end">
                     <div class="col-md-4">
@@ -82,7 +82,7 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                 <span class="fw-bold text-dark">
-                    <i class="bi bi-list-check me-2 text-primary"></i>Danh sách tài khoản (<c:out value="${users != null ? users.size() : 0}" />)
+                    Danh sách tài khoản (<c:out value="${users != null ? users.size() : 0}" />)
                 </span>
             </div>
             <div class="table-responsive">

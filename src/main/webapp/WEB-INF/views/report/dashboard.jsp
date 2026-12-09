@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="Báo cáo thống kê & Doanh thu - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
@@ -8,9 +8,9 @@
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid">
         <!-- Tiêu đề trang -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-graph-up-arrow text-primary me-2"></i>Báo cáo Thống kê &amp; Hiệu suất Xưởng</h1>
+                <h1 class="page-title fw-bold mb-1">Báo cáo Thống kê &amp; Hiệu suất Xưởng</h1>
                 <p class="text-muted small mb-0">Số liệu thực tế theo khoảng thời gian: doanh thu, sản lượng dịch vụ, công suất khoang và năng suất kỹ thuật viên</p>
             </div>
             <div class="d-flex gap-2">
@@ -24,7 +24,7 @@
         </div>
 
         <!-- Bộ lọc thời gian -->
-        <div class="card border-0 shadow-sm mb-4">
+        <div class="card border-0 shadow-sm mb-4 filter-bar">
             <div class="card-body py-3">
                 <form method="get" action="${ctx}/reports" class="row g-2 align-items-end">
                     <div class="col-sm-6 col-md-3">
@@ -51,7 +51,7 @@
         </div>
 
         <!-- 4 Thẻ chỉ số KPI dữ liệu thực -->
-        <div class="row g-4 mb-4">
+        <div class="row mb-4 kpi-strip">
             <div class="col-sm-6 col-xl-3">
                 <div class="stat-card stat-success">
                     <div class="d-flex justify-content-between align-items-center">
@@ -107,7 +107,7 @@
             <div class="col-lg-8">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 fw-bold text-dark d-flex justify-content-between align-items-center">
-                        <span><i class="bi bi-graph-up text-primary me-2"></i>Biểu đồ Doanh thu thực thu theo ngày</span>
+                        <span>Biểu đồ Doanh thu thực thu theo ngày</span>
                         <span class="small text-muted fw-normal">${fromDate} &rarr; ${toDate}</span>
                     </div>
                     <div class="card-body">
@@ -131,7 +131,7 @@
             <div class="col-lg-4">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 fw-bold text-dark">
-                        <i class="bi bi-pie-chart-fill text-primary me-2"></i>Theo phương thức thanh toán
+                        Theo phương thức thanh toán
                     </div>
                     <div class="card-body d-flex flex-column justify-content-center">
                         <c:choose>
@@ -171,7 +171,7 @@
             <div class="col-lg-7">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 fw-bold text-dark">
-                        <i class="bi bi-bar-chart-fill text-primary me-2"></i>Số lượt dịch vụ &amp; Cơ cấu doanh thu theo hạng mục
+                        Số lượt dịch vụ &amp; Cơ cấu doanh thu theo hạng mục
                     </div>
                     <div class="card-body p-4">
                         <c:choose>
@@ -203,7 +203,7 @@
             <div class="col-lg-5">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 fw-bold text-dark d-flex justify-content-between align-items-center">
-                        <span><i class="bi bi-star-half text-warning me-2"></i>Phản hồi &amp; Hài lòng khách hàng</span>
+                        <span>Phản hồi &amp; Hài lòng khách hàng</span>
                         <a href="${ctx}/reviews" class="btn btn-outline-primary btn-sm">Xem chi tiết</a>
                     </div>
                     <div class="card-body p-4 text-center">
@@ -231,7 +231,7 @@
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 fw-bold text-dark">
-                        <i class="bi bi-bounding-box text-primary me-2"></i>Hiệu suất sử dụng Khoang / Cầu dịch vụ
+                        Hiệu suất sử dụng Khoang / Cầu dịch vụ
                     </div>
                     <div class="card-body">
                         <c:if test="${not empty bayUtilization}">
@@ -280,7 +280,7 @@
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 fw-bold text-dark">
-                        <i class="bi bi-person-workspace text-primary me-2"></i>Năng suất Kỹ thuật viên
+                        Năng suất Kỹ thuật viên
                     </div>
                     <div class="card-body">
                         <c:if test="${not empty techProductivity}">
@@ -335,116 +335,101 @@
 (function () {
     if (typeof Chart === 'undefined') return;
 
-    // 1. Biểu đồ doanh thu theo ngày
-    const revCanvas = document.getElementById('revenueChart');
-    if (revCanvas) {
-        const revLabels = [<c:forEach var="r" items="${revenueByDate}" varStatus="st">'${r.dateLabel}'${!st.last ? ',' : ''}</c:forEach>];
-        const revValues = [<c:forEach var="r" items="${revenueByDate}" varStatus="st">${r.revenue}${!st.last ? ',' : ''}</c:forEach>];
-        new Chart(revCanvas, {
-            type: 'bar',
-            data: {
-                labels: revLabels,
-                datasets: [{
-                    label: 'Doanh thu thực thu (VNĐ)',
-                    data: revValues,
-                    backgroundColor: 'rgba(37, 99, 235, 0.75)',
-                    borderColor: '#2563EB',
-                    borderWidth: 1,
-                    borderRadius: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function (value) { return value.toLocaleString('vi-VN') + ' ₫'; }
-                        }
-                    }
-                }
-            }
-        });
-    }
-
-    // 2. Biểu đồ phương thức thanh toán
-    const methodCanvas = document.getElementById('methodChart');
-    if (methodCanvas) {
-        const methodNameMap = {
-            'CASH': 'Tiền mặt',
-            'BANK_TRANSFER': 'Chuyển khoản',
-            'CREDIT_CARD': 'Thẻ ngân hàng',
-            'E_WALLET': 'Ví điện tử'
+    // Màu biểu đồ lấy từ biến CSS để tự đổi theo giao diện sáng / tối
+    function palette() {
+        const css = getComputedStyle(document.documentElement);
+        const v = name => css.getPropertyValue(name).trim();
+        return {
+            main: v('--cc-chart-1'), second: v('--cc-chart-2'), third: v('--cc-chart-3'),
+            fourth: v('--cc-chart-4'), muted: v('--cc-border-strong'),
+            text: v('--cc-muted'), grid: v('--cc-border')
         };
-        const rawMethodLabels = [<c:forEach var="m" items="${revenueByMethod}" varStatus="st">'${m.method}'${!st.last ? ',' : ''}</c:forEach>];
-        const methodLabels = rawMethodLabels.map(k => methodNameMap[k] || k);
-        const methodValues = [<c:forEach var="m" items="${revenueByMethod}" varStatus="st">${m.totalAmount}${!st.last ? ',' : ''}</c:forEach>];
-        new Chart(methodCanvas, {
-            type: 'doughnut',
-            data: {
-                labels: methodLabels,
-                datasets: [{
-                    data: methodValues,
-                    backgroundColor: ['#2563EB', '#16A34A', '#F59E0B', '#06B6D4']
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { position: 'bottom' } }
-            }
-        });
+    }
+    const money = value => value.toLocaleString('vi-VN') + ' ₫';
+    const charts = [];
+
+    function draw() {
+        charts.splice(0).forEach(chart => chart.destroy());
+        const c = palette();
+        Chart.defaults.color = c.text;
+        Chart.defaults.borderColor = c.grid;
+        Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+
+        // 1. Doanh thu theo ngày
+        const revCanvas = document.getElementById('revenueChart');
+        if (revCanvas) {
+            const revLabels = [<c:forEach var="r" items="${revenueByDate}" varStatus="st">'<c:out value="${r.dateLabel}" />'${!st.last ? ',' : ''}</c:forEach>];
+            const revValues = [<c:forEach var="r" items="${revenueByDate}" varStatus="st">${r.revenue}${!st.last ? ',' : ''}</c:forEach>];
+            charts.push(new Chart(revCanvas, {
+                type: 'bar',
+                data: { labels: revLabels, datasets: [{ label: 'Doanh thu thực thu', data: revValues, backgroundColor: c.main, borderRadius: 3, maxBarThickness: 42 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => money(ctx.parsed.y) } } },
+                    scales: { y: { beginAtZero: true, ticks: { callback: money } }, x: { grid: { display: false } } }
+                }
+            }));
+        }
+
+        // 2. Phương thức thanh toán
+        const methodCanvas = document.getElementById('methodChart');
+        if (methodCanvas) {
+            const methodNameMap = { CASH: 'Tiền mặt', BANK_TRANSFER: 'Chuyển khoản', CREDIT_CARD: 'Thẻ ngân hàng', E_WALLET: 'Ví điện tử' };
+            const rawMethodLabels = [<c:forEach var="m" items="${revenueByMethod}" varStatus="st">'<c:out value="${m.method}" />'${!st.last ? ',' : ''}</c:forEach>];
+            const methodValues = [<c:forEach var="m" items="${revenueByMethod}" varStatus="st">${m.totalAmount}${!st.last ? ',' : ''}</c:forEach>];
+            charts.push(new Chart(methodCanvas, {
+                type: 'doughnut',
+                data: {
+                    labels: rawMethodLabels.map(k => methodNameMap[k] || k),
+                    datasets: [{ data: methodValues, backgroundColor: [c.main, c.second, c.third, c.fourth], borderWidth: 0 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, cutout: '62%',
+                    plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: ctx => ctx.label + ': ' + money(ctx.parsed) } } }
+                }
+            }));
+        }
+
+        // 3. Mức sử dụng khoang
+        const bayCanvas = document.getElementById('bayChart');
+        if (bayCanvas) {
+            const bayLabels = [<c:forEach var="b" items="${bayUtilization}" varStatus="st">'<c:out value="${b.bayName}" />'${!st.last ? ',' : ''}</c:forEach>];
+            const bayCounts = [<c:forEach var="b" items="${bayUtilization}" varStatus="st">${b.assignmentCount}${!st.last ? ',' : ''}</c:forEach>];
+            charts.push(new Chart(bayCanvas, {
+                type: 'bar',
+                data: { labels: bayLabels, datasets: [{ label: 'Số lượt phân công', data: bayCounts, backgroundColor: c.second, borderRadius: 3, maxBarThickness: 36 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } }
+                }
+            }));
+        }
+
+        // 4. Năng suất kỹ thuật viên
+        const techCanvas = document.getElementById('techChart');
+        if (techCanvas) {
+            const techLabels = [<c:forEach var="t" items="${techProductivity}" varStatus="st">'<c:out value="${t.fullName}" />'${!st.last ? ',' : ''}</c:forEach>];
+            const techAssigned = [<c:forEach var="t" items="${techProductivity}" varStatus="st">${t.assignedCount}${!st.last ? ',' : ''}</c:forEach>];
+            const techCompleted = [<c:forEach var="t" items="${techProductivity}" varStatus="st">${t.completedCount}${!st.last ? ',' : ''}</c:forEach>];
+            charts.push(new Chart(techCanvas, {
+                type: 'bar',
+                data: {
+                    labels: techLabels,
+                    datasets: [
+                        { label: 'Được giao', data: techAssigned, backgroundColor: c.muted, borderRadius: 3 },
+                        { label: 'Hoàn thành', data: techCompleted, backgroundColor: c.main, borderRadius: 3 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } }
+                }
+            }));
+        }
     }
 
-    // 3. Biểu đồ sử dụng khoang
-    const bayCanvas = document.getElementById('bayChart');
-    if (bayCanvas) {
-        const bayLabels = [<c:forEach var="b" items="${bayUtilization}" varStatus="st">'<c:out value="${b.bayName}" />'${!st.last ? ',' : ''}</c:forEach>];
-        const bayCounts = [<c:forEach var="b" items="${bayUtilization}" varStatus="st">${b.assignmentCount}${!st.last ? ',' : ''}</c:forEach>];
-        new Chart(bayCanvas, {
-            type: 'bar',
-            data: {
-                labels: bayLabels,
-                datasets: [{
-                    label: 'Số lượt phân công',
-                    data: bayCounts,
-                    backgroundColor: 'rgba(14, 165, 233, 0.75)',
-                    borderRadius: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-            }
-        });
-    }
-
-    // 4. Biểu đồ năng suất kỹ thuật viên
-    const techCanvas = document.getElementById('techChart');
-    if (techCanvas) {
-        const techLabels = [<c:forEach var="t" items="${techProductivity}" varStatus="st">'<c:out value="${t.fullName}" />'${!st.last ? ',' : ''}</c:forEach>];
-        const techAssigned = [<c:forEach var="t" items="${techProductivity}" varStatus="st">${t.assignedCount}${!st.last ? ',' : ''}</c:forEach>];
-        const techCompleted = [<c:forEach var="t" items="${techProductivity}" varStatus="st">${t.completedCount}${!st.last ? ',' : ''}</c:forEach>];
-        new Chart(techCanvas, {
-            type: 'bar',
-            data: {
-                labels: techLabels,
-                datasets: [
-                    { label: 'Được giao', data: techAssigned, backgroundColor: 'rgba(148, 163, 184, 0.7)', borderRadius: 4 },
-                    { label: 'Hoàn thành', data: techCompleted, backgroundColor: 'rgba(22, 163, 74, 0.8)', borderRadius: 4 }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-            }
-        });
-    }
+    draw();
+    document.addEventListener('carcare:theme', draw);
 })();
 </script>
 

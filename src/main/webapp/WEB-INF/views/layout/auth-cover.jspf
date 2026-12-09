@@ -1,0 +1,5 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Cột ảnh bìa của các trang đăng nhập / đăng ký / khôi phục mật khẩu. --%>
+<aside class="auth-cover" aria-hidden="true">
+    <img src="${pageContext.request.contextPath}/img/garage.jpg" alt="" width="895" height="941">
+</aside>

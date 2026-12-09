@@ -1,82 +1,75 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ page import="java.time.Year" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Đặt lại mật khẩu - CarCareBooking</title>
-    <!-- Google Fonts: Be Vietnam Pro -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/assets/css/style.css?v=2.2" rel="stylesheet">
-    <link href="${pageContext.request.contextPath}/assets/css/auth.css?v=5" rel="stylesheet">
+    <title>Đặt mật khẩu mới - CarCare</title>
+<%@ include file="/WEB-INF/views/layout/head.jspf" %>
+    <link href="${pageContext.request.contextPath}/css/auth.css?v=20" rel="stylesheet">
 </head>
-<body class="auth-page">
+<body class="auth-body">
+<div class="auth-shell">
+    <%@ include file="/WEB-INF/views/layout/auth-cover.jspf" %>
 
-<main class="card auth-recovery-card">
-    <div class="p-4 text-center border-bottom bg-light">
-        <div class="d-inline-flex align-items-center justify-content-center brand-icon-wrapper mb-2" style="width: 48px; height: 48px; border-radius: 12px; background: #2563EB; color: #FFFFFF;">
-            <i class="bi bi-key-fill fs-4"></i>
-        </div>
-        <h4 class="fw-bold mb-1 text-dark">Thiết lập mật khẩu mới</h4>
-        <p class="text-muted small mb-0">Nhập mật khẩu an toàn mới cho tài khoản của bạn</p>
+    <div class="auth-panel">
+        <%@ include file="/WEB-INF/views/layout/auth-top.jspf" %>
+
+        <main class="auth-main">
+            <div class="auth-form">
+                <span class="auth-icon"><i class="bi bi-key"></i></span>
+                <h1 class="auth-title">Đặt mật khẩu mới</h1>
+                <p class="auth-subtitle">Chọn một mật khẩu bạn chưa dùng ở nơi khác.</p>
+
+                <c:choose>
+                    <c:when test="${tokenInvalid}">
+                        <div class="alert alert-danger d-flex gap-2 align-items-start small" role="alert">
+                            <i class="bi bi-x-circle-fill"></i><span>Liên kết không hợp lệ, đã được dùng hoặc đã hết hạn.</span>
+                        </div>
+                        <a href="${pageContext.request.contextPath}/auth?action=forgot" class="btn btn-primary w-100 auth-submit">
+                            <i class="bi bi-arrow-repeat"></i> Yêu cầu liên kết mới
+                        </a>
+                    </c:when>
+                    <c:otherwise>
+                        <c:if test="${not empty errorMessage}">
+                            <div class="alert alert-danger d-flex gap-2 align-items-start small" role="alert">
+                                <i class="bi bi-exclamation-triangle-fill"></i><span><c:out value="${errorMessage}" /></span>
+                            </div>
+                        </c:if>
+                        <form action="${pageContext.request.contextPath}/auth" method="post" autocomplete="off" data-busy-text="Đang lưu...">
+                            <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
+                            <input type="hidden" name="action" value="reset">
+                            <input type="hidden" name="token" value="<c:out value='${token}' />">
+
+                            <label for="password" class="form-label">Mật khẩu mới <span class="text-danger">*</span></label>
+                            <div class="auth-field mb-3">
+                                <input type="password" class="form-control has-toggle" id="password" name="password"
+                                       placeholder="Tối thiểu 8 ký tự, có chữ và số" maxlength="72" autocomplete="new-password" required autofocus>
+                                <button type="button" class="auth-eye" data-toggle-password="password" aria-label="Hiện hoặc ẩn mật khẩu"><i class="bi bi-eye"></i></button>
+                            </div>
+
+                            <label for="confirmPassword" class="form-label">Nhập lại mật khẩu mới <span class="text-danger">*</span></label>
+                            <div class="auth-field mb-4">
+                                <input type="password" class="form-control" id="confirmPassword" name="confirmPassword"
+                                       placeholder="Nhập lại mật khẩu mới" maxlength="72" autocomplete="new-password" required>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary w-100 auth-submit">
+                                <i class="bi bi-check2-circle"></i> Lưu mật khẩu mới
+                            </button>
+                        </form>
+                    </c:otherwise>
+                </c:choose>
+
+                <p class="text-center small mt-4 mb-0">
+                    <a href="${pageContext.request.contextPath}/auth?action=login" class="fw-semibold"><i class="bi bi-arrow-left"></i> Quay lại đăng nhập</a>
+                </p>
+            </div>
+        </main>
+
+        <p class="auth-foot mb-0">&copy; ${Year.now().value} CarCare · Rửa xe, chăm sóc và bảo dưỡng</p>
     </div>
-
-    <div class="p-4">
-        <c:choose>
-            <c:when test="${tokenInvalid}">
-                <div class="alert alert-danger d-flex align-items-center py-2 px-3 mb-3 rounded-3" role="alert">
-                    <i class="bi bi-x-circle-fill me-2 fs-5 flex-shrink-0"></i>
-                    <div class="small">Liên kết đặt lại mật khẩu không hợp lệ, đã được sử dụng hoặc đã hết hạn.</div>
-                </div>
-                <div class="d-grid">
-                    <a href="${pageContext.request.contextPath}/auth?action=forgot" class="btn btn-primary fw-semibold" style="height: 46px; background-color: #2563EB;">
-                        <i class="bi bi-arrow-repeat me-1"></i> Yêu cầu liên kết mới
-                    </a>
-                </div>
-            </c:when>
-            <c:otherwise>
-                <c:if test="${not empty errorMessage}">
-                    <div class="alert alert-danger d-flex align-items-center py-2 px-3 mb-3 rounded-3" role="alert">
-                        <i class="bi bi-exclamation-triangle-fill me-2 fs-5 flex-shrink-0"></i>
-                        <div class="small"><c:out value="${errorMessage}" /></div>
-                    </div>
-                </c:if>
-                <form action="${pageContext.request.contextPath}/auth" method="post" autocomplete="off">
-                <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}">
-                    <input type="hidden" name="action" value="reset">
-                    <input type="hidden" name="token" value="<c:out value='${token}' />">
-                    <div class="mb-3">
-                        <label for="password" class="form-label fw-semibold text-dark">Mật khẩu mới <span class="text-danger">*</span></label>
-                        <input type="password" class="form-control" id="password" name="password"
-                               placeholder="Tối thiểu 8 ký tự, có chữ và số" maxlength="72" required autofocus style="height: 46px;">
-                    </div>
-                    <div class="mb-3">
-                        <label for="confirmPassword" class="form-label fw-semibold text-dark">Xác nhận mật khẩu mới <span class="text-danger">*</span></label>
-                        <input type="password" class="form-control" id="confirmPassword" name="confirmPassword"
-                               placeholder="Nhập lại mật khẩu mới" maxlength="72" required style="height: 46px;">
-                    </div>
-                    <div class="d-grid mt-4">
-                        <button type="submit" class="btn btn-primary py-2 fw-semibold" style="height: 46px; background-color: #2563EB;">
-                            <i class="bi bi-check2-circle me-1"></i> Lưu mật khẩu mới
-                        </button>
-                    </div>
-                </form>
-            </c:otherwise>
-        </c:choose>
-
-        <div class="text-center mt-3 pt-3 border-top">
-            <a href="${pageContext.request.contextPath}/auth?action=login" class="small text-decoration-none fw-semibold" style="color: #2563EB;">
-                <i class="bi bi-arrow-left me-1"></i>Quay lại đăng nhập
-            </a>
-        </div>
-    </div>
-</main>
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</div>
+<script src="${pageContext.request.contextPath}/js/auth.js?v=10" defer></script>
 </body>
 </html>

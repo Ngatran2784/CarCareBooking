@@ -1,0 +1,36 @@
+/* Trang đăng nhập, đăng ký, khôi phục mật khẩu. Dùng chung biến màu trong app.css. */
+
+.auth-body { min-height: 100vh; background: var(--cc-surface); }
+
+/* Bên trái là form, bên phải là ảnh bìa */
+.auth-shell { display: grid; grid-template-columns: minmax(440px, 1fr) minmax(0, 1fr); min-height: 100vh; }
+.auth-panel { order: 1; display: flex; flex-direction: column; padding: 1.5rem clamp(1.25rem, 4vw, 3rem); }
+.auth-cover { order: 2; position: relative; overflow: hidden; background: var(--cc-surface-3); border-left: 1px solid var(--cc-border); }
+.auth-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 30% center; }
+
+.auth-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.auth-main { flex: 1; display: grid; place-items: center; padding: 2rem 0; }
+.auth-form { width: 100%; max-width: 380px; }
+.auth-form.is-wide { max-width: 520px; }
+.auth-title { font-size: 1.5rem; font-weight: 600; margin-bottom: .3rem; }
+.auth-subtitle { color: var(--cc-muted); font-size: .9rem; margin-bottom: 1.5rem; }
+.auth-foot { color: var(--cc-muted); font-size: .8rem; }
+
+/* Ô mật khẩu có nút hiện/ẩn bên phải */
+.auth-field { position: relative; }
+.auth-field .form-control { min-height: 40px; }
+.auth-field .form-control.has-toggle { padding-right: 2.6rem; }
+.auth-eye {
+    position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+    width: 32px; height: 32px; display: grid; place-items: center;
+    border: 0; border-radius: var(--cc-r-sm); background: transparent; color: var(--cc-muted);
+}
+.auth-eye:hover { color: var(--cc-text); background: var(--cc-surface-3); }
+.auth-submit { min-height: 40px; }
+
+.auth-icon { display: block; margin-bottom: .75rem; color: var(--cc-muted); font-size: 1.6rem; }
+
+@media (max-width: 991.98px) {
+    .auth-shell { grid-template-columns: 1fr; }
+    .auth-cover { display: none; }
+}

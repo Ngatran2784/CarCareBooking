@@ -7,11 +7,11 @@
 <main id="main-content" class="content-wrapper"><div class="container-fluid py-3">
 <c:if test="${not empty workflowError}"><div class="alert alert-danger" role="alert"><c:out value="${workflowError}"/></div></c:if>
 <c:if test="${not empty sessionScope.flashMessage}">
-<div class="alert alert-success" role="status">
+<div class="alert alert-success" role="status" data-flash>
     <c:out value="${sessionScope.flashMessage}"/>
 </div>
 <c:remove var="flashMessage" scope="session"/><c:remove var="flashType" scope="session"/></c:if>
-<div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+<div class="d-flex flex-wrap justify-content-between gap-2 mb-3 page-head">
     <div>
         <h1 class="page-title fw-bold">
             <c:out value="${pageHeading}" default="Thẻ công việc"/>
@@ -91,6 +91,6 @@
     <c:if test="${listPage < pageCount}"><c:url var="nextUrl" value="${routePath}"><c:param name="status" value="${statusFilter}"/><c:param name="q" value="${listQuery}"/><c:param name="page" value="${listPage + 1}"/></c:url><li class="page-item"><a class="page-link" rel="next" href="<c:out value='${nextUrl}'/>">Trang sau</a></li></c:if>
     </ul></nav>
 </div>
-<script src="${ctx}/assets/js/work-orders.js" defer></script>
+<script src="${ctx}/js/work-orders.js" defer></script>
 </div></main>
 <%@ include file="../layout/footer.jspf" %>

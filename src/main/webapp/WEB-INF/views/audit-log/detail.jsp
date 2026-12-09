@@ -7,10 +7,10 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
-                    <i class="bi bi-file-earmark-diff text-primary me-2"></i>Chi tiết nhật ký #<c:out value="${auditLog.auditId}" />
+                    Chi tiết nhật ký #<c:out value="${auditLog.auditId}" />
                 </h1>
                 <p class="text-muted small mb-0">
                     Thông tin truy vết đầy đủ và đối chiếu dữ liệu trước / sau khi thay đổi
@@ -25,7 +25,7 @@
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3">
-                        <h5 class="fw-bold mb-0"><i class="bi bi-person-badge text-primary me-2"></i>Tác nhân &amp; Thời gian</h5>
+                        <h5 class="fw-bold mb-0">Tác nhân &amp; Thời gian</h5>
                     </div>
                     <div class="card-body">
                         <dl class="row mb-0 small">
@@ -56,7 +56,7 @@
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3">
-                        <h5 class="fw-bold mb-0"><i class="bi bi-activity text-primary me-2"></i>Nghiệp vụ &amp; Kết quả</h5>
+                        <h5 class="fw-bold mb-0">Nghiệp vụ &amp; Kết quả</h5>
                     </div>
                     <div class="card-body">
                         <dl class="row mb-0 small">
@@ -98,7 +98,7 @@
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3">
                         <h5 class="fw-bold mb-0 text-secondary">
-                            <i class="bi bi-clock-history me-2"></i>Giá trị trước khi thay đổi (Old Value)
+                            Giá trị trước khi thay đổi (Old Value)
                         </h5>
                     </div>
                     <div class="card-body">
@@ -117,7 +117,7 @@
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3">
                         <h5 class="fw-bold mb-0 text-primary">
-                            <i class="bi bi-check2-square me-2"></i>Giá trị sau khi thay đổi (New Value)
+                            Giá trị sau khi thay đổi (New Value)
                         </h5>
                     </div>
                     <div class="card-body">

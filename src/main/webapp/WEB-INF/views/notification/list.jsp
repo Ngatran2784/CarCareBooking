@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="Thông báo hệ thống - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
@@ -7,9 +7,9 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'} py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-bell-fill text-primary me-2"></i>Thông báo của bạn</h1>
+                <h1 class="page-title fw-bold mb-1">Thông báo của bạn</h1>
                 <p class="text-muted small mb-0">Bạn có <strong><c:out value="${unreadCount}" /></strong> thông báo chưa đọc.</p>
             </div>
             <div class="d-flex gap-2">

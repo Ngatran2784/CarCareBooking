@@ -13,7 +13,7 @@
 
         <c:if test="${not empty successMessage}">
             <div class="alert alert-success alert-dismissible fade show"
-                 role="alert">
+                 role="alert" data-flash>
                 <i class="bi bi-check-circle-fill me-2"></i>
                 <c:out value="${successMessage}" />
                 <button type="button" class="btn-close"
@@ -22,10 +22,9 @@
         </c:if>
 
         <div class="d-flex flex-wrap justify-content-between
-                    align-items-center mb-4 gap-2">
+                    align-items-center mb-4 gap-2 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
-                    <i class="bi bi-calendar-check-fill text-primary me-2"></i>
                     <c:choose>
                         <c:when test="${isCustomer}">
                             Lịch hẹn của tôi
@@ -56,7 +55,7 @@
         </div>
 
         <!-- Bộ lọc -->
-        <div class="card border-0 shadow-sm mb-4">
+        <div class="card border-0 shadow-sm mb-4 filter-bar">
             <div class="card-body p-3">
                 <form method="get"
                       action="${pageContext.request.contextPath}/bookings"
@@ -122,7 +121,6 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3">
                 <strong>
-                    <i class="bi bi-list-task text-primary me-2"></i>
                     Danh sách lịch hẹn
                 </strong>
                 <span class="text-muted small ms-2">
@@ -160,7 +158,7 @@
 
                                         <c:if test="${not isCustomer}">
                                             <td>
-                                                <div class="fw-semibold">
+                                                <div class="fw-semibold text-nowrap">
                                                     <c:out value="${b.customer_name}" />
                                                 </div>
                                                 <small class="text-muted">
@@ -170,25 +168,22 @@
                                         </c:if>
 
                                         <td>
-                                            <span class="badge bg-light text-dark">
-                                                <c:out value="${b.license_plate}" />
-                                            </span>
+                                            <span class="plate"><c:out value="${b.license_plate}" /></span>
                                         </td>
 
-                                        <td>
-                                            <fmt:formatDate
-                                                value="${b.booking_time}"
-                                                pattern="dd/MM/yyyy HH:mm" />
+                                        <td class="text-nowrap">
+                                            <fmt:formatDate value="${b.booking_time}" pattern="dd/MM/yyyy" />
+                                            <span class="text-muted ms-1"><fmt:formatDate value="${b.booking_time}" pattern="HH:mm" /></span>
                                         </td>
 
-                                        <td>
+                                        <td class="cell-wrap">
                                             <c:out value="${b.service_names}" />
                                         </td>
 
                                         <td class="text-end fw-semibold">
                                             <fmt:formatNumber
                                                 value="${b.total_amount}"
-                                                pattern="#,##0.##" /> VNĐ
+                                                pattern="#,##0" /> ₫
                                         </td>
 
                                         <td class="text-center">

@@ -7,10 +7,9 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid px-md-4'} py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-clock-history text-primary me-2"></i>
-                    <c:choose><c:when test="${isCustomer}">Theo dõi và lịch sử đặt lịch của tôi</c:when><c:otherwise>Tra cứu lịch sử đặt lịch</c:otherwise></c:choose>
+                <h1 class="page-title fw-bold mb-1"><c:choose><c:when test="${isCustomer}">Theo dõi và lịch sử đặt lịch của tôi</c:when><c:otherwise>Tra cứu lịch sử đặt lịch</c:otherwise></c:choose>
                 </h1>
                 <p class="text-muted small mb-0">Xem trạng thái hiện tại và lần cập nhật gần nhất của từng lịch hẹn.</p>
             </div>
@@ -63,7 +62,7 @@
                                         <td><c:out value="${h.license_plate}" /></td>
                                         <td><c:out value="${h.service_names}" /></td>
                                         <td><fmt:formatDate value="${h.booking_time}" pattern="dd/MM/yyyy HH:mm" /></td>
-                                        <td class="text-end"><fmt:formatNumber value="${h.total_amount}" pattern="#,##0.##" /> VNĐ</td>
+                                        <td class="text-end"><fmt:formatNumber value="${h.total_amount}" pattern="#,##0" /> ₫</td>
                                         <td>
                                             <c:choose>
                                                 <c:when test="${h.status == 'PENDING'}"><span class="badge bg-warning text-dark">Chờ xác nhận</span></c:when>

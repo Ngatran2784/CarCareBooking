@@ -7,10 +7,25 @@
 
     <display-name>CarCareBooking</display-name>
 
+    <!-- Định dạng số, tiền và ngày của JSTL (fmt:formatNumber...) theo kiểu Việt Nam: 150.000 -->
+    <context-param>
+        <param-name>jakarta.servlet.jsp.jstl.fmt.locale</param-name>
+        <param-value>vi_VN</param-value>
+    </context-param>
+
+    <!-- Mọi trang JSP và mảnh .jspf đều đọc bằng UTF-8 -->
+    <jsp-config>
+        <jsp-property-group>
+            <url-pattern>*.jsp</url-pattern>
+            <url-pattern>*.jspf</url-pattern>
+            <page-encoding>UTF-8</page-encoding>
+        </jsp-property-group>
+    </jsp-config>
+
     <!-- 1. Character Encoding Filter for UTF-8 (Runs first) -->
     <filter>
         <filter-name>EncodingFilter</filter-name>
-        <filter-class>com.carcare.filter.EncodingFilter</filter-class>
+        <filter-class>controller.filter.EncodingFilter</filter-class>
     </filter>
     <filter-mapping>
         <filter-name>EncodingFilter</filter-name>
@@ -20,7 +35,7 @@
     <!-- 2. Authentication & Authorization Filter (Runs second) -->
     <filter>
         <filter-name>AuthFilter</filter-name>
-        <filter-class>com.carcare.filter.AuthFilter</filter-class>
+        <filter-class>controller.filter.AuthFilter</filter-class>
     </filter>
     <filter-mapping>
         <filter-name>AuthFilter</filter-name>

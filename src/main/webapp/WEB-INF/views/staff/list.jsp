@@ -20,7 +20,7 @@
     <c:out value="${error}"/>
 </div>
 </c:if>
-<c:if test="${not empty successMessage}"><div class="alert alert-success" role="status"><c:out value="${successMessage}"/></div></c:if>
+<c:if test="${not empty successMessage}"><div class="alert alert-success" role="status" data-flash><c:out value="${successMessage}"/></div></c:if>
 <c:if test="${ready}">
 <div class="metric-grid">
     <div class="metric">
@@ -247,4 +247,4 @@
 </div></section></div>
 </div>
 </details><c:if test="${not empty form}"><div id="submittedForm" hidden><c:forEach var="entry" items="${form}"><span data-key="<c:out value='${entry.key}'/>" data-value="<c:out value='${entry.value}'/>"></span></c:forEach></div></c:if>
-<script src="${ctx}/assets/js/catalog.js?v=8" defer></script><script src="${ctx}/assets/js/operations.js?v=8" defer></script></c:if></div></main><%@ include file="../layout/footer.jspf" %>
+<script src="${ctx}/js/catalog.js?v=8" defer></script><script src="${ctx}/js/operations.js?v=8" defer></script></c:if></div></main><%@ include file="../layout/footer.jspf" %>

@@ -6,16 +6,16 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'} py-3">
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-4 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-person-circle text-primary me-2"></i>Hồ sơ cá nhân &amp; Bảo mật</h1>
+                <h1 class="page-title fw-bold mb-1">Hồ sơ cá nhân &amp; Bảo mật</h1>
                 <p class="text-muted small mb-0">Cập nhật thông tin tài khoản và thay đổi mật khẩu đăng nhập</p>
             </div>
             <a href="${ctx}/home" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Bảng điều khiển</a>
         </div>
 
         <c:if test="${not empty successMessage}">
-            <div class="alert alert-success" role="status"><i class="bi bi-check-circle me-2"></i><c:out value="${successMessage}" /></div>
+            <div class="alert alert-success" role="status" data-flash><i class="bi bi-check-circle me-2"></i><c:out value="${successMessage}" /></div>
         </c:if>
         <c:if test="${not empty errorMessage}">
             <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-triangle me-2"></i><c:out value="${errorMessage}" /></div>

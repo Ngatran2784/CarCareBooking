@@ -2,6 +2,7 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN" />
+<jsp:useBean id="today" class="java.util.Date" />
 <c:set var="pageTitle" value="Bảng điều khiển - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
@@ -23,6 +24,7 @@
                 <div class="role-hero-card mb-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                         <div>
+                            <span class="eyebrow ops-date"><fmt:formatDate value="${today}" pattern="EEEE, dd/MM/yyyy" /></span>
                             <h1>Quản trị hệ thống</h1>
                             <p class="mb-0 text-muted">Giám sát tài khoản, phân quyền 5 vai trò, cấu hình vận hành và nhật ký hoạt động toàn hệ thống.</p>
                         </div>
@@ -34,7 +36,7 @@
                 </div>
 
                 <!-- KPI Quản trị tài khoản & Hệ thống -->
-                <div class="row g-4 mb-4 dashboard-metrics">
+                <div class="row mb-4 dashboard-metrics kpi-strip">
                     <div class="col-sm-6 col-xl-3">
                         <div class="card border-0 shadow-sm h-100"><div class="card-body">
                             <span class="metric-icon"><i class="bi bi-people" aria-hidden="true"></i></span>
@@ -74,7 +76,7 @@
                     <div class="col-lg-5">
                         <div class="card border-0 shadow-sm h-100">
                             <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <h5 class="fw-bold mb-0"><i class="bi bi-diagram-2 text-primary me-2"></i>Phân bố theo vai trò</h5>
+                                <h5 class="fw-bold mb-0">Phân bố theo vai trò</h5>
                                 <a href="${ctx}/users" class="btn btn-sm btn-outline-primary text-nowrap">Phân quyền</a>
                             </div>
                             <div class="card-body">
@@ -103,7 +105,7 @@
                     <div class="col-lg-7">
                         <div class="card border-0 shadow-sm h-100">
                             <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <h5 class="fw-bold mb-0"><i class="bi bi-activity text-primary me-2"></i>Nhật ký gần đây</h5>
+                                <h5 class="fw-bold mb-0">Nhật ký gần đây</h5>
                                 <div class="d-flex gap-2">
                                     <a href="${ctx}/audit-logs" class="btn btn-sm btn-outline-primary text-nowrap">Xem tất cả</a>
                                     <a href="${ctx}/reports" class="btn btn-sm btn-outline-secondary text-nowrap">Báo cáo</a>
@@ -132,7 +134,7 @@
                 </div>
 
                 <!-- Lối tắt quản trị -->
-                <div class="row g-4">
+                <div class="row  quick-links">
                     <div class="col-sm-6 col-xl-3">
                         <a class="role-quick-card" href="${ctx}/users?action=create"><i class="bi bi-person-plus-fill fs-3 text-primary"></i>
                         <div>
@@ -175,6 +177,7 @@
                 <div class="role-hero-card mb-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                         <div>
+                            <span class="eyebrow ops-date"><fmt:formatDate value="${today}" pattern="EEEE, dd/MM/yyyy" /></span>
                             <h1>Tổng quan xưởng</h1>
                             <p class="mb-0 text-muted">Theo dõi lịch hẹn hôm nay, công suất khoang, ca trực nhân sự, tiến độ thi công và doanh thu cơ sở.</p>
                         </div>
@@ -186,7 +189,7 @@
                 </div>
 
                 <!-- KPI Vận hành & Kinh doanh -->
-                <div class="row g-4 mb-4 dashboard-metrics">
+                <div class="row mb-4 dashboard-metrics kpi-strip">
                     <div class="col-sm-6 col-xl-3">
                         <div class="card border-0 shadow-sm h-100"><div class="card-body">
                             <span class="metric-icon"><i class="bi bi-calendar2-check" aria-hidden="true"></i></span>
@@ -215,74 +218,70 @@
                         <div class="card border-0 shadow-sm h-100"><div class="card-body">
                             <span class="metric-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span>
                             <div class="text-muted small">Doanh thu tháng / hôm nay</div>
-                            <div class="fs-4 fw-bold text-dark"><fmt:formatNumber value="${stats.monthRevenue}" pattern="#,##0" /> đ</div>
-                            <div class="small text-muted">Hôm nay: <fmt:formatNumber value="${stats.todayRevenue}" pattern="#,##0" /> đ</div>
+                            <div class="fs-4 fw-bold text-dark"><fmt:formatNumber value="${stats.monthRevenue}" pattern="#,##0" /> ₫</div>
+                            <div class="small text-muted">Hôm nay: <fmt:formatNumber value="${stats.todayRevenue}" pattern="#,##0" /> ₫</div>
                         </div></div>
                     </div>
                 </div>
 
                 <%@ include file="manager-charts.jspf" %>
 
-                <div class="row g-4 mb-4">
-                    <!-- Tình trạng khoang thời gian thực -->
-                    <div class="col-lg-7">
-                        <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                                <h5 class="fw-bold mb-0"><i class="bi bi-bounding-box text-primary me-2"></i>Công suất &amp; Trạng thái khoang dịch vụ</h5>
-                                <a href="${ctx}/bays" class="btn btn-sm btn-outline-primary">Quản lý khoang</a>
-                            </div>
-                            <div class="card-body">
-                                <div class="row g-2">
-                                    <c:forEach var="bay" items="${bays}">
-                                        <div class="col-md-6">
-                                            <div class="border rounded-3 p-3 d-flex justify-content-between align-items-center">
-                                                <div>
-                                                    <div class="fw-semibold"><c:out value="${bay.bayName}" /></div>
-                                                    <div class="small text-muted">
-                                                        <c:choose>
-                                                            <c:when test="${bay.bayType == 'WASHING'}">Khoang rửa xe</c:when>
-                                                            <c:when test="${bay.bayType == 'DETAILING'}">Khoang chăm sóc sơn</c:when>
-                                                            <c:when test="${bay.bayType == 'MECHANICAL'}">Cầu nâng kỹ thuật</c:when>
-                                                            <c:otherwise><c:out value="${displayLabels[bay.bayType]}" default="—" /></c:otherwise>
-                                                        </c:choose>
-                                                    </div>
-                                                </div>
-                                                <span class="badge ${bay.status == 'AVAILABLE' ? 'bg-success-subtle text-success' : (bay.status == 'OCCUPIED' ? 'bg-primary-subtle text-primary' : 'bg-warning-subtle text-warning-emphasis')}">
-                                                    <c:choose>
-                                                        <c:when test="${bay.status == 'AVAILABLE'}">Sẵn sàng</c:when>
-                                                        <c:when test="${bay.status == 'OCCUPIED'}">Đang thi công</c:when>
-                                                        <c:otherwise>Bảo trì</c:otherwise>
-                                                    </c:choose>
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </c:forEach>
-                                </div>
-                            </div>
+                <!-- Dây chuyền thi công: số xe ở từng công đoạn -->
+                <section class="mb-4" aria-labelledby="pipelineTitle">
+                    <div class="section-head">
+                        <div>
+                            <h2 id="pipelineTitle">Dây chuyền thi công</h2>
+                            <p>Số thẻ công việc đang nằm ở từng công đoạn trong xưởng.</p>
                         </div>
+                        <a href="${ctx}/quality-checks" class="btn btn-sm btn-outline-secondary">Kiểm định chất lượng</a>
                     </div>
+                    <ol class="job-pipeline">
+                        <li><span class="job-pipeline-count"><c:out value="${stats.jobsCreated}" /></span><span class="job-pipeline-label">Chờ bắt đầu</span><span class="job-pipeline-hint">Kiểm tra đầu vào</span></li>
+                        <li class="is-live"><span class="job-pipeline-count"><c:out value="${stats.jobsInService}" /></span><span class="job-pipeline-label">Đang thi công</span><span class="job-pipeline-hint">Tại khoang dịch vụ</span></li>
+                        <li class="${stats.jobsQcPending > 0 ? 'is-waiting' : ''}"><span class="job-pipeline-count"><c:out value="${stats.jobsQcPending}" /></span><span class="job-pipeline-label">Chờ kiểm định</span><span class="job-pipeline-hint">QC trước bàn giao</span></li>
+                        <li><span class="job-pipeline-count"><c:out value="${stats.jobsQcPassed}" /></span><span class="job-pipeline-label">Đạt QC / Hoàn tất</span><span class="job-pipeline-hint">Sẵn sàng bàn giao</span></li>
+                    </ol>
+                </section>
 
-                    <!-- Tiến độ công việc xưởng -->
-                    <div class="col-lg-5">
-                        <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                                <h5 class="fw-bold mb-0"><i class="bi bi-kanban text-primary me-2"></i>Tiến độ thi công xưởng</h5>
-                                <a href="${ctx}/quality-checks" class="btn btn-sm btn-outline-success">Kiểm định QC</a>
-                            </div>
-                            <div class="card-body vstack gap-3">
-                                <div class="d-flex justify-content-between border-bottom pb-2"><span>Chờ bắt đầu / Kiểm tra đầu vào</span><span class="badge bg-secondary-subtle text-secondary fs-6"><c:out value="${stats.jobsCreated}" /></span></div>
-                                <div class="d-flex justify-content-between border-bottom pb-2"><span>Đang thi công tại khoang</span><span class="badge bg-primary-subtle text-primary fs-6"><c:out value="${stats.jobsInService}" /></span></div>
-                                <div class="d-flex justify-content-between border-bottom pb-2">
-                                    <span>Chờ kiểm định chất lượng (QC)</span><span class="badge bg-warning-subtle text-warning-emphasis fs-6"><c:out value="${stats.jobsQcPending}" /></span>
-                                </div>
-                                <div class="d-flex justify-content-between"><span>Đã đạt QC / Hoàn tất</span><span class="badge bg-success-subtle text-success fs-6"><c:out value="${stats.jobsQcPassed}" /></span></div>
-                            </div>
-                        </div>
+                <!-- Trạng thái khoang: bảng gọn, mỗi khoang một hàng -->
+                <section class="card mb-4" aria-labelledby="baysTitle">
+                    <div class="card-header">
+                        <h2 class="h6 mb-0" id="baysTitle">Khoang dịch vụ</h2>
+                        <span class="text-muted small"><c:out value="${stats.occupiedBays}" /> đang dùng · <c:out value="${stats.availableBays}" /> sẵn sàng · <c:out value="${stats.maintenanceBays}" /> bảo trì</span>
+                        <a href="${ctx}/bays" class="btn btn-sm btn-outline-secondary ms-auto">Quản lý khoang</a>
                     </div>
-                </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead><tr><th>Khoang</th><th>Loại</th><th class="text-end">Trạng thái</th></tr></thead>
+                            <tbody>
+                                <c:forEach var="bay" items="${bays}">
+                                    <tr>
+                                        <td class="fw-semibold"><c:out value="${bay.bayName}" /></td>
+                                        <td class="text-muted">
+                                            <c:choose>
+                                                <c:when test="${bay.bayType == 'WASHING'}">Rửa xe</c:when>
+                                                <c:when test="${bay.bayType == 'DETAILING'}">Chăm sóc sơn</c:when>
+                                                <c:when test="${bay.bayType == 'MECHANICAL'}">Cầu nâng kỹ thuật</c:when>
+                                                <c:otherwise><c:out value="${displayLabels[bay.bayType]}" default="—" /></c:otherwise>
+                                            </c:choose>
+                                        </td>
+                                        <td class="text-end">
+                                            <c:choose>
+                                                <c:when test="${bay.status == 'AVAILABLE'}"><span class="badge badge-subtle-success">Sẵn sàng</span></c:when>
+                                                <c:when test="${bay.status == 'OCCUPIED'}"><span class="badge badge-subtle-info">Đang thi công</span></c:when>
+                                                <c:otherwise><span class="badge badge-subtle-warning">Bảo trì</span></c:otherwise>
+                                            </c:choose>
+                                        </td>
+                                    </tr>
+                                </c:forEach>
+                                <c:if test="${empty bays}"><tr><td colspan="3" class="empty-result">Chưa khai báo khoang dịch vụ.</td></tr></c:if>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
 
                 <!-- Lối tắt nghiệp vụ Quản lý cơ sở (KHÔNG có Tài khoản / Phân quyền) -->
-                <div class="row g-4">
+                <div class="row  quick-links">
                     <div class="col-sm-6 col-xl-3">
                         <a class="role-quick-card" href="${ctx}/services"><i class="bi bi-card-checklist fs-3 text-primary"></i>
                         <div>
@@ -325,6 +324,7 @@
                 <div class="role-hero-card mb-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                         <div>
+                            <span class="eyebrow ops-date"><fmt:formatDate value="${today}" pattern="EEEE, dd/MM/yyyy" /></span>
                             <h1>Quầy tiếp nhận</h1>
                             <p class="mb-0 text-muted">Xác nhận lịch hẹn, tiếp nhận xe đầu vào, điều phối khoang và xử lý hóa đơn – bàn giao xe.</p>
                         </div>
@@ -336,7 +336,7 @@
                 </div>
 
                 <!-- 5 KPI trọng tâm Lễ tân -->
-                <div class="row g-4 mb-4 dashboard-metrics">
+                <div class="row mb-4 dashboard-metrics kpi-strip">
                     <div class="col-sm-6 col-xl-3">
                         <div class="card border-0 shadow-sm h-100"><div class="card-body">
                             <span class="metric-icon"><i class="bi bi-calendar2-check" aria-hidden="true"></i></span>
@@ -370,7 +370,7 @@
                 <!-- Danh sách lịch hẹn cần xử lý ngay -->
                 <div class="card border-0 shadow-sm mb-4">
                     <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                        <h5 class="fw-bold mb-0"><i class="bi bi-clock text-primary me-2"></i>Lịch hẹn cần xác nhận hoặc chờ tiếp nhận</h5>
+                        <h5 class="fw-bold mb-0">Lịch hẹn cần xác nhận hoặc chờ tiếp nhận</h5>
                         <a href="${ctx}/bookings" class="btn btn-sm btn-outline-primary">Xem tất cả</a>
                     </div>
                     <div class="table-responsive">
@@ -405,7 +405,7 @@
                 </div>
 
                 <!-- Lối tắt Lễ tân -->
-                <div class="row g-4">
+                <div class="row  quick-links">
                     <div class="col-sm-6 col-xl-3">
                         <a class="role-quick-card" href="${ctx}/customers"><i class="bi bi-person-vcard fs-3 text-primary"></i>
                         <div>
@@ -448,6 +448,7 @@
                 <div class="role-hero-card mb-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                         <div>
+                            <span class="eyebrow ops-date"><fmt:formatDate value="${today}" pattern="EEEE, dd/MM/yyyy" /></span>
                             <h1>Công việc kỹ thuật</h1>
                             <p class="mb-0 text-muted">Theo dõi các thẻ công việc được phân công, ca làm việc cá nhân, đề xuất phát sinh và yêu cầu làm lại.</p>
                         </div>
@@ -456,7 +457,7 @@
                 </div>
 
                 <!-- 4 KPI Kỹ thuật viên -->
-                <div class="row g-4 mb-4 dashboard-metrics">
+                <div class="row mb-4 dashboard-metrics kpi-strip">
                     <div class="col-sm-6 col-xl-3">
                         <div class="card border-0 shadow-sm h-100"><div class="card-body">
                             <span class="metric-icon"><i class="bi bi-clipboard-check" aria-hidden="true"></i></span>
@@ -496,7 +497,7 @@
                     <div class="col-lg-7">
                         <div class="card border-0 shadow-sm h-100">
                             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                                <h5 class="fw-bold mb-0"><i class="bi bi-list-task text-primary me-2"></i>Thẻ công việc của tôi</h5>
+                                <h5 class="fw-bold mb-0">Thẻ công việc của tôi</h5>
                                 <a href="${ctx}/jobs" class="btn btn-sm btn-outline-primary">Xem tất cả</a>
                             </div>
                             <div class="table-responsive">
@@ -534,7 +535,7 @@
                     <!-- Ca làm việc cá nhân -->
                     <div class="col-lg-5">
                         <div class="card border-0 shadow-sm h-100">
-                            <div class="card-header bg-white py-3"><h5 class="fw-bold mb-0"><i class="bi bi-calendar-week text-primary me-2"></i>Ca làm việc cá nhân sắp tới</h5></div>
+                            <div class="card-header bg-white py-3"><h5 class="fw-bold mb-0">Ca làm việc cá nhân sắp tới</h5></div>
                             <div class="table-responsive">
                                 <table class="table table-sm align-middle mb-0">
                                     <thead class="table-light"><tr><th>Ngày</th><th>Khung giờ</th><th>Trạng thái</th></tr></thead>
@@ -565,7 +566,7 @@
                 </div>
 
                 <!-- 4 Thao tác nhanh Kỹ thuật viên (responsive grid, không tràn viền) -->
-                <div class="row g-4">
+                <div class="row  quick-links">
                     <div class="col-sm-6 col-xl-3">
                         <a class="role-quick-card" href="${ctx}/jobs"><i class="bi bi-file-earmark-medical fs-3 text-primary"></i>
                         <div>
@@ -605,208 +606,89 @@
                  5. PORTAL KHÁCH HÀNG (CUSTOMER SERVICE PORTAL)
                  ================================================================ --%>
             <c:otherwise>
-                <!-- Studio Hero Banner với hình ảnh chăm sóc xe -->
-                <section class="customer-studio-hero mb-4"
-                         style="background-image: linear-gradient(95deg, rgba(15, 23, 42, 0.94) 0%, rgba(15, 23, 42, 0.78) 54%, rgba(15, 23, 42, 0.25) 100%), url('${ctx}/assets/img/hero-carcare.jpg');">
-                    <div class="row align-items-center w-100">
-                        <div class="col-lg-7">
-                            <span class="customer-hero-pill mb-3">
-                                <i class="bi bi-award-fill text-warning"></i>
-                                Hội viên · <c:out value="${membershipLabels[stats.myMembershipLevel]}" default="Tiêu chuẩn" />
-                            </span>
-                            <h1 class="display-6 fw-bold mb-2">Xin chào, <c:out value="${cu.fullName}" /></h1>
-                            <p class="mb-4 text-white-50 fs-6" style="max-width: 560px;">
-                                Đặt lịch chăm sóc xe, theo dõi tiến độ và xem hóa đơn trong cùng một nơi.
-                            </p>
-                            <div class="d-flex flex-wrap gap-3">
-                                <a href="${ctx}/bookings?action=create" class="btn btn-primary btn-lg px-4 shadow-sm">
-                                    <i class="bi bi-calendar2-plus"></i>Đặt lịch ngay
-                                </a>
-                                <a href="${ctx}/services" class="btn btn-outline-light btn-lg px-4">
-                                    <i class="bi bi-stars"></i>Xem bảng giá dịch vụ
-                                </a>
-                            </div>
+                <!-- Ảnh bìa: lời chào + hành động chính -->
+                <section class="home-hero" aria-labelledby="homeGreeting">
+                    <div class="home-hero-text">
+                        <p class="home-hero-kicker">Hội viên hạng <strong><c:out value="${membershipLabels[stats.myMembershipLevel]}" default="Tiêu chuẩn" /></strong></p>
+                        <h1 id="homeGreeting">Xin chào, <c:out value="${cu.fullName}" /></h1>
+                        <p>Đặt lịch rửa xe, chăm sóc và bảo dưỡng; theo dõi xe của bạn qua từng công đoạn tại xưởng.</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="${ctx}/bookings?action=create" class="btn btn-primary btn-lg">Đặt lịch chăm sóc</a>
+                            <a href="${ctx}/services" class="btn btn-ghost btn-lg">Bảng giá dịch vụ</a>
                         </div>
+                    </div>
+                    <div class="home-hero-media" aria-hidden="true">
+                        <img src="${ctx}/img/garage.jpg" alt="" width="895" height="941">
                     </div>
                 </section>
 
-                <!-- 4 KPI Tổng quan Khách hàng -->
-                <section class="row g-4 mb-4">
-                    <div class="col-sm-6 col-xl-3">
-                        <div class="stat-card h-100">
-                            <div class="d-flex justify-content-between align-items-start gap-3">
-                                <div>
-                                    <div class="stat-title">Xe của tôi</div>
-                                    <div class="stat-value text-primary"><c:out value="${stats.myVehicles}" /></div>
-                                    <div class="stat-desc">Phương tiện đã đăng ký</div>
+                <!-- Lịch hẹn đang theo dõi: lịch còn hiệu lực gần nhất -->
+                <c:set var="activeBooking" value="${null}" />
+                <c:forEach var="bk" items="${stats.myRecentBookings}">
+                    <c:if test="${activeBooking == null && bk.status != 'COMPLETED' && bk.status != 'CANCELLED'}">
+                        <c:set var="activeBooking" value="${bk}" />
+                    </c:if>
+                </c:forEach>
+                <c:choose>
+                    <c:when test="${activeBooking != null}">
+                        <section class="next-visit" aria-label="Lịch hẹn đang theo dõi">
+                            <div class="next-visit-date">
+                                <span class="day"><fmt:formatDate value="${activeBooking.bookingTime}" pattern="dd" /></span>
+                                <span class="month"><fmt:formatDate value="${activeBooking.bookingTime}" pattern="'Tháng' M · HH:mm" /></span>
+                            </div>
+                            <div>
+                                <div class="next-visit-label">
+                                    <c:choose>
+                                        <c:when test="${activeBooking.status == 'IN_PROGRESS' || activeBooking.status == 'CHECKED_IN'}">Xe đang ở xưởng</c:when>
+                                        <c:otherwise>Lịch hẹn sắp tới</c:otherwise>
+                                    </c:choose>
                                 </div>
-                                <div class="stat-icon bg-primary-subtle text-primary">
-                                    <i class="bi bi-car-front-fill"></i>
+                                <h2>Lịch <c:out value="${activeBooking.bookingCode}" /></h2>
+                                <div class="next-visit-meta">
+                                    <span class="customer-plate-tag"><c:out value="${activeBooking.licensePlate}" /></span>
+                                    <span>
+                                        <c:choose>
+                                            <c:when test="${activeBooking.status == 'PENDING'}">Chờ xưởng xác nhận</c:when>
+                                            <c:when test="${activeBooking.status == 'CONFIRMED'}">Đã xác nhận, chờ bạn mang xe đến</c:when>
+                                            <c:when test="${activeBooking.status == 'CHECKED_IN'}">Xưởng đã tiếp nhận xe</c:when>
+                                            <c:when test="${activeBooking.status == 'IN_PROGRESS'}">Đang thi công</c:when>
+                                            <c:otherwise><c:out value="${displayLabels[activeBooking.status]}" default="—" /></c:otherwise>
+                                        </c:choose>
+                                    </span>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6 col-xl-3">
-                        <div class="stat-card stat-info h-100">
-                            <div class="d-flex justify-content-between align-items-start gap-3">
-                                <div>
-                                    <div class="stat-title">Lịch hẹn sắp tới</div>
-                                    <div class="stat-value" style="color: #0284C7;"><c:out value="${stats.myUpcoming}" /></div>
-                                    <div class="stat-desc">Đã đặt hoặc chờ tiếp nhận</div>
-                                </div>
-                                <div class="stat-icon bg-info-subtle text-info">
-                                    <i class="bi bi-calendar-event-fill"></i>
-                                </div>
+                            <a href="${ctx}/bookings?action=detail&amp;id=${activeBooking.bookingId}" class="btn btn-outline-secondary">Theo dõi tiến độ</a>
+                        </section>
+                    </c:when>
+                    <c:otherwise>
+                        <section class="next-visit is-empty" aria-label="Lịch hẹn đang theo dõi">
+                            <div class="next-visit-date"><span class="day">—</span><span class="month">Chưa có lịch</span></div>
+                            <div>
+                                <h2>Bạn chưa có lịch hẹn nào đang chờ</h2>
+                                <div class="next-visit-meta">Chọn dịch vụ và khung giờ phù hợp, xưởng sẽ xác nhận sớm.</div>
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6 col-xl-3">
-                        <div class="stat-card stat-warning h-100">
-                            <div class="d-flex justify-content-between align-items-start gap-3">
-                                <div>
-                                    <div class="stat-title">Đang chăm sóc</div>
-                                    <div class="stat-value" style="color: #D97706;"><c:out value="${stats.myInProgress}" /></div>
-                                    <div class="stat-desc">Xe đang thi công tại xưởng</div>
-                                </div>
-                                <div class="stat-icon bg-warning-subtle text-warning-emphasis">
-                                    <i class="bi bi-tools"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-sm-6 col-xl-3">
-                        <div class="stat-card stat-danger h-100">
-                            <div class="d-flex justify-content-between align-items-start gap-3">
-                                <div>
-                                    <div class="stat-title">Phát sinh / Hóa đơn mở</div>
-                                    <div class="stat-value text-danger"><c:out value="${stats.myPendingAdditional}" /> / <c:out value="${stats.myUnpaidInvoices}" /></div>
-                                    <div class="stat-desc">Chờ duyệt &amp; chờ thanh toán</div>
-                                </div>
-                                <div class="stat-icon bg-danger-subtle text-danger">
-                                    <i class="bi bi-receipt-cutoff"></i>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+                            <a href="${ctx}/bookings?action=create" class="btn btn-primary">Đặt lịch</a>
+                        </section>
+                    </c:otherwise>
+                </c:choose>
 
-                <!-- Dịch vụ nổi bật từ SQL Server -->
-                <section class="mb-4">
-                    <div class="customer-section-header">
-                        <div>
-                            <h4 class="fw-bold mb-1">Dịch vụ chăm sóc nổi bật</h4>
-                            <p class="text-muted small mb-0">Bảng giá niêm yết trực tiếp từ xưởng, tối ưu thời gian thi công theo từng loại khoang.</p>
-                        </div>
-                        <a href="${ctx}/services" class="btn btn-outline-primary btn-sm">
-                            Xem tất cả dịch vụ <i class="bi bi-arrow-right"></i>
-                        </a>
-                    </div>
-                    <c:choose>
-                        <c:when test="${not empty stats.featuredServices}">
-                            <div class="row g-4">
-                                <c:forEach var="srv" items="${stats.featuredServices}">
-                                    <div class="col-md-6 col-xl-4">
-                                        <div class="service-card">
-                                            <div>
-                                                <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-                                                    <span class="badge-subtle badge-subtle-primary">
-                                                        <c:choose>
-                                                            <c:when test="${srv.bayType == 'WASHING'}"><i class="bi bi-droplet"></i>Khoang rửa xe</c:when>
-                                                            <c:when test="${srv.bayType == 'DETAILING'}"><i class="bi bi-stars"></i>Khoang Detailing</c:when>
-                                                            <c:when test="${srv.bayType == 'MECHANICAL'}"><i class="bi bi-wrench"></i>Khoang kỹ thuật</c:when>
-                                                            <c:otherwise><c:out value="${displayLabels[srv.bayType]}" default="—" /></c:otherwise>
-                                                        </c:choose>
-                                                    </span>
-                                                    <span class="text-muted small fw-semibold">
-                                                        <i class="bi bi-clock me-1"></i><c:out value="${srv.durationMinutes}" /> phút
-                                                    </span>
-                                                </div>
-                                                <h5 class="fw-bold mb-2"><c:out value="${srv.serviceName}" /></h5>
-                                                <p class="text-muted small mb-3">
-                                                    <c:out value="${not empty srv.description ? srv.description : 'Quy trình chăm sóc tiêu chuẩn với dung dịch an toàn cho bề mặt sơn và nội thất.'}" />
-                                                </p>
-                                            </div>
-                                            <div class="d-flex justify-content-between align-items-center pt-3 border-top">
-                                                <div class="service-card-price">
-                                                    <fmt:formatNumber value="${srv.basePrice}" pattern="#,##0" /> đ
-                                                </div>
-                                                <a href="${ctx}/bookings?action=create&amp;serviceId=${srv.serviceId}" class="btn btn-sm btn-primary">
-                                                    <i class="bi bi-calendar2-plus"></i>Đặt lịch
-                                                </a>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </c:forEach>
-                            </div>
-                        </c:when>
-                        <c:otherwise>
-                            <div class="card border-0 shadow-sm">
-                                <div class="empty-state">
-                                    <div class="empty-state-icon"><i class="bi bi-stars"></i></div>
-                                    <div class="empty-state-title">Chưa có dịch vụ khả dụng</div>
-                                    <div class="empty-state-text">Danh mục dịch vụ đang được cập nhật. Vui lòng quay lại sau hoặc liên hệ quầy tiếp nhận.</div>
-                                </div>
-                            </div>
-                        </c:otherwise>
-                    </c:choose>
-                </section>
-
-                <!-- Phương tiện cá nhân của tôi -->
-                <section class="mb-4">
-                    <div class="customer-section-header">
-                        <div>
-                            <h4 class="fw-bold mb-1">Xe của tôi</h4>
-                            <p class="text-muted small mb-0">Chọn nhanh phương tiện cá nhân để đặt lịch bảo dưỡng hoặc chăm sóc định kỳ.</p>
-                        </div>
-                        <a href="${ctx}/vehicles" class="btn btn-outline-primary btn-sm">
-                            <i class="bi bi-car-front"></i>Quản lý xe (<c:out value="${stats.myVehicles}" />)
-                        </a>
-                    </div>
-                    <c:choose>
-                        <c:when test="${not empty stats.myVehicleList}">
-                            <div class="row g-4">
-                                <c:forEach var="vh" items="${stats.myVehicleList}">
-                                    <div class="col-sm-6 col-xl-3">
-                                        <div class="customer-vehicle-card d-flex flex-column justify-content-between">
-                                            <div>
-                                                <div class="d-flex justify-content-between align-items-center mb-3">
-                                                    <span class="customer-plate-tag"><c:out value="${vh.licensePlate}" /></span>
-                                                    <span class="badge-subtle badge-subtle-secondary"><c:out value="${displayLabels[vh.vehicleType]}" default="—" /></span>
-                                                </div>
-                                                <h6 class="fw-bold mb-1">
-                                                    <c:out value="${vh.brand}" /> <c:out value="${vh.model}" />
-                                                </h6>
-                                                <div class="text-muted small mb-3">
-                                                    <c:if test="${not empty vh.year}">Đời <c:out value="${vh.year}" /></c:if>
-                                                    <c:if test="${not empty vh.color}"> · Màu <c:out value="${vh.color}" /></c:if>
-                                                </div>
-                                            </div>
-                                            <a href="${ctx}/bookings?action=create&amp;vehicleId=${vh.vehicleId}" class="btn btn-outline-primary btn-sm w-100">
-                                                <i class="bi bi-calendar2-check"></i>Đặt lịch cho xe này
-                                            </a>
-                                        </div>
-                                    </div>
-                                </c:forEach>
-                            </div>
-                        </c:when>
-                        <c:otherwise>
-                            <div class="card border-0 shadow-sm">
-                                <div class="empty-state">
-                                    <div class="empty-state-icon"><i class="bi bi-car-front"></i></div>
-                                    <div class="empty-state-title">Bạn chưa thêm phương tiện nào</div>
-                                    <div class="empty-state-text">Lưu thông tin biển số và dòng xe để đặt lịch chỉ với một chạm cho các lần chăm sóc tiếp theo.</div>
-                                    <a href="${ctx}/vehicles" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i>Thêm xe ngay</a>
-                                </div>
-                            </div>
-                        </c:otherwise>
-                    </c:choose>
-                </section>
+                <%-- Việc cần khách xử lý: chỉ hiện khi thực sự có --%>
+                <c:if test="${stats.myPendingAdditional > 0 || stats.myUnpaidInvoices > 0}">
+                    <ul class="attention-list" aria-label="Việc cần bạn xử lý">
+                        <c:if test="${stats.myPendingAdditional > 0}">
+                            <li><span><strong><c:out value="${stats.myPendingAdditional}" /></strong> báo giá phát sinh đang chờ bạn duyệt</span><a href="${ctx}/additional-services" class="btn btn-sm btn-outline-secondary">Xem báo giá</a></li>
+                        </c:if>
+                        <c:if test="${stats.myUnpaidInvoices > 0}">
+                            <li><span><strong><c:out value="${stats.myUnpaidInvoices}" /></strong> hóa đơn chưa thanh toán xong</span><a href="${ctx}/invoices" class="btn btn-sm btn-outline-secondary">Xem hóa đơn</a></li>
+                        </c:if>
+                    </ul>
+                </c:if>
 
                 <!-- Lịch hẹn & Theo dõi tiến độ chăm sóc xe -->
-                <section id="progress" class="card border-0 shadow-sm mb-4">
+                <section id="progress" class="card mb-5">
                     <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
-                            <h5 class="fw-bold mb-0"><i class="bi bi-activity text-primary me-2"></i>Lịch hẹn &amp; Tiến độ chăm sóc xe</h5>
+                            <h5 class="fw-bold mb-0">Lịch hẹn &amp; Tiến độ chăm sóc xe</h5>
                             <div class="text-muted small">Theo dõi trạng thái lịch hẹn và công đoạn xử lý tại xưởng theo thời gian thực.</div>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
@@ -892,45 +774,88 @@
                     </c:choose>
                 </section>
 
-                <!-- Tiện ích nhanh Giao dịch & Phản hồi -->
-                <section class="row g-4">
-                    <div class="col-sm-6 col-lg-3">
-                        <a class="quick-action-card" href="${ctx}/additional-services">
-                            <div class="quick-action-icon"><i class="bi bi-plus-circle"></i></div>
-                            <div>
-                                <div class="fw-bold">Dịch vụ phát sinh</div>
-                                <div class="small text-muted">Xem &amp; duyệt báo giá bổ sung</div>
-                            </div>
-                        </a>
+                <!-- Xe của tôi -->
+                <section aria-labelledby="garageTitle">
+                    <div class="section-head">
+                        <div>
+                            <h2 id="garageTitle">Xe của tôi</h2>
+                            <p>Chọn xe để đặt lịch nhanh với thông tin đã lưu.</p>
+                        </div>
+                        <a href="${ctx}/vehicles" class="btn btn-sm btn-outline-secondary">Quản lý xe (<c:out value="${stats.myVehicles}" />)</a>
                     </div>
-                    <div class="col-sm-6 col-lg-3">
-                        <a class="quick-action-card" href="${ctx}/invoices">
-                            <div class="quick-action-icon"><i class="bi bi-receipt"></i></div>
-                            <div>
-                                <div class="fw-bold">Hóa đơn &amp; Thanh toán</div>
-                                <div class="small text-muted">Tra cứu công nợ &amp; chứng từ</div>
+                    <c:choose>
+                        <c:when test="${not empty stats.myVehicleList}">
+                            <div class="garage-list">
+                                <c:forEach var="vh" items="${stats.myVehicleList}">
+                                    <article class="garage-item">
+                                        <div class="d-flex justify-content-between align-items-start gap-2">
+                                            <span class="customer-plate-tag"><c:out value="${vh.licensePlate}" /></span>
+                                            <span class="garage-item-meta"><c:out value="${displayLabels[vh.vehicleType]}" default="—" /></span>
+                                        </div>
+                                        <div>
+                                            <h3><c:out value="${vh.brand}" /> <c:out value="${vh.model}" /></h3>
+                                            <div class="garage-item-meta">
+                                                <c:if test="${not empty vh.year}">Đời <c:out value="${vh.year}" /></c:if>
+                                                <c:if test="${not empty vh.color}"> · Màu <c:out value="${vh.color}" /></c:if>
+                                            </div>
+                                        </div>
+                                        <a href="${ctx}/bookings?action=create&amp;vehicleId=${vh.vehicleId}" class="btn btn-sm btn-outline-secondary">Đặt lịch cho xe này</a>
+                                    </article>
+                                </c:forEach>
                             </div>
-                        </a>
-                    </div>
-                    <div class="col-sm-6 col-lg-3">
-                        <a class="quick-action-card" href="${ctx}/reviews">
-                            <div class="quick-action-icon"><i class="bi bi-star"></i></div>
-                            <div>
-                                <div class="fw-bold">Đánh giá dịch vụ</div>
-                                <div class="small text-muted">Góp ý sau khi bàn giao xe</div>
-                            </div>
-                        </a>
-                    </div>
-                    <div class="col-sm-6 col-lg-3">
-                        <a class="quick-action-card" href="${ctx}/customers?action=profile">
-                            <div class="quick-action-icon"><i class="bi bi-person-vcard"></i></div>
-                            <div>
-                                <div class="fw-bold">Hồ sơ cá nhân</div>
-                                <div class="small text-muted">Cập nhật thông tin liên hệ</div>
-                            </div>
-                        </a>
-                    </div>
+                        </c:when>
+                        <c:otherwise>
+                            <div class="card mb-5"><div class="empty-state">
+                                <div class="empty-state-icon"><i class="bi bi-car-front"></i></div>
+                                <div class="empty-state-title">Bạn chưa thêm xe nào</div>
+                                <div class="empty-state-text">Lưu biển số và dòng xe để những lần đặt lịch sau chỉ cần một chạm.</div>
+                                <a href="${ctx}/vehicles?action=add" class="btn btn-primary btn-sm">Thêm xe</a>
+                            </div></div>
+                        </c:otherwise>
+                    </c:choose>
                 </section>
+
+                <!-- Bảng giá: trình bày như thực đơn dịch vụ của xưởng -->
+                <section aria-labelledby="menuTitle">
+                    <div class="section-head">
+                        <div>
+                            <h2 id="menuTitle">Bảng giá dịch vụ</h2>
+                            <p>Giá niêm yết tại xưởng, thời gian thi công dự kiến cho mỗi xe.</p>
+                        </div>
+                        <a href="${ctx}/services" class="btn btn-sm btn-outline-secondary">Tất cả dịch vụ</a>
+                    </div>
+                    <c:choose>
+                        <c:when test="${not empty stats.featuredServices}">
+                            <ul class="price-menu">
+                                <c:forEach var="srv" items="${stats.featuredServices}">
+                                    <li>
+                                        <h3 class="price-menu-name"><c:out value="${srv.serviceName}" /></h3>
+                                        <span class="price-menu-price"><fmt:formatNumber value="${srv.basePrice}" pattern="#,##0" /> ₫</span>
+                                        <p class="price-menu-desc"><c:out value="${not empty srv.description ? srv.description : 'Quy trình chăm sóc tiêu chuẩn của xưởng.'}" /></p>
+                                        <span class="price-menu-meta">
+                                            <c:choose>
+                                                <c:when test="${srv.bayType == 'WASHING'}">Rửa xe</c:when>
+                                                <c:when test="${srv.bayType == 'DETAILING'}">Chăm sóc chuyên sâu</c:when>
+                                                <c:when test="${srv.bayType == 'MECHANICAL'}">Kỹ thuật</c:when>
+                                                <c:otherwise><c:out value="${displayLabels[srv.bayType]}" default="—" /></c:otherwise>
+                                            </c:choose>
+                                            · khoảng <c:out value="${srv.durationMinutes}" /> phút
+                                        </span>
+                                        <a href="${ctx}/bookings?action=create&amp;serviceId=${srv.serviceId}" class="btn btn-sm btn-outline-secondary price-menu-action">Đặt lịch</a>
+                                    </li>
+                                </c:forEach>
+                            </ul>
+                        </c:when>
+                        <c:otherwise>
+                            <div class="card mb-5"><div class="empty-state">
+                                <div class="empty-state-icon"><i class="bi bi-list-ul"></i></div>
+                                <div class="empty-state-title">Chưa có dịch vụ khả dụng</div>
+                                <div class="empty-state-text">Danh mục dịch vụ đang được cập nhật. Vui lòng quay lại sau hoặc liên hệ quầy tiếp nhận.</div>
+                            </div></div>
+                        </c:otherwise>
+                    </c:choose>
+                </section>
+
             </c:otherwise>
         </c:choose>
     </div>
