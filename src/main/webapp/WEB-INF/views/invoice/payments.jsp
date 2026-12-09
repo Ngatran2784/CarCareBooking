@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="Tra cứu giao dịch thanh toán - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
@@ -7,9 +7,9 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-credit-card-2-front text-primary me-2"></i>Tra cứu Giao dịch Thanh toán</h1>
+                <h1 class="page-title fw-bold mb-1">Tra cứu Giao dịch Thanh toán</h1>
                 <p class="text-muted small mb-0">Theo dõi toàn bộ chứng từ thu tiền mặt, chuyển khoản, thẻ và ví điện tử theo thời gian</p>
             </div>
             <div class="d-flex gap-2">
@@ -23,7 +23,7 @@
         </div>
 
         <!-- 3 Thẻ tổng hợp dòng tiền -->
-        <div class="row g-3 mb-4">
+        <div class="row mb-4 kpi-strip">
             <div class="col-md-4">
                 <div class="stat-card stat-success">
                     <div class="stat-title">Tổng tiền thu (Theo bộ lọc)</div>
@@ -48,7 +48,7 @@
         </div>
 
         <!-- Bộ lọc giao dịch -->
-        <div class="card border-0 shadow-sm mb-4">
+        <div class="card border-0 shadow-sm mb-4 filter-bar">
             <div class="card-body">
                 <form method="get" action="${ctx}/payments" class="row g-2 align-items-end">
                     <div class="col-md-3">

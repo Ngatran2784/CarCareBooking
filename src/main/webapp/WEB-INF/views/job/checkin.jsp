@@ -7,7 +7,7 @@
 <main id="main-content" class="content-wrapper"><div class="container-fluid py-3">
 <c:if test="${not empty workflowError}"><div class="alert alert-danger" role="alert"><c:out value="${workflowError}"/></div></c:if>
 <c:if test="${not empty sessionScope.flashMessage}">
-<div class="alert alert-success" role="status">
+<div class="alert alert-success" role="status" data-flash>
     <c:out value="${sessionScope.flashMessage}"/>
 </div>
 <c:remove var="flashMessage" scope="session"/><c:remove var="flashType" scope="session"/></c:if>
@@ -71,6 +71,6 @@
 </div>
 <button class="btn btn-primary">Xác nhận tiếp nhận và tạo thẻ</button></form>
 </c:when><c:otherwise><p class="text-muted mb-0">Chọn một lịch đã xác nhận ở danh sách để ghi biên bản.</p></c:otherwise></c:choose>
-</div></div></div></div><script src="${ctx}/assets/js/work-orders.js" defer></script>
+</div></div></div></div><script src="${ctx}/js/work-orders.js" defer></script>
 </div></main>
 <%@ include file="../layout/footer.jspf" %>

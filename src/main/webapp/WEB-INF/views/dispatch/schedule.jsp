@@ -6,9 +6,9 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-diagram-3 text-primary me-2"></i>Bảng điều phối khoang &amp; kỹ thuật viên</h1>
+                <h1 class="page-title fw-bold mb-1">Bảng điều phối khoang &amp; kỹ thuật viên</h1>
                 <p class="text-muted small mb-0">Trạng thái khoang trực tiếp từ CSDL, hỗ trợ điều phối nhiều công đoạn theo loại khoang, kỹ năng và ca trực.</p>
             </div>
             <form method="get" action="${ctx}/dispatch" class="d-flex flex-wrap align-items-center gap-2">
@@ -19,7 +19,7 @@
         </div>
 
         <c:if test="${not empty successMessage}">
-            <div class="alert alert-success alert-dismissible fade show" role="status">
+            <div class="alert alert-success alert-dismissible fade show" role="status" data-flash>
                 <i class="bi bi-check-circle me-2"></i><c:out value="${successMessage}" />
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
@@ -71,7 +71,7 @@
         <!-- Sơ đồ khoang thực tế -->
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h5 class="fw-bold mb-0"><i class="bi bi-bounding-box me-2 text-primary"></i>Trạng thái khoang dịch vụ thời gian thực</h5>
+                <h5 class="fw-bold mb-0">Trạng thái khoang dịch vụ thời gian thực</h5>
                 <span class="text-muted small"><c:out value="${bays.size()}" /> khoang trong hệ thống</span>
             </div>
             <div class="card-body">
@@ -126,7 +126,7 @@
         <!-- Danh sách lịch hẹn cần điều phối / đã phân công -->
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h5 class="fw-bold mb-0"><i class="bi bi-calendar2-check me-2 text-primary"></i>Lịch hẹn sẵn sàng điều phối</h5>
+                <h5 class="fw-bold mb-0">Lịch hẹn sẵn sàng điều phối</h5>
                 <span class="badge bg-primary"><c:out value="${bookings.size()}" /> lịch</span>
             </div>
             <div class="table-responsive">
@@ -187,7 +187,7 @@
         <!-- Lịch phân công trong ngày -->
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h5 class="fw-bold mb-0"><i class="bi bi-clock-history me-2 text-primary"></i>Lịch phân công ngày <c:out value="${selectedDate}" /></h5>
+                <h5 class="fw-bold mb-0">Lịch phân công ngày <c:out value="${selectedDate}" /></h5>
                 <span class="badge bg-secondary"><c:out value="${dayAssignments.size()}" /> lượt</span>
             </div>
             <div class="table-responsive">

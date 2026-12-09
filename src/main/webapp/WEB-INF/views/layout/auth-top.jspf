@@ -1,0 +1,10 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Hàng đầu cột form: logo bên trái, nút sáng/tối bên phải. --%>
+<div class="auth-top">
+    <%@ include file="/WEB-INF/views/layout/brand.jspf" %>
+    <button type="button" class="btn topbar-icon theme-toggle" data-theme-toggle
+            title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng hoặc tối">
+        <i class="bi bi-moon-stars icon-light" aria-hidden="true"></i>
+        <i class="bi bi-sun icon-dark" aria-hidden="true"></i>
+    </button>
+</div>

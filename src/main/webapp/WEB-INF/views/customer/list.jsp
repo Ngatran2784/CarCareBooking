@@ -7,9 +7,9 @@
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid">
         <!-- Tiêu đề và nút tác vụ -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-person-vcard-fill text-primary me-2"></i>Quản lý danh sách khách hàng</h1>
+                <h1 class="page-title fw-bold mb-1">Quản lý danh sách khách hàng</h1>
                 <p class="text-muted small mb-0">Tra cứu hồ sơ khách hàng, số điện thoại, hạng hội viên và quản lý danh sách phương tiện</p>
             </div>
             <div class="d-flex gap-2">
@@ -24,7 +24,7 @@
 
         <!-- Thông báo kết quả -->
         <c:if test="${not empty param.msg}">
-            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert" data-flash>
                 <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0"></i>
                 <div><c:out value="${param.msg}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
@@ -39,7 +39,7 @@
         </c:if>
 
         <!-- Khung tìm kiếm chuyên nghiệp -->
-        <div class="card border-0 shadow-sm mb-4">
+        <div class="card border-0 shadow-sm mb-4 filter-bar">
             <div class="card-body p-3">
                 <form method="get" action="${pageContext.request.contextPath}/customers" class="row g-2 align-items-center">
                     <input type="hidden" name="action" value="list" />
@@ -68,7 +68,7 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                 <span class="fw-bold text-dark">
-                    <i class="bi bi-people me-2 text-primary"></i>Tổng số khách hàng: <strong class="text-primary">${customerList != null ? customerList.size() : 0}</strong>
+                    Tổng số khách hàng: <strong class="text-primary">${customerList != null ? customerList.size() : 0}</strong>
                 </span>
             </div>
             <div class="table-responsive">

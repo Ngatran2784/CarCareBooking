@@ -1,0 +1,9 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Logo CarCare dùng ở topbar, sidebar và trang đăng nhập. Biến brandId (tùy chọn) gắn id cho chữ thương hiệu. --%>
+<a class="brand" href="${pageContext.request.contextPath}/home" aria-label="CarCare - Trang chủ">
+    <span class="brand-mark"><img src="${pageContext.request.contextPath}/img/logo-mark.png" alt="" width="38" height="38"></span>
+    <span class="brand-text">
+        <span class="brand-word" id="${empty brandId ? 'brandWord' : brandId}"><span class="car">Car</span><span class="care">Care</span></span>
+        <span class="brand-sub">Chăm sóc &amp; đặt lịch</span>
+    </span>
+</a>

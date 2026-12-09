@@ -1,37 +1,16 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="Gửi đánh giá dịch vụ - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
 <%@ include file="../layout/sidebar.jspf" %>
 
-<style>
-.star-rating-group {
-    display: inline-flex;
-    flex-direction: row-reverse;
-    gap: 0.35rem;
-}
-.star-rating-group input {
-    display: none;
-}
-.star-rating-group label {
-    font-size: 2rem;
-    color: #CBD5E1;
-    cursor: pointer;
-    transition: color 0.15s ease;
-}
-.star-rating-group input:checked ~ label,
-.star-rating-group label:hover,
-.star-rating-group label:hover ~ label {
-    color: #F59E0B;
-}
-</style>
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid px-md-4 py-3" style="max-width: 760px;">
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-4 page-head">
             <div>
-                <h1 class="page-title fw-bold mb-1"><i class="bi bi-star-fill text-warning me-2"></i>Đánh giá chất lượng dịch vụ</h1>
+                <h1 class="page-title fw-bold mb-1">Đánh giá chất lượng dịch vụ</h1>
                 <p class="text-muted small mb-0">Mỗi lịch hẹn hoàn tất được đánh giá một lần để ghi nhận phản hồi trung thực nhất</p>
             </div>
             <a href="${ctx}/reviews" class="btn btn-outline-secondary btn-sm">
@@ -75,15 +54,15 @@
                         <label class="form-label fw-bold d-block mb-2">Mức độ hài lòng của quý khách (1 - 5 sao) <span class="text-danger">*</span></label>
                         <div class="star-rating-group" role="radiogroup" aria-label="Chọn số sao đánh giá">
                             <input type="radio" id="star5" name="rating" value="5" checked required>
-                            <label for="star5" title="5 sao - Tuyệt vời"><i class="bi bi-star-fill"></i></label>
+                            <label for="star5" title="5 sao - Tuyệt vời"><i class="bi bi-star-fill"></i><span class="visually-hidden">5 sao - Tuyệt vời</span></label>
                             <input type="radio" id="star4" name="rating" value="4">
-                            <label for="star4" title="4 sao - Hài lòng"><i class="bi bi-star-fill"></i></label>
+                            <label for="star4" title="4 sao - Hài lòng"><i class="bi bi-star-fill"></i><span class="visually-hidden">4 sao - Hài lòng</span></label>
                             <input type="radio" id="star3" name="rating" value="3">
-                            <label for="star3" title="3 sao - Bình thường"><i class="bi bi-star-fill"></i></label>
+                            <label for="star3" title="3 sao - Bình thường"><i class="bi bi-star-fill"></i><span class="visually-hidden">3 sao - Bình thường</span></label>
                             <input type="radio" id="star2" name="rating" value="2">
-                            <label for="star2" title="2 sao - Chưa hài lòng"><i class="bi bi-star-fill"></i></label>
+                            <label for="star2" title="2 sao - Chưa hài lòng"><i class="bi bi-star-fill"></i><span class="visually-hidden">2 sao - Chưa hài lòng</span></label>
                             <input type="radio" id="star1" name="rating" value="1">
-                            <label for="star1" title="1 sao - Rất tệ"><i class="bi bi-star-fill"></i></label>
+                            <label for="star1" title="1 sao - Rất tệ"><i class="bi bi-star-fill"></i><span class="visually-hidden">1 sao - Rất tệ</span></label>
                         </div>
                         <div class="small text-muted mt-1" id="ratingLabel">5 sao — Rất hài lòng</div>
                     </div>

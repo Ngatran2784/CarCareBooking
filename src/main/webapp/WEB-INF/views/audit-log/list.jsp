@@ -7,10 +7,10 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
-                    <i class="bi bi-journal-text text-primary me-2"></i>Nhật ký hoạt động hệ thống
+                    Nhật ký hoạt động hệ thống
                 </h1>
                 <p class="text-muted small mb-0">
                     Theo dõi tập trung các sự kiện xác thực, phân quyền, thay đổi bảng giá, đặt lịch, điều phối, kỹ thuật và thanh toán
@@ -77,7 +77,7 @@
         </div>
 
         <!-- Bộ lọc máy chủ -->
-        <div class="card border-0 shadow-sm mb-3">
+        <div class="card border-0 shadow-sm mb-3 filter-bar">
             <div class="card-body py-3">
                 <form method="get" action="${ctx}/audit-logs" class="row g-2 align-items-end">
                     <div class="col-12 col-sm-6 col-lg-3">
@@ -149,10 +149,6 @@
         </div>
 
         <!-- Bảng nhật ký -->
-        <style>
-            .audit-table th, .audit-table td { padding: 0.5rem 0.55rem; vertical-align: middle; }
-            .audit-table th { font-size: 0.72rem; white-space: nowrap; }
-        </style>
         <div class="card border-0 shadow-sm">
             <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle mb-0 audit-table">

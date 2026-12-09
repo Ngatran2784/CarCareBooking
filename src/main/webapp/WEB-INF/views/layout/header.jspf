@@ -1,6 +1,6 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
-<%-- Phân định cờ vai trò chuẩn hệ thống CarCareBooking --%>
+<%-- Cờ vai trò dùng chung cho mọi trang --%>
 <c:set var="cu" value="${sessionScope.currentUser}" />
 <c:set var="isAdmin" value="${cu != null && cu.hasRole('ADMIN')}" />
 <c:set var="isManager" value="${cu != null && cu.hasRole('MANAGER')}" />
@@ -26,202 +26,141 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><c:out value="${pageTitle != null ? pageTitle : 'CarCareBooking - Hệ thống Chăm sóc Xe Chuyên nghiệp'}" /></title>
-    <!-- Google Fonts: Be Vietnam Pro -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Bootstrap 5 CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Bootstrap Icons -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-    <!-- Custom Enterprise Design System CSS -->
-    <link href="${ctx}/assets/css/style.css?v=8" rel="stylesheet">
-    <link href="${ctx}/assets/css/workspace.css?v=8" rel="stylesheet">
-    <!-- CSRF Token Meta -->
+    <title><c:out value="${pageTitle != null ? pageTitle : 'CarCare - Chăm sóc xe chuyên nghiệp'}" /></title>
+<%@ include file="/WEB-INF/views/layout/head.jspf" %>
     <meta name="csrf-token" content="<c:out value='${sessionScope.CSRF_TOKEN != null ? sessionScope.CSRF_TOKEN : ""}' />">
 </head>
 <body class="${isCustomer ? 'portal-customer' : (isShopStaff ? 'portal-staff' : 'portal-public')}">
 
-    <a class="skip-link visually-hidden-focusable" href="#main-content">Chuyển đến nội dung</a>
-    <header class="app-topbar sticky-top">
-        <nav class="navbar navbar-expand-xl" aria-label="Điều hướng đầu trang">
-            <div class="${isShopStaff ? 'staff-topbar' : 'container-xl'}">
-                <c:choose>
-                    <c:when test="${isShopStaff}">
-                        <div class="staff-location">
-                            <button class="btn topbar-icon d-md-none" type="button" data-bs-toggle="offcanvas"
-                                    data-bs-target="#sidebarMenu" aria-controls="sidebarMenu" aria-label="Mở menu">
-                                <i class="bi bi-list" aria-hidden="true"></i>
-                            </button>
-                            <button class="btn topbar-icon d-none d-md-inline-flex" type="button" id="sidebarToggle"
-                                    aria-controls="sidebarMenu" aria-expanded="true" aria-label="Thu gọn thanh bên">
-                                <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
-                            </button>
-                            <div class="staff-breadcrumb">
-                                <a class="d-none d-lg-inline" href="${ctx}/home">Không gian làm việc</a>
-                                <i class="bi bi-chevron-right d-none d-lg-inline" aria-hidden="true"></i>
-                                <span id="workspaceLocation">Tổng quan</span>
-                            </div>
-                        </div>
-                    </c:when>
-                    <c:otherwise>
-                        <a class="navbar-brand d-flex align-items-center gap-2 m-0" href="${ctx}/home">
-                            <span class="brand-icon-wrapper"><i class="bi bi-car-front-fill" aria-hidden="true"></i></span>
-                            <span>CarCare<span class="text-primary">Booking</span></span>
-                        </a>
-                        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse"
-                                data-bs-target="#topNavMenu" aria-controls="topNavMenu" aria-expanded="false" aria-label="Mở điều hướng">
-                            <span class="navbar-toggler-icon"></span>
+<a class="skip-link visually-hidden-focusable" href="#main-content">Chuyển đến nội dung</a>
+<header class="app-topbar">
+    <nav class="navbar navbar-expand-xl" aria-label="Điều hướng đầu trang">
+        <div class="${isShopStaff ? 'staff-topbar' : 'container-xl'}">
+            <c:choose>
+                <c:when test="${isShopStaff}">
+                    <div class="staff-location">
+                        <button class="btn topbar-icon d-md-none" type="button" data-bs-toggle="offcanvas"
+                                data-bs-target="#sidebarMenu" aria-controls="sidebarMenu" aria-label="Mở menu">
+                            <i class="bi bi-list" aria-hidden="true"></i>
                         </button>
-                    </c:otherwise>
-                </c:choose>
-                <div class="${isShopStaff ? 'staff-topbar-actions' : 'collapse navbar-collapse'}" id="topNavMenu">
-                    <!-- Menu ngang dành riêng cho KHÁCH HÀNG -->
-                    <c:if test="${isCustomer || cu == null}">
-                        <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-4 customer-portal-nav">
-                            <li class="nav-item">
-                                <a class="nav-link" href="${ctx}/home"><i class="bi bi-house-door"></i>Trang chủ</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="${ctx}/services"><i class="bi bi-stars"></i>Dịch vụ</a>
-                            </li>
-                            <c:if test="${isCustomer}">
-                                <li class="nav-item">
-                                    <a class="nav-link" href="${ctx}/vehicles"><i class="bi bi-car-front"></i>Xe của tôi</a>
-                                </li>
-                                <li class="nav-item dropdown">
-                                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                        <i class="bi bi-calendar2-check"></i>Lịch hẹn
-                                    </a>
-                                    <ul class="dropdown-menu">
-                                        <li>
-                                            <a class="dropdown-item" href="${ctx}/bookings">
-                                                <i class="bi bi-calendar-event text-primary"></i>Lịch hẹn của tôi
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item" href="${ctx}/booking-history">
-                                                <i class="bi bi-clock-history text-primary"></i>Lịch sử đặt lịch
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item" href="${ctx}/home#progress">
-                                                <i class="bi bi-activity text-primary"></i>Theo dõi tiến độ
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item" href="${ctx}/additional-services">
-                                                <i class="bi bi-plus-circle text-primary"></i>Dịch vụ phát sinh
-                                            </a>
-                                        </li>
-                                    </ul>
-                                </li>
-                                <li class="nav-item dropdown">
-                                    <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                        <i class="bi bi-wallet2"></i>Giao dịch
-                                    </a>
-                                    <ul class="dropdown-menu">
-                                        <li>
-                                            <a class="dropdown-item" href="${ctx}/invoices">
-                                                <i class="bi bi-receipt text-primary"></i>Hóa đơn
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item" href="${ctx}/invoices?status=PAID">
-                                                <i class="bi bi-credit-card-2-back text-primary"></i>Lịch sử thanh toán
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item" href="${ctx}/reviews">
-                                                <i class="bi bi-star text-primary"></i>Đánh giá dịch vụ
-                                            </a>
-                                        </li>
-                                    </ul>
-                                </li>
-                            </c:if>
-                        </ul>
-                    </c:if>
+                        <button class="btn topbar-icon d-none d-md-inline-flex" type="button" id="sidebarToggle"
+                                aria-controls="sidebarMenu" aria-expanded="true" aria-label="Thu gọn thanh bên">
+                            <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
+                        </button>
+                        <div class="staff-breadcrumb">
+                            <a class="d-none d-lg-inline" href="${ctx}/home">Không gian làm việc</a>
+                            <i class="bi bi-chevron-right d-none d-lg-inline" aria-hidden="true"></i>
+                            <span id="workspaceLocation">Tổng quan</span>
+                        </div>
+                    </div>
+                </c:when>
+                <c:otherwise>
+                    <c:set var="brandId" value="topBrand" />
+                    <%@ include file="/WEB-INF/views/layout/brand.jspf" %>
+                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
+                            data-bs-target="#topNavMenu" aria-controls="topNavMenu" aria-expanded="false" aria-label="Mở điều hướng">
+                        <span class="navbar-toggler-icon"></span>
+                    </button>
+                </c:otherwise>
+            </c:choose>
 
-                    <!-- Khối CTA, Thông báo & Tài khoản -->
-                    <ul class="navbar-nav ms-auto gap-2 ${isShopStaff ? 'staff-account-actions' : 'customer-portal-actions'}">
-                        <c:choose>
-                            <c:when test="${cu != null}">
-                                <c:if test="${isCustomer}">
-                                    <li class="nav-item me-lg-1">
-                                        <a class="btn btn-book-now" href="${ctx}/bookings?action=create">
-                                            <i class="bi bi-calendar2-plus"></i>Đặt lịch ngay
-                                        </a>
-                                    </li>
-                                </c:if>
-                                <li class="nav-item">
-                                    <a class="nav-link ${isCustomer ? 'notif-icon-btn' : 'topbar-icon'}" href="${ctx}/notifications" title="Thông báo hệ thống" aria-label="Thông báo hệ thống">
-                                        <i class="bi bi-bell fs-5"></i>
-                                    </a>
-                                </li>
-                                <li class="nav-item dropdown">
-                                    <a class="nav-link dropdown-toggle d-flex align-items-center gap-2 user-profile-btn" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                        <div class="user-avatar-circle">
-                                            <c:out value="${not empty cu.fullName ? cu.fullName.substring(0, 1).toUpperCase() : 'U'}" />
-                                        </div>
-                                        <div class="text-start d-none d-sm-block pe-1">
-                                            <div class="fw-semibold small leading-tight user-profile-name"><c:out value="${cu.fullName}" /></div>
-                                            <div class="user-profile-role"><c:out value="${cu.primaryRoleLabelVi}" /></div>
-                                        </div>
-                                    </a>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
-                                        <li class="px-3 py-2 border-bottom">
-                                            <div class="fw-bold small text-dark"><c:out value="${cu.fullName}" /></div>
-                                            <div class="text-muted small"><c:out value="${cu.email}" /></div>
-                                            <span class="badge bg-primary-subtle text-primary mt-1">
-                                                <i class="bi bi-shield-check me-1"></i><c:out value="${cu.primaryRoleLabelVi}" />
-                                            </span>
-                                        </li>
-                                        <li>
-                                            <a class="dropdown-item py-2" href="${ctx}/users?action=profile">
-                                                <i class="bi bi-person-lock me-2 text-primary"></i>Tài khoản &amp; Đổi mật khẩu
-                                            </a>
-                                        </li>
-                                        <c:if test="${isCustomer}">
-                                            <li>
-                                                <a class="dropdown-item py-2" href="${ctx}/customers?action=profile">
-                                                    <i class="bi bi-person-vcard me-2 text-primary"></i>Hồ sơ khách hàng
-                                                </a>
-                                            </li>
-                                        </c:if>
-                                        <li><hr class="dropdown-divider my-1"></li>
-                                        <li>
-                                            <form method="post" action="${ctx}/auth" class="m-0">
-                                                <input type="hidden" name="action" value="logout" />
-                                                <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
-                                                <button type="submit" class="dropdown-item py-2 text-danger">
-                                                    <i class="bi bi-box-arrow-right me-2"></i>Đăng xuất
-                                                </button>
-                                            </form>
-                                        </li>
-                                    </ul>
-                                </li>
-                            </c:when>
-                            <c:otherwise>
-                                <li class="nav-item">
-                                    <a class="btn btn-outline-primary btn-sm px-3" href="${ctx}/auth?action=login">
-                                        <i class="bi bi-box-arrow-in-right me-1"></i>Đăng nhập
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="btn btn-primary btn-sm px-3" href="${ctx}/auth?action=register">
-                                        <i class="bi bi-person-plus me-1"></i>Đăng ký
-                                    </a>
-                                </li>
-                            </c:otherwise>
-                        </c:choose>
+            <div class="${isShopStaff ? 'staff-topbar-actions' : 'collapse navbar-collapse'}" id="topNavMenu">
+                <%-- Menu ngang cho khách hàng và khách vãng lai --%>
+                <c:if test="${isCustomer || cu == null}">
+                    <ul class="navbar-nav me-auto mb-2 mb-xl-0 ms-xl-4 customer-portal-nav">
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/home"><i class="bi bi-house-door"></i>Trang chủ</a></li>
+                        <li class="nav-item"><a class="nav-link" href="${ctx}/services"><i class="bi bi-stars"></i>Dịch vụ</a></li>
+                        <c:if test="${isCustomer}">
+                            <li class="nav-item"><a class="nav-link" href="${ctx}/vehicles"><i class="bi bi-car-front"></i>Xe của tôi</a></li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="bi bi-calendar2-check"></i>Lịch hẹn
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item" href="${ctx}/bookings"><i class="bi bi-calendar-event"></i>Lịch hẹn của tôi</a></li>
+                                    <li><a class="dropdown-item" href="${ctx}/booking-history"><i class="bi bi-clock-history"></i>Lịch sử đặt lịch</a></li>
+                                    <li><a class="dropdown-item" href="${ctx}/home#progress"><i class="bi bi-activity"></i>Theo dõi tiến độ</a></li>
+                                    <li><a class="dropdown-item" href="${ctx}/additional-services"><i class="bi bi-plus-circle"></i>Dịch vụ phát sinh</a></li>
+                                </ul>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="bi bi-wallet2"></i>Giao dịch
+                                </a>
+                                <ul class="dropdown-menu">
+                                    <li><a class="dropdown-item" href="${ctx}/invoices"><i class="bi bi-receipt"></i>Hóa đơn</a></li>
+                                    <li><a class="dropdown-item" href="${ctx}/invoices?status=PAID"><i class="bi bi-credit-card-2-back"></i>Lịch sử thanh toán</a></li>
+                                    <li><a class="dropdown-item" href="${ctx}/reviews"><i class="bi bi-star"></i>Đánh giá dịch vụ</a></li>
+                                </ul>
+                            </li>
+                        </c:if>
                     </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
+                </c:if>
 
-    <!-- Khối bố cục chính -->
-    <div class="app-layout d-flex flex-grow-1 w-100">
+                <%-- Đặt lịch, giao diện sáng/tối, thông báo, tài khoản --%>
+                <ul class="navbar-nav ms-auto align-items-center gap-2 ${isShopStaff ? 'staff-account-actions' : 'customer-portal-actions'}">
+                    <c:if test="${isCustomer}">
+                        <li class="nav-item">
+                            <a class="btn btn-book-now" href="${ctx}/bookings?action=create"><i class="bi bi-calendar2-plus"></i>Đặt lịch ngay</a>
+                        </li>
+                    </c:if>
+                    <li class="nav-item">
+                        <button type="button" class="btn topbar-icon theme-toggle" data-theme-toggle
+                                title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng hoặc tối">
+                            <i class="bi bi-moon-stars icon-light" aria-hidden="true"></i>
+                            <i class="bi bi-sun icon-dark" aria-hidden="true"></i>
+                        </button>
+                    </li>
+                    <c:choose>
+                        <c:when test="${cu != null}">
+                            <li class="nav-item">
+                                <a class="topbar-icon" href="${ctx}/notifications" title="Thông báo">
+                                    <i class="bi bi-bell" aria-hidden="true"></i>
+                                    <span class="visually-hidden">Thông báo</span>
+                                    <c:if test="${unreadNotifications > 0}">
+                                        <span class="notif-dot">${unreadNotifications > 99 ? '99+' : unreadNotifications}<span class="visually-hidden"> chưa đọc</span></span>
+                                    </c:if>
+                                </a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle user-profile-btn" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <span class="user-avatar-circle">
+                                        <c:out value="${not empty cu.fullName ? cu.fullName.substring(0, 1).toUpperCase() : 'U'}" />
+                                    </span>
+                                    <span class="text-start d-none d-sm-block">
+                                        <span class="d-block fw-semibold small user-profile-name"><c:out value="${cu.fullName}" /></span>
+                                        <span class="d-block user-profile-role"><c:out value="${cu.primaryRoleLabelVi}" /></span>
+                                    </span>
+                                </a>
+                                <ul class="dropdown-menu dropdown-menu-end mt-2">
+                                    <li class="px-3 py-2 mb-1 border-bottom">
+                                        <div class="fw-semibold small"><c:out value="${cu.fullName}" /></div>
+                                        <div class="text-muted small text-truncate"><c:out value="${cu.email}" /></div>
+                                    </li>
+                                    <li><a class="dropdown-item" href="${ctx}/users?action=profile"><i class="bi bi-person-lock"></i>Tài khoản &amp; mật khẩu</a></li>
+                                    <c:if test="${isCustomer}">
+                                        <li><a class="dropdown-item" href="${ctx}/customers?action=profile"><i class="bi bi-person-vcard"></i>Hồ sơ khách hàng</a></li>
+                                    </c:if>
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li>
+                                        <form method="post" action="${ctx}/auth" class="m-0">
+                                            <input type="hidden" name="action" value="logout" />
+                                            <input type="hidden" name="csrfToken" value="${sessionScope.CSRF_TOKEN}" />
+                                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right"></i>Đăng xuất</button>
+                                        </form>
+                                    </li>
+                                </ul>
+                            </li>
+                        </c:when>
+                        <c:otherwise>
+                            <li class="nav-item"><a class="btn btn-outline-primary btn-sm px-3" href="${ctx}/auth?action=login"><i class="bi bi-box-arrow-in-right"></i>Đăng nhập</a></li>
+                            <li class="nav-item"><a class="btn btn-primary btn-sm px-3" href="${ctx}/auth?action=register"><i class="bi bi-person-plus"></i>Đăng ký</a></li>
+                        </c:otherwise>
+                    </c:choose>
+                </ul>
+            </div>
+        </div>
+    </nav>
+</header>
+
+<div class="app-layout d-flex flex-grow-1 w-100">

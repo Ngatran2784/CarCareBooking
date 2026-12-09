@@ -12,10 +12,9 @@
     <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid px-md-4'} py-3">
 
         <!-- TIÊU ĐỀ -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
-                    <i class="bi bi-calendar2-check text-primary me-2"></i>
                     Đặt lịch chăm sóc xe
                 </h1>
                 <p class="text-muted mb-0">
@@ -41,48 +40,11 @@
         </c:if>
 
         <c:if test="${param.msg == 'created'}">
-            <div class="alert alert-success">
+            <div class="alert alert-success" data-flash>
                 <i class="bi bi-check-circle me-2"></i>
                 Đặt lịch hẹn thành công!
             </div>
         </c:if>
-
-        <!-- THANH CÁC BƯỚC -->
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body py-3">
-                <div class="row g-3 text-center">
-
-                    <div class="col-6 col-md-3">
-                        <div class="text-primary fw-bold">
-                            <i class="bi bi-1-circle-fill me-1"></i>
-                            Phương tiện
-                        </div>
-                    </div>
-
-                    <div class="col-6 col-md-3">
-                        <div class="text-primary fw-bold">
-                            <i class="bi bi-2-circle-fill me-1"></i>
-                            Dịch vụ
-                        </div>
-                    </div>
-
-                    <div class="col-6 col-md-3">
-                        <div class="text-primary fw-bold">
-                            <i class="bi bi-3-circle-fill me-1"></i>
-                            Thời gian
-                        </div>
-                    </div>
-
-                    <div class="col-6 col-md-3">
-                        <div class="text-primary fw-bold">
-                            <i class="bi bi-4-circle-fill me-1"></i>
-                            Xác nhận
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-        </div>
 
         <form method="post"
               action="${pageContext.request.contextPath}/bookings"
@@ -101,10 +63,6 @@
                         <div class="card-body p-4">
 
                             <div class="d-flex align-items-center mb-4">
-                                <div class="rounded-circle bg-primary bg-opacity-10
-                                            text-primary p-3 me-3">
-                                    <i class="bi bi-car-front-fill fs-4"></i>
-                                </div>
 
                                 <div>
                                     <h5 class="fw-bold mb-1">
@@ -204,10 +162,6 @@
                         <div class="card-body p-4">
 
                             <div class="d-flex align-items-center mb-4">
-                                <div class="rounded-circle bg-success bg-opacity-10
-                                            text-success p-3 me-3">
-                                    <i class="bi bi-tools fs-4"></i>
-                                </div>
 
                                 <div>
                                     <h5 class="fw-bold mb-1">
@@ -254,8 +208,7 @@
                                                     <div class="text-primary fw-bold">
                                                         <fmt:formatNumber
                                                             value="${s.basePrice}"
-                                                            pattern="#,##0.##" />
-                                                        VNĐ
+                                                            pattern="#,##0" /> ₫
                                                     </div>
 
                                                 </div>
@@ -295,10 +248,6 @@
                         <div class="card-body p-4">
 
                             <div class="d-flex align-items-center mb-4">
-                                <div class="rounded-circle bg-warning bg-opacity-10
-                                            text-warning p-3 me-3">
-                                    <i class="bi bi-calendar-week fs-4"></i>
-                                </div>
 
                                 <div>
                                     <h5 class="fw-bold mb-1">
@@ -361,10 +310,6 @@
                         <div class="card-body p-4">
 
                             <div class="d-flex align-items-center mb-3">
-                                <div class="rounded-circle bg-info bg-opacity-10
-                                            text-info p-3 me-3">
-                                    <i class="bi bi-clipboard-check fs-4"></i>
-                                </div>
 
                                 <div>
                                     <h5 class="fw-bold mb-1">
@@ -417,11 +362,10 @@
                 <div class="col-lg-4">
 
                     <div class="card border-0 shadow-sm"
-                         style="position:sticky; top:20px;">
+                         style="position:sticky; top:88px;">
 
-                        <div class="card-header bg-primary text-white py-3">
+                        <div class="card-header">
                             <h5 class="fw-bold mb-0">
-                                <i class="bi bi-receipt me-2"></i>
                                 Tóm tắt đặt lịch
                             </h5>
                         </div>
@@ -461,7 +405,7 @@
 
                             <div class="text-primary fw-bold fs-3 mt-2"
                                  id="estimatedTotal">
-                                0 VNĐ
+                                0 ₫
                             </div>
 
                             <div class="alert alert-info small mt-4 mb-0">
@@ -581,7 +525,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         document.getElementById("selectedServiceCount").textContent = selectedServices.length;
         document.getElementById("estimatedDuration").textContent = totalDuration + " phút";
-        document.getElementById("estimatedTotal").textContent = totalPrice.toLocaleString("vi-VN") + " VNĐ";
+        document.getElementById("estimatedTotal").textContent = totalPrice.toLocaleString("vi-VN") + " ₫";
 
         if (selectedServices.length === 0) {
             summaryServices.textContent = "Chưa chọn dịch vụ";

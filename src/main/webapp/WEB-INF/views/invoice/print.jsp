@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="In hóa đơn ${invoice.invoiceCode} - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
@@ -41,7 +41,8 @@
                 <!-- Header trung tâm -->
                 <div class="d-flex justify-content-between align-items-start border-bottom pb-4 mb-4">
                     <div>
-                        <h4 class="fw-bold text-primary mb-1"><i class="bi bi-car-front-fill me-2"></i>TRUNG TÂM CHĂM SÓC XE CARCAREBOOKING</h4>
+                        <img src="${ctx}/img/logo.png" alt="CarCare" width="96" height="96" class="mb-2 d-block">
+                        <h4 class="fw-bold mb-1">TRUNG TÂM CHĂM SÓC XE CARCARE</h4>
                         <div class="small text-muted">Địa chỉ: 123 Nguyễn Văn Cừ, Quận 5, TP. Hồ Chí Minh</div>
                         <div class="small text-muted">Hotline: 1900 6868 &middot; Email: support@carcare.vn</div>
                     </div>

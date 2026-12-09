@@ -7,7 +7,7 @@
 <main id="main-content" class="content-wrapper">
     <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'}">
         <!-- Tiêu đề trang -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
                     <c:choose>
@@ -51,7 +51,7 @@
 
         <!-- Thông báo phản hồi -->
         <c:if test="${not empty param.msg}">
-            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert" data-flash>
                 <i class="bi bi-check-circle-fill me-2 fs-5 flex-shrink-0"></i>
                 <div><c:out value="${param.msg}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
@@ -71,7 +71,7 @@
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 border-bottom">
                         <h6 class="card-title mb-0 fw-bold text-dark">
-                            <i class="bi bi-card-text text-primary me-2"></i>Thông tin tài khoản & Hồ sơ
+                            Thông tin tài khoản & Hồ sơ
                         </h6>
                     </div>
                     <div class="card-body p-4">
@@ -191,7 +191,7 @@
                         <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
                             <div>
                                 <h6 class="card-title mb-0 fw-bold text-dark">
-                                    <i class="bi bi-car-front text-primary me-2"></i>Phương tiện xe sở hữu
+                                    Phương tiện xe sở hữu
                                 </h6>
                                 <small class="text-muted">Các xe đã đăng ký phục vụ đặt lịch và điều phối dịch vụ.</small>
                             </div>

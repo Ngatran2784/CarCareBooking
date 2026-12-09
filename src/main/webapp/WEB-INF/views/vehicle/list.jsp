@@ -7,7 +7,7 @@
 <main id="main-content" class="content-wrapper workspace-page">
     <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'}">
         <div class="page-eyebrow">${isCustomerView ? 'Phương tiện cá nhân' : 'Quản lý phương tiện'}</div>
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
                     <c:choose>
@@ -55,7 +55,7 @@
 
         <!-- Thông báo hệ thống -->
         <c:if test="${not empty param.msg}">
-            <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <div class="alert alert-success alert-dismissible fade show" role="alert" data-flash>
                 <i class="bi bi-check-circle-fill me-2"></i><c:out value="${param.msg}" />
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
             </div>
@@ -69,7 +69,7 @@
 
         <!-- Bộ lọc và tìm kiếm cho nhân viên -->
         <c:if test="${!isCustomerView}">
-            <div class="card border-0 shadow-sm mb-4">
+            <div class="card border-0 shadow-sm mb-4 filter-bar">
                 <div class="card-body">
                     <form method="get" action="${pageContext.request.contextPath}/vehicles" class="row g-2 align-items-center">
                         <input type="hidden" name="action" value="list" />

@@ -38,7 +38,7 @@ Tài liệu này quy định danh mục kịch bản kiểm thử (Test Cases) c
 | **RBAC-01** | Quản trị viên (`ADMIN`) truy cập trang quản lý người dùng | Đã đăng nhập tài khoản `admin` | 1. Truy cập trực tiếp URL `/users`<br>2. Kiểm tra mã phản hồi HTTP | HTTP Status **200 OK**, hiển thị danh sách người dùng hệ thống. |
 | **RBAC-02** | Khách hàng (`CUSTOMER`) cố tình truy cập trang quản trị `/users` | Đã đăng nhập tài khoản `customer` | 1. Gõ trực tiếp trên thanh địa chỉ URL `/carcare/users` | `AuthFilter` nhận diện người dùng thiếu quyền `ADMIN`/`MANAGER`, trả về mã **HTTP 403 Forbidden** và hiển thị trang lỗi 403. |
 | **RBAC-03** | Kỹ thuật viên (`TECHNICIAN`) chỉ truy cập chức năng kỹ thuật | Đã đăng nhập tài khoản `technician` | 1. Truy cập `/jobs`, `/inspection`<br>2. Truy cập `/users` | Truy cập được các chức năng kỹ thuật; bị chặn HTTP 403 khi truy cập quản trị người dùng `/users`. |
-| **RBAC-04** | Cho phép tài nguyên tĩnh công khai | Người dùng chưa đăng nhập | 1. Tải tài nguyên `/assets/css/style.css`, `/assets/js/main.js`, favicon | `AuthFilter` cho phép truy cập trực tiếp, HTTP Status **200 OK**. |
+| **RBAC-04** | Cho phép tài nguyên tĩnh công khai | Người dùng chưa đăng nhập | 1. Tải tài nguyên `/css/style.css`, `/js/main.js`, favicon | `AuthFilter` cho phép truy cập trực tiếp, HTTP Status **200 OK**. |
 
 ---
 

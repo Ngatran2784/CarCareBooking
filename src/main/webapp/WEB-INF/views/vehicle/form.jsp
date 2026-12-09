@@ -7,7 +7,7 @@
 <main id="main-content" class="content-wrapper">
     <div class="${isCustomer ? 'customer-portal-container' : 'container-fluid'}">
         <!-- Tiêu đề trang -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
                     <c:choose>
@@ -42,7 +42,7 @@
                 <div class="card border-0 shadow-sm">
                     <div class="card-header bg-white py-3 border-bottom">
                         <h6 class="card-title mb-0 fw-bold text-dark">
-                            <i class="bi bi-car-front-fill text-primary me-2"></i>Thông số kỹ thuật phương tiện
+                            Thông số kỹ thuật phương tiện
                         </h6>
                     </div>
                     <div class="card-body p-4">

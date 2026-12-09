@@ -6,10 +6,9 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid py-3">
-        <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-4 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
-                    <i class="bi bi-person-gear text-primary me-2"></i>
                     ${isEdit ? 'Chỉnh sửa tài khoản &amp; phân quyền' : 'Tạo tài khoản người dùng mới'}
                 </h1>
                 <p class="text-muted small mb-0">Hệ thống tự động đồng bộ hồ sơ khách hàng hoặc nhân sự xưởng theo vai trò được gán.</p>

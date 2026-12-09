@@ -86,12 +86,13 @@ Chỉ sử dụng các tài khoản seed sau trên CSDL phát triển hoặc dem
 
 | Thư mục | Nội dung |
 |---|---|
-| `src/main/java/com/carcare/controller` | Servlet tiếp nhận request, kiểm tra tham số và chọn JSP hoặc chuyển hướng |
-| `src/main/java/com/carcare/service` | Quy tắc nghiệp vụ và điều phối các thao tác |
-| `src/main/java/com/carcare/dal` | DAO, câu lệnh SQL, giao dịch và kết nối qua `DBContext` |
-| `src/main/java/com/carcare/model` | Đối tượng dữ liệu và trạng thái nghiệp vụ |
-| `src/main/java/com/carcare/filter` và `util` | Mã hóa UTF-8, phân quyền, tiện ích validation, CSRF và bảo mật |
-| `src/main/webapp/WEB-INF/views` và `assets` | JSP, thành phần giao diện dùng chung, CSS, JavaScript, hình ảnh |
+| `src/main/java/controller` | Servlet tiếp nhận request, kiểm tra tham số và chọn JSP hoặc chuyển hướng |
+| `src/main/java/controller/filter` | Filter mã hóa UTF-8 và phân quyền truy cập |
+| `src/main/java/model/bean` | Đối tượng dữ liệu (bean) và các enum trạng thái nghiệp vụ |
+| `src/main/java/model/bo` | Xử lý nghiệp vụ (business object): quy tắc và điều phối thao tác |
+| `src/main/java/model/dao` | DAO: câu lệnh SQL và giao dịch với SQL Server |
+| `src/main/java/common` | Dùng chung: kết nối CSDL `DBContext`, validation, CSRF, bảo mật, định dạng |
+| `src/main/webapp/WEB-INF/views`, `css`, `js`, `img` | JSP, thành phần giao diện dùng chung, CSS, JavaScript, hình ảnh |
 | `database`, `docs`, `scripts`, `src/test/java` | Schema và seed, tài liệu, công cụ chạy, kiểm thử |
 
 Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra phiên đăng nhập, quyền truy cập. Servlet đọc tham số và gọi DAO hoặc Service. DAO lấy kết nối từ DBContext, dùng PreparedStatement để truyền tham số và đóng tài nguyên JDBC bằng try-with-resources; thao tác nhiều bước chạy trong transaction (commit khi thành công, rollback khi lỗi). Servlet đặt dữ liệu bằng request.setAttribute() và forward đến JSP cho lần hiển thị đó. Sau thao tác ghi thành công, sendRedirect() đưa trình duyệt tới URL đích. JSP dùng EL và JSTL để hiển thị, còn HttpSession lưu thông tin đăng nhập giữa các request.

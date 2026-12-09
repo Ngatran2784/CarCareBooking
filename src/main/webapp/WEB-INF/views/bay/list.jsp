@@ -21,7 +21,7 @@
     <c:out value="${error}"/>
 </div>
 </c:if>
-<c:if test="${not empty successMessage}"><div class="alert alert-success" role="status"><c:out value="${successMessage}"/></div></c:if>
+<c:if test="${not empty successMessage}"><div class="alert alert-success" role="status" data-flash><c:out value="${successMessage}"/></div></c:if>
 <c:if test="${ready}">
 <%@ include file="form.jsp" %>
 <section class="card mb-4">
@@ -105,4 +105,4 @@
 </tr>
 </c:forEach>
 <c:if test="${empty details}"><tr><td colspan="6" class="text-center text-muted py-4">Chưa có lịch bảo trì.</td></tr></c:if>
-</tbody></table></div></div></section></c:if></div></main><script src="${ctx}/assets/js/catalog.js?v=7" defer></script><%@ include file="../layout/footer.jspf" %>
+</tbody></table></div></div></section></c:if></div></main><script src="${ctx}/js/catalog.js?v=7" defer></script><%@ include file="../layout/footer.jspf" %>

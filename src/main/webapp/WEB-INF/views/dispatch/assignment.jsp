@@ -6,7 +6,7 @@
 
 <main id="main-content" class="content-wrapper">
     <div class="container-fluid py-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">Điều phối lịch hẹn <span class="text-primary"><c:out value="${booking.bookingCode}" /></span></h1>
                 <p class="text-muted small mb-0">
@@ -35,7 +35,7 @@
         </div>
 
         <c:if test="${not empty successMessage}">
-            <div class="alert alert-success" role="status"><i class="bi bi-check-circle me-2"></i><c:out value="${successMessage}" /></div>
+            <div class="alert alert-success" role="status" data-flash><i class="bi bi-check-circle me-2"></i><c:out value="${successMessage}" /></div>
         </c:if>
         <c:if test="${not empty errorMessage}">
             <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-triangle me-2"></i><c:out value="${errorMessage}" /></div>
@@ -106,7 +106,7 @@
         <!-- Phân công hiện tại & Chuyển đổi khoang/KTV -->
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3">
-                <h5 class="fw-bold mb-0"><i class="bi bi-arrow-left-right me-2 text-primary"></i>Danh sách phân công &amp; Chuyển đổi khoang / KTV</h5>
+                <h5 class="fw-bold mb-0">Danh sách phân công &amp; Chuyển đổi khoang / KTV</h5>
             </div>
             <div class="card-body">
                 <c:choose>

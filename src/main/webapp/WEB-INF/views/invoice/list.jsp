@@ -1,5 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
-<%@ page import="com.carcare.util.FormatUtil" %>
+<%@ page import="common.FormatUtil" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <c:set var="pageTitle" value="Hóa đơn & Thanh toán - CarCareBooking" />
 <%@ include file="../layout/header.jspf" %>
@@ -8,10 +8,9 @@
 <main id="main-content" class="content-wrapper">
     <div class="${isCustomer ? 'customer-portal-container py-3' : 'container-fluid'}">
         <!-- Tiêu đề trang & Tác vụ -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 page-head">
             <div>
                 <h1 class="page-title fw-bold mb-1">
-                    <i class="bi bi-receipt text-primary me-2"></i>
                     <c:choose>
                         <c:when test="${canManageInvoices}">Quản lý Hóa đơn, Thanh toán &amp; Bàn giao xe</c:when>
                         <c:otherwise>Hóa đơn dịch vụ của tôi</c:otherwise>
@@ -38,7 +37,7 @@
 
         <!-- Thông báo kết quả thao tác -->
         <c:if test="${not empty successMessage}">
-            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert">
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center" role="alert" data-flash>
                 <i class="bi bi-check-circle-fill me-2"></i>
                 <div><c:out value="${successMessage}" /></div>
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
@@ -53,7 +52,7 @@
         </c:if>
 
         <!-- Thẻ tổng hợp nhanh -->
-        <div class="row g-4 mb-4">
+        <div class="row mb-4 kpi-strip">
             <div class="col-sm-6 col-xl-3">
                 <div class="stat-card">
                     <div class="d-flex justify-content-between align-items-center">
@@ -111,7 +110,7 @@
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <span class="fw-bold text-dark">
-                        <i class="bi bi-patch-check-fill text-success me-2"></i>Lịch hẹn đã đạt kiểm định QC — Sẵn sàng lập hóa đơn
+                        Lịch hẹn đã đạt kiểm định QC — Sẵn sàng lập hóa đơn
                     </span>
                     <span class="badge badge-subtle-success">${eligibleBookings != null ? eligibleBookings.size() : 0} lịch hẹn</span>
                 </div>
@@ -142,7 +141,7 @@
                                                 <small class="text-muted"><c:out value="${eb.customerPhone}" /> &middot; Hạng <c:out value="${membershipLabels[eb.membershipLevel]}" default="—" /></small>
                                             </td>
                                             <td>
-                                                <span class="badge badge-subtle-secondary font-monospace"><c:out value="${eb.licensePlate}" /></span>
+                                                <span class="plate"><c:out value="${eb.licensePlate}" /></span>
                                                 <div class="small text-muted"><c:out value="${eb.vehicleDisplay}" /></div>
                                             </td>
                                             <td class="text-end">${FormatUtil.formatCurrency(eb.mainServicesTotal)}</td>
@@ -188,7 +187,7 @@
         <!-- Bảng danh sách hóa đơn thực tế -->
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <span class="fw-bold text-dark"><i class="bi bi-cash-stack me-2 text-primary"></i>Danh sách chứng từ hóa đơn</span>
+                <span class="fw-bold text-dark">Danh sách chứng từ hóa đơn</span>
                 <form method="get" action="${ctx}/invoices" class="d-flex flex-wrap gap-2">
                     <c:if test="${canManageInvoices}">
                         <input type="text" name="keyword" value="<c:out value='${keyword}' />" class="form-control form-control-sm"
@@ -237,20 +236,20 @@
                                     <tr>
                                         <td>
                                             <a href="${ctx}/invoices?action=detail&id=${inv.invoiceId}" class="text-decoration-none">
-                                                <span class="badge badge-subtle-primary font-monospace"><c:out value="${inv.invoiceCode}" /></span>
+                                                <span class="fw-semibold font-monospace"><c:out value="${inv.invoiceCode}" /></span>
                                             </a>
                                             <div class="small text-muted mt-1"><c:out value="${inv.bookingCode}" /></div>
                                         </td>
                                         <td>
-                                            <div class="fw-semibold text-dark"><c:out value="${inv.customerName}" /></div>
+                                            <div class="fw-semibold text-nowrap"><c:out value="${inv.customerName}" /></div>
                                             <small class="text-muted">Hạng <c:out value="${membershipLabels[inv.membershipLevel]}" default="—" /></small>
                                         </td>
                                         <td>
-                                            <span class="badge badge-subtle-secondary font-monospace"><c:out value="${inv.licensePlate}" /></span>
+                                            <span class="plate"><c:out value="${inv.licensePlate}" /></span>
                                             <div class="small text-muted"><c:out value="${inv.vehicleDisplay}" /></div>
                                         </td>
                                         <td>
-                                            <div class="small fw-semibold text-dark">${FormatUtil.formatDateTime(inv.createdAt)}</div>
+                                            <div class="small text-nowrap">${FormatUtil.formatDateTime(inv.createdAt)}</div>
                                         </td>
                                         <td class="text-end fw-bold text-dark">${FormatUtil.formatCurrency(inv.totalAmount)}</td>
                                         <td class="text-end">

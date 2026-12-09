@@ -6,11 +6,9 @@
 <c:if test="${!isCustomer && cu != null}">
     <aside class="sidebar offcanvas-md offcanvas-start" tabindex="-1" id="sidebarMenu" aria-labelledby="sidebarMenuLabel">
         <div class="sidebar-brand">
-            <a class="d-flex align-items-center gap-2" href="${ctx}/home" aria-label="CarCareBooking">
-                <span class="brand-icon-wrapper"><i class="bi bi-car-front-fill" aria-hidden="true"></i></span>
-                <strong id="sidebarMenuLabel">CarCare<span>Booking</span></strong>
-            </a>
-            <button type="button" class="btn-close btn-close-white d-md-none" data-bs-dismiss="offcanvas"
+            <c:set var="brandId" value="sidebarMenuLabel" />
+            <%@ include file="/WEB-INF/views/layout/brand.jspf" %>
+            <button type="button" class="btn-close d-md-none" data-bs-dismiss="offcanvas"
                     data-bs-target="#sidebarMenu" aria-label="Đóng menu"></button>
         </div>
         <nav class="offcanvas-body flex-column" aria-label="Chức năng nghiệp vụ">
