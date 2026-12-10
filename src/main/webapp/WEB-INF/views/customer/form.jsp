@@ -71,7 +71,7 @@
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-header bg-white py-3 border-bottom">
                         <h6 class="card-title mb-0 fw-bold text-dark">
-                            Thông tin tài khoản & Hồ sơ
+                            Thông tin tài khoản &amp; Hồ sơ
                         </h6>
                     </div>
                     <div class="card-body p-4">
@@ -216,7 +216,7 @@
                                     <thead>
                                         <tr>
                                             <th style="width: 140px;">Biển số</th>
-                                            <th>Hãng & Dòng xe</th>
+                                            <th>Hãng &amp; Dòng xe</th>
                                             <th class="text-center">Phân loại</th>
                                             <th class="text-center">Năm SX</th>
                                             <th class="text-center">Màu sắc</th>

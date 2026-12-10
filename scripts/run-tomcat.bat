@@ -22,6 +22,10 @@ if errorlevel 1 (
 if not defined DB_HOST set "DB_HOST=127.0.0.1"
 if not defined DB_PORT set "DB_PORT=1433"
 if not defined DB_NAME set "DB_NAME=carcare_db"
+REM WAR khong chua db.properties: mac dinh Windows Authentication, trustServerCertificate chi cho may phat trien
+if not defined DB_URL set "DB_URL=jdbc:sqlserver://%DB_HOST%:%DB_PORT%;databaseName=%DB_NAME%;encrypt=true;trustServerCertificate=true;integratedSecurity=true"
+if not defined JDBC_AUTH_DIR set "JDBC_AUTH_DIR=%LOCALAPPDATA%\CarCareBooking\jdbc"
+if exist "%JDBC_AUTH_DIR%\mssql-jdbc_auth-12.10.2.x64.dll" set "PATH=%JDBC_AUTH_DIR%;%PATH%"
 set "CATALINA_OPTS=%CATALINA_OPTS% -Dfile.encoding=UTF-8"
 
 echo [1/2] Dong goi WAR...

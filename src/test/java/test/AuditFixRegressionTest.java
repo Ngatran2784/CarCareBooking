@@ -250,7 +250,8 @@ class AuditFixRegressionTest {
             Map<String, Object> washBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='WASHING' AND status='AVAILABLE' AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.bay_id=service_bays.bay_id AND a.status='IN_PROGRESS') ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             Map<String, Object> detBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='DETAILING' AND status='AVAILABLE' AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.bay_id=service_bays.bay_id AND a.status='IN_PROGRESS') ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
             Map<String, Object> mechBay = one(c, "SELECT bay_id FROM service_bays WHERE bay_type='MECHANICAL' ORDER BY bay_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY");
-            Map<String, Object> inspector = one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id WHERE s.staff_id<>? AND s.status<>'OFF_DUTY' AND u.status='ACTIVE' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY", tech1Staff);
+            // Điều kiện tiền đề: phải có một nhân viên độc lập khác tech1 (one() báo lỗi nếu không có)
+            one(c, "SELECT s.staff_id FROM staff s JOIN users u ON u.user_id=s.user_id WHERE s.staff_id<>? AND s.status<>'OFF_DUTY' AND u.status='ACTIVE' ORDER BY s.staff_id OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY", tech1Staff);
 
             try {
                 LocalDateTime t0 = LocalDateTime.now().plusDays(14).withHour(9).withMinute(0).withSecond(0).withNano(0);

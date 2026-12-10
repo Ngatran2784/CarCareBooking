@@ -42,10 +42,10 @@ Nếu đã clone trước đó, cập nhật bằng `git checkout main` rồi `g
 3. Trong trang server, chọn **Open launch configuration → Arguments**. Thêm dòng sau vào **VM arguments**, thay đường dẫn bằng thư mục chứa DLL xác thực của bạn.
 
    ```text
-   -Djava.library.path=C:\dev\jdbc-auth
+   -Djava.library.path=C:\Users\<tên-người-dùng>\AppData\Local\CarCareBooking\jdbc
    ```
 
-   Thư mục này cần chứa `mssql-jdbc_auth-12.10.2.x64.dll`. Tải gói JDBC 12.10.2 của Microsoft, lấy DLL x64 từ thư mục `auth/x64` và dùng đường dẫn tương ứng. [Tài liệu xác thực JDBC của Microsoft](https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties)
+   Thư mục này cần chứa `mssql-jdbc_auth-12.10.2.x64.dll`. Nên dùng đúng thư mục `%LOCALAPPDATA%\CarCareBooking\jdbc` vì `pom.xml` (khi chạy test) và `scripts/run-tomcat.bat` mặc định tìm DLL tại đó; thư mục khác thì truyền `-Djdbc.auth.dir=...` cho Maven hoặc đặt `JDBC_AUTH_DIR` cho script. Tải gói JDBC 12.10.2 của Microsoft, lấy DLL x64 từ thư mục `auth/x64` và dùng đường dẫn tương ứng. [Tài liệu xác thực JDBC của Microsoft](https://learn.microsoft.com/en-us/sql/connect/jdbc/setting-the-connection-properties)
 
 4. Trong **Open launch configuration → Environment**, thêm biến `DB_URL` với giá trị sau. Lưu cấu hình và khởi động lại server sau mỗi thay đổi biến môi trường.
 
@@ -109,10 +109,9 @@ Bắt đầu từ URL trong form JSP. Filter thiết lập UTF-8 và kiểm tra 
 
 Kết quả rà soát quyền thao tác, QC, làm lại, thu tiền và bàn giao cùng hướng dẫn chạy lại trên Eclipse: [Báo cáo quyền và luồng nghiệp vụ](docs/authorization-workflow-audit.md). Có thể dùng `scripts/test-authorization.ps1` để chạy trên CSDL kiểm thử riêng; thêm `-HttpBase` khi đã deploy Tomcat kiểm thử trỏ cùng CSDL.
 
-Tạo CSDL **riêng** bằng hai script SQL Server. Thay mọi tên `carcare_db` bằng tên CSDL kiểm thử trong bản sao của cả hai tệp. Các test có ghi dữ liệu. Đặt `DB_URL` trỏ tới đúng CSDL kiểm thử và thêm thư mục chứa DLL vào `PATH` khi dùng Windows Authentication.
+Các test có ghi dữ liệu nên **không chạy trên `carcare_db`**. Tạo CSDL riêng `carcare_test` bằng bản sao hai script SQL Server (thay mọi tên `carcare_db` bằng `carcare_test`), rồi sao chép `src/main/resources/db.properties.example` thành `src/test/resources/db.properties` và đổi `databaseName=carcare_test` (tệp này nằm trong `.gitignore`). Khi chạy JUnit, `target/test-classes` đứng trước `target/classes` nên tệp này thay cho cấu hình của ứng dụng; `mvn clean test` khi đó chạy được ngay. 14 test tích hợp chỉ chạy khi đặt `CARCARE_DB_TESTS=true` (và `CARCARE_HTTP_BASE` cho 3 test HTTP với một Tomcat kiểm thử riêng trỏ cùng CSDL):
 
 ```powershell
-$env:PATH = "C:\dev\jdbc-auth;$env:PATH"
 $env:DB_URL = 'jdbc:sqlserver://127.0.0.1:1433;databaseName=carcare_test;encrypt=true;trustServerCertificate=true;integratedSecurity=true'
 $env:CARCARE_DB_TESTS = 'true'
 mvn clean verify

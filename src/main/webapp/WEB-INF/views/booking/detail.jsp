@@ -25,7 +25,7 @@
             </c:when>
             <c:when test="${stepIndex != null}">
                 <ol class="booking-steps mb-4" aria-label="Tiến độ lịch hẹn">
-                    <c:forEach var="step" items="${['Đặt lịch', 'Xác nhận', 'Tiếp nhận xe', 'Đang thi công', 'Hoàn thành']}" varStatus="st">
+                    <c:forEach var="step" items="Đặt lịch,Xác nhận,Tiếp nhận xe,Đang thi công,Hoàn thành" varStatus="st">
                         <li class="${st.index < stepIndex ? 'is-done' : (st.index == stepIndex ? 'is-current' : '')}"
                             ${st.index == stepIndex ? 'aria-current="step"' : ''}>
                             <span class="booking-step-dot"><i class="bi ${st.index < stepIndex ? 'bi-check-lg' : 'bi-circle-fill'}"></i></span>

@@ -7,13 +7,13 @@
 <div class="page-eyebrow">Đội ngũ CarCare</div>
 <div class="page-hero">
     <div>
-        <h1 class="page-title fw-bold mb-1">Nhân sự & Ca làm</h1>
+        <h1 class="page-title fw-bold mb-1">Nhân sự &amp; Ca làm</h1>
         <p>Đúng người, đúng kỹ năng. Sắp xếp lịch làm việc và quản lý năng lực đội ngũ kỹ thuật viên.</p>
     </div>
     <button class="btn btn-primary" type="button" data-open-editor="staffEditorPanel"><i class="bi bi-plus-lg me-2"></i>Lập ca / Gán kỹ năng</button>
 </div>
 <nav class="workspace-nav" aria-label="Danh mục và nhân sự">
-    <a href="${ctx}/services" class=""><i class="bi bi-grid me-2"></i>Dịch vụ & Bảng giá</a><c:if test="${isAdminOrManager}"><a href="${ctx}/bays" class=""><i class="bi bi-shop me-2"></i>Khoang dịch vụ</a></c:if><c:if test="${isAdminOrManager}"><a href="${ctx}/staff" class="active" aria-current="page"><i class="bi bi-people me-2"></i>Nhân sự & Ca làm</a></c:if>
+    <a href="${ctx}/services" class=""><i class="bi bi-grid me-2"></i>Dịch vụ &amp; Bảng giá</a><c:if test="${isAdminOrManager}"><a href="${ctx}/bays" class=""><i class="bi bi-shop me-2"></i>Khoang dịch vụ</a></c:if><c:if test="${isAdminOrManager}"><a href="${ctx}/staff" class="active" aria-current="page"><i class="bi bi-people me-2"></i>Nhân sự &amp; Ca làm</a></c:if>
 </nav>
 <c:if test="${not empty error}">
 <div class="alert alert-danger" role="alert">
@@ -171,7 +171,7 @@
 </c:forEach>
 <c:if test="${empty skills}"><tr><td colspan="4" class="text-center text-muted py-4">Chưa có kỹ năng được gán.</td></tr></c:if>
 </tbody></table></div></div></section>
-<details class="editor-panel" id="staffEditorPanel" ${not empty form ? 'open' : ''}><summary><i class="bi bi-pencil-square me-2"></i>Lập ca làm việc & Gán kỹ năng</summary>
+<details class="editor-panel" id="staffEditorPanel" ${not empty form ? 'open' : ''}><summary><i class="bi bi-pencil-square me-2"></i>Lập ca làm việc &amp; Gán kỹ năng</summary>
 <div class="row g-4 mb-4">
     <div class="col-xl-6">
         <section class="card h-100">

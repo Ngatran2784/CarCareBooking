@@ -176,7 +176,7 @@
                 <div class="row g-3" data-paginate-grid="9">
                     <c:forEach var="rev" items="${reviews}">
                         <div class="col-md-6 col-xl-4">
-                            <div class="card border-0 shadow-sm h-100">
+                            <div class="card border-0 shadow-sm h-100 review-card">
                                 <div class="card-body p-4 d-flex flex-column">
                                     <div class="d-flex justify-content-between align-items-start mb-2">
                                         <div class="d-flex align-items-center gap-2">
@@ -197,7 +197,7 @@
                                         </div>
                                     </div>
                                     <div class="mb-2">
-                                        <span class="badge badge-subtle-primary"><c:out value="${rev.serviceSummary}" /></span>
+                                        <span class="badge badge-subtle-primary badge-wrap"><c:out value="${rev.serviceSummary}" /></span>
                                     </div>
                                     <p class="text-secondary small flex-grow-1 mb-3">
                                         <c:choose>

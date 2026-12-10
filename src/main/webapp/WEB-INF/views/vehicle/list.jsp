@@ -124,7 +124,7 @@
                     <thead class="table-light">
                         <tr>
                             <th scope="col" style="width: 130px;">Biển số</th>
-                            <th scope="col">Hãng xe & Dòng xe</th>
+                            <th scope="col">Hãng xe &amp; Dòng xe</th>
                             <th scope="col" class="text-center">Phân loại</th>
                             <th scope="col" class="text-center">Năm SX</th>
                             <th scope="col" class="text-center">Màu sắc</th>

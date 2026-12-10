@@ -11,7 +11,9 @@
             <button type="button" class="btn-close d-md-none" data-bs-dismiss="offcanvas"
                     data-bs-target="#sidebarMenu" aria-label="Đóng menu"></button>
         </div>
-        <nav class="offcanvas-body flex-column" aria-label="Chức năng nghiệp vụ">
+        <%-- Vị trí cuộn được lưu riêng theo từng tài khoản (sessionStorage của tab) để không dùng nhầm khi đổi tài khoản --%>
+        <nav class="offcanvas-body flex-column" id="sidebarNav" aria-label="Chức năng nghiệp vụ"
+             data-scroll-key="carcare.sidebarScroll.${cu.userId}">
             <c:if test="${isAdmin}">
                 <div class="sidebar-heading">Quản trị hệ thống</div>
                 <ul class="nav flex-column mb-2">
@@ -118,5 +120,19 @@
                 </ul>
             </c:if>
         </nav>
+        <script>
+            // Chạy ngay khi sidebar vừa dựng xong, trước lần vẽ đầu tiên: áp trạng thái thu gọn và
+            // khôi phục vị trí cuộn để sidebar không nhảy về đầu danh sách hay nhấp nháy khi tải trang.
+            (function () {
+                var nav = document.getElementById('sidebarNav');
+                try {
+                    if (localStorage.getItem('carcare.sidebarCollapsed') === 'true') {
+                        document.body.classList.add('sidebar-collapsed');
+                    }
+                    var saved = sessionStorage.getItem(nav.dataset.scrollKey);
+                    if (saved !== null) nav.scrollTop = parseInt(saved, 10) || 0;
+                } catch (e) { /* trình duyệt chặn lưu trữ: sidebar vẫn hoạt động bình thường */ }
+            })();
+        </script>
     </aside>
 </c:if>

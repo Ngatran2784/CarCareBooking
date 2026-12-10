@@ -9,7 +9,7 @@
         <h1 class="page-title fw-bold mb-1">Cấu hình vận hành</h1>
         <p class="text-muted mb-0">Giờ mở cửa, ngày nghỉ và thời gian đệm của xưởng.</p>
     </div>
-    <a class="btn btn-outline-primary" href="${ctx}/staff">Ca & Kỹ năng</a>
+    <a class="btn btn-outline-primary" href="${ctx}/staff">Ca &amp; Kỹ năng</a>
 </div>
 <c:if test="${not empty error}"><div class="alert alert-danger" role="alert"><c:out value="${error}"/></div></c:if>
 <c:if test="${not empty successMessage}"><div class="alert alert-success" role="status" data-flash><c:out value="${successMessage}"/></div></c:if>

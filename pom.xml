@@ -23,6 +23,8 @@
         <glassfish.jstl.version>3.0.1</glassfish.jstl.version>
         <mssql.jdbc.version>12.10.2.jre11</mssql.jdbc.version>
         <junit.jupiter.version>5.10.2</junit.jupiter.version>
+        <!-- Thư mục chứa mssql-jdbc_auth-12.10.2.x64.dll (Windows Authentication); đổi bằng -Djdbc.auth.dir=... -->
+        <jdbc.auth.dir>${env.LOCALAPPDATA}\CarCareBooking\jdbc</jdbc.auth.dir>
     </properties>
 
     <dependencies>
@@ -99,6 +101,12 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.6.0</version>
+                <configuration>
+                    <!-- JVM chạy test tìm DLL xác thực Windows qua PATH, giữ nguyên PATH sẵn có -->
+                    <environmentVariables>
+                        <PATH>${jdbc.auth.dir}${path.separator}${env.PATH}</PATH>
+                    </environmentVariables>
+                </configuration>
             </plugin>
 
             <!-- Maven WAR Plugin -->

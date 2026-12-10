@@ -6,7 +6,7 @@
 <head>
     <title>Đặt mật khẩu mới - CarCare</title>
 <%@ include file="/WEB-INF/views/layout/head.jspf" %>
-    <link href="${pageContext.request.contextPath}/css/auth.css?v=20" rel="stylesheet">
+    <link href="${pageContext.request.contextPath}/css/auth.css?v=22" rel="stylesheet">
 </head>
 <body class="auth-body">
 <div class="auth-shell">
@@ -61,13 +61,13 @@
                     </c:otherwise>
                 </c:choose>
 
-                <p class="text-center small mt-4 mb-0">
+                <p class="auth-alt">
                     <a href="${pageContext.request.contextPath}/auth?action=login" class="fw-semibold"><i class="bi bi-arrow-left"></i> Quay lại đăng nhập</a>
                 </p>
             </div>
         </main>
 
-        <p class="auth-foot mb-0">&copy; ${Year.now().value} CarCare · Rửa xe, chăm sóc và bảo dưỡng</p>
+        <p class="auth-foot">&copy; ${Year.now().value} CarCare · Rửa xe, chăm sóc và bảo dưỡng</p>
     </div>
 </div>
 <script src="${pageContext.request.contextPath}/js/auth.js?v=10" defer></script>

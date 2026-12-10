@@ -9,12 +9,12 @@
 <div class="page-eyebrow">Quản lý danh mục</div>
 <div class="page-hero">
     <div>
-        <h1 class="page-title fw-bold mb-1">Khoang & Lịch bảo trì</h1>
+        <h1 class="page-title fw-bold mb-1">Khoang &amp; Lịch bảo trì</h1>
         <p>Theo dõi không gian làm việc, chủ động bảo trì để mỗi lượt chăm sóc xe diễn ra suôn sẻ.</p>
     </div>
 </div>
 <nav class="workspace-nav" aria-label="Danh mục và nhân sự">
-    <a href="${ctx}/services" class=""><i class="bi bi-grid me-2"></i>Dịch vụ & Bảng giá</a><c:if test="${isAdminOrManager}"><a href="${ctx}/bays" class="active" aria-current="page"><i class="bi bi-shop me-2"></i>Khoang dịch vụ</a></c:if><c:if test="${isAdminOrManager}"><a href="${ctx}/staff" class=""><i class="bi bi-people me-2"></i>Nhân sự & Ca làm</a></c:if>
+    <a href="${ctx}/services" class=""><i class="bi bi-grid me-2"></i>Dịch vụ &amp; Bảng giá</a><c:if test="${isAdminOrManager}"><a href="${ctx}/bays" class="active" aria-current="page"><i class="bi bi-shop me-2"></i>Khoang dịch vụ</a></c:if><c:if test="${isAdminOrManager}"><a href="${ctx}/staff" class=""><i class="bi bi-people me-2"></i>Nhân sự &amp; Ca làm</a></c:if>
 </nav>
 <c:if test="${not empty error}">
 <div class="alert alert-danger" role="alert">

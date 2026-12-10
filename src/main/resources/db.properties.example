@@ -1,10 +1,14 @@
-# SQL Server 2022. Sao chep thanh db.properties khi chay tu ma nguon.
-# Maven WAR loai tru db.properties. Tomcat co the nhan bien moi truong DB_URL.
+# SQL Server 2022. Sao chep thanh db.properties (cung thu muc) khi chay tu ma nguon; db.properties khong commit.
+# Thu tu uu tien: bien moi truong (DB_URL, DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASS/DB_PASSWORD) > db.properties > mac dinh.
+# Maven WAR va Eclipse deploy loai tru db.properties: Tomcat doc cau hinh tu bien moi truong DB_URL.
+# JUnit: sao chep them thanh src/test/resources/db.properties va doi databaseName sang CSDL kiem thu (vd carcare_test).
 db.host=127.0.0.1
 db.port=1433
 db.name=carcare_db
-# Windows Authentication (can DLL dung phien ban va kien truc):
-# db.url=jdbc:sqlserver://127.0.0.1:1433;databaseName=carcare_db;encrypt=true;trustServerCertificate=true;integratedSecurity=true
-# SQL Server Authentication (dien tai khoan rieng cua ung dung):
+# Windows Authentication: can mssql-jdbc_auth-12.10.2.x64.dll (x64, khop JDBC 12.10.2) trong PATH/java.library.path.
+# trustServerCertificate=true chi dung tren may phat trien voi chung chi tu ky cua SQL Server; giu encrypt=true.
+db.url=jdbc:sqlserver://127.0.0.1:1433;databaseName=carcare_db;encrypt=true;trustServerCertificate=true;integratedSecurity=true
+# SQL Server Authentication: xoa dong db.url o tren, dien tai khoan rieng cua ung dung
+# (URL tu ghep khong co trustServerCertificate; them db.url khong co integratedSecurity neu can).
 # db.username=
 # db.password=

@@ -344,6 +344,50 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    // Sidebar giữ vị trí cuộn khi chuyển trang: vị trí đã được khôi phục ngay trong sidebar.jspf;
+    // ở đây chỉ cuộn vừa đủ nếu mục đang chọn nằm ngoài vùng nhìn thấy, rồi lưu lại vị trí mới.
+    // Chỉ đổi scrollTop của vùng menu, không dùng scrollIntoView để nội dung chính không bị cuộn theo.
+    const sidebarNav = document.getElementById('sidebarNav');
+    if (sidebarNav && sidebarNav.dataset.scrollKey) {
+        const scrollKey = sidebarNav.dataset.scrollKey;
+        const saveScroll = function () {
+            try {
+                sessionStorage.setItem(scrollKey, String(Math.round(sidebarNav.scrollTop)));
+            } catch (error) {
+                // Không lưu được thì lần sau sidebar chỉ cuộn tới mục đang chọn.
+            }
+        };
+        const revealActive = function () {
+            const active = sidebarNav.querySelector('.nav-link.active');
+            if (!active || sidebarNav.clientHeight === 0) return;
+            const box = sidebarNav.getBoundingClientRect();
+            const item = active.getBoundingClientRect();
+            const margin = 12;
+            if (item.top < box.top + margin) {
+                sidebarNav.scrollTop -= box.top + margin - item.top;
+            } else if (item.bottom > box.bottom - margin) {
+                sidebarNav.scrollTop += item.bottom - box.bottom + margin;
+            }
+        };
+        revealActive();
+        saveScroll();
+        let saveTimer = null;
+        sidebarNav.addEventListener('scroll', function () {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(saveScroll, 120);
+        }, {passive: true});
+        sidebarNav.addEventListener('click', function (event) {
+            if (event.target.closest('a')) saveScroll();
+        });
+        window.addEventListener('pagehide', saveScroll);
+        // Thu gọn / mở rộng làm thay đổi chiều cao các mục: giữ mục đang chọn trong tầm nhìn.
+        if (sidebarToggle) sidebarToggle.addEventListener('click', function () {
+            requestAnimationFrame(function () { revealActive(); saveScroll(); });
+        });
+        // Mở menu trên điện thoại: offcanvas lúc trước bị ẩn nên cần kiểm tra lại khi hiện.
+        sidebarNav.closest('.sidebar').addEventListener('shown.bs.offcanvas', revealActive);
+    }
+
     const locationLabel = document.getElementById('workspaceLocation');
     if (locationLabel) {
         const pageHeading = document.querySelector('main h1, main h2');
